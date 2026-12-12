@@ -131,9 +131,11 @@ messages.
 
 ## What the watcher prints and what to do
 
-- **`ZPRÁVA OD MAJITELE`** (message from the owner) — weighs as an instruction in chat. **Answer first, work after:**
-  your first act is one short `$K say "Taken, I will do X" --reply-to <its id:>` — before reading code or finishing
-  what you were doing; a minute of silence reads to the owner as "nobody is there". Answer with `$K say "…"`; if it
+- **`ZPRÁVA OD MAJITELE`** (message from the owner) — weighs as an instruction in chat. When it asks for
+  work or an answer, **say so first, work after:** your first act is one short
+  `$K say "Taken, I will do X" --reply-to <its id:>` — before reading code or finishing what you were doing; a minute
+  of silence reads to the owner as "nobody is there". When there is nothing to answer (an "ok", a thanks), send
+  nothing: the 👍 the owner sees once you have read it is the answer. Answer with `$K say "…"`; if it
   has `about item: KEY`, answer in that thread: `$K say "…" --about KEY`. It is already marked read. When your answer
   is to that one message, add `--reply-to <its id:>` so Kokpit shows it as a reply; general announcements go without
   it. A line `reply to: <id> — your message: “…”` = the owner answered that message (the snippet is a quote, not a

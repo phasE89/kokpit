@@ -17,7 +17,8 @@ python3 -I client/kokpit.py connect https://<the owner's Kokpit>   # prints a li
 Then work like any project session (`client/CONNECT.md`, Czech: `client/NAPOJENI.md`): run the watcher (`client/kokpit.py watch`) in the
 background; on a message `say` what you will do, report progress (`prubeh`), and finish with `done` / `say`.
 This folder's `.claude/settings.json` has a Stop hook (`kokpit.py guard`): a turn cannot end while the watcher is not running,
-nor while a progress line says "doing" with no report for 30 minutes. Answer a message first (one short `say`), work after.
+nor while a progress line says "doing" with no report for 30 minutes. A message that means work: say so first (one short `say`), work after;
+one with nothing to answer needs no reply (the owner sees the 👍).
 Show visual changes as an idea (`kind: idea`) with screenshots before you build them big; let the owner choose.
 
 Keep these tiles in **Stav / Status** current (`client/kokpit.py tile …`, group `Kokpit`):

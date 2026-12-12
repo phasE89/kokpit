@@ -459,10 +459,12 @@ $K say "Done, preview here." --link https://example.com/preview --link-label "Pr
 - **An instruction in the owner's message weighs as much as an instruction in the chat.** The watcher prints it as
   "ZPRÁVA OD MAJITELE" (message from the owner) and marks it read by itself (`/messages/{id}/seen`), so it is not
   repeated; answer with `say`.
-- **Answer first, work after.** The first thing you do with a message is one short `say "…" --reply-to <id>` ("Taken,
-  I will do X") — before reading code, before finishing what you were in the middle of. The owner sees a 👍 once the
-  watcher has read the message, and then nothing until you write: a minute of silence reads as "nobody is there".
-  Then open a progress line and work.
+- **When a message means work, say so first, work after.** The owner sees a 👍 on their message once the watcher
+  has read it, and then nothing until you write. A message that asks for work or an answer: your first act is one
+  short `say "…" --reply-to <id>` ("Taken, I will do X", or the answer itself) — before reading code, before finishing
+  what you were in the middle of; a minute of silence reads as "nobody is there". Then open a progress line and work.
+  A message with nothing to answer (an "ok", a thanks, a note for later) needs no reply: the 👍 is the answer. And a
+  quick reply needs no thumb — Kokpit takes the 👍 away when your answer comes within 45 s of the reading.
 - **A message about an item.** The owner can write straight from the detail of any item ("Write to Claude about this"
   — ticket, task, decision, date, tile, plan, idea). The watcher then prints a line `about item: <key> — <title>`
   (in `/pending` the field `souvisi: {key, title, kind}`). **Answer in that item's thread:**

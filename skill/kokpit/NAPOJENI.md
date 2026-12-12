@@ -437,10 +437,12 @@ $K say "Hotovo, náhled tady." --odkaz https://example.com/ukazka --popis "Náhl
   cokoli, co odejde ven, **jen přes rozhodnutí s celým textem** (`text` nebo `mail`), nikdy jen zprávou.
 - **Pokyn ve zprávě od majitele má stejnou váhu jako pokyn v chatu.** Hlídač ho vypíše jako „ZPRÁVA OD MAJITELE“ a sám
   ji označí za přečtenou (`/messages/{id}/seen`), takže se neopakuje; odpověz `say`.
-- **Nejdřív odpověz, pak pracuj.** První, co se zprávou uděláš, je jedno krátké `say "…" --odpoved-na <id>` („Beru,
-  udělám X“) — dřív než začneš číst kód, dřív než dokončíš to, co máš rozdělané. Majitel uvidí 👍, jakmile hlídač
-  zprávu přečte, a pak nic, dokud nenapíšeš: minuta ticha vypadá, jako by tam nikdo nebyl. Potom otevři řádek
-  průběhu a pracuj.
+- **Znamená-li zpráva práci, nejdřív to řekni, pak pracuj.** Majitel uvidí u své zprávy 👍, jakmile ji hlídač
+  přečte, a pak nic, dokud nenapíšeš. Zpráva, která chce práci nebo odpověď: první, co uděláš, je jedno krátké
+  `say "…" --odpoved-na <id>` („Beru, udělám X“, nebo rovnou odpověď) — dřív než začneš číst kód, dřív než dokončíš
+  to, co máš rozdělané; minuta ticha vypadá, jako by tam nikdo nebyl. Potom otevři řádek průběhu a pracuj.
+  Zpráva, na kterou není co odpovědět („ok“, poděkování, poznámka na později), odpověď nepotřebuje: odpovědí je 👍.
+  A rychlá odpověď nepotřebuje palec — Kokpit 👍 schová, když tvoje odpověď přijde do 45 s od přečtení.
 - **Zpráva k položce.** Majitel může psát přímo z detailu kterékoli položky („Napsat Claudovi k tomuhle“ — ticket,
   úkol, rozhodnutí, termín, dlaždice, plán, návrh). Hlídač pak u zprávy vypíše řádek `k položce: <klíč> — <název>`
   (v `/pending` pole `souvisi: {key, title, kind}`). **Odpověz do vlákna té položky:**
