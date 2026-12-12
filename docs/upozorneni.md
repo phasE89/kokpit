@@ -1,0 +1,72 @@
+# Upozornění (web push)
+
+Zakladatel 2. 12. 2026: upozornění na telefon, jen když na Martina něco čeká; zapnout v Nastavení, u každého projektu
+vypínač.
+
+## Co se posílá a kdy
+
+Posílá server, když relace zapíše přes API (`PUT /items`, `POST /items/{key}/set`, `POST /messages`) — po odpovědi
+(`after()`), relaci nic nezdrží. Klient `kokpit.py` se nemění. Výběr je čistá funkce `src/lib/push/events.ts`:
+
+| co | kdy | titulek | klepnutí otevře |
+|---|---|---|---|
+| rozhodnutí | nové otevřené, nebo znovu otevřené (z answered/done/dropped) | „<Projekt>: nové rozhodnutí“ (+ „, spěchá“ s prioritou 2) | detail položky `/p/<slug>?d=<id>` |
+| otázka | zpráva od relace s `odpovedi` | „<Projekt>: Claude se ptá“ | `/p/<slug>/zpravy` |
+| spěchá | položka, která čeká na Martina (rozhodnutí, jeho úkol, termín), nově s `priority = 2` | „<Projekt>: spěchá“ | detail položky |
+| povolení | hook Claude Code poslal žádost o povolení (`POST /api/v1/permits`) | „<Projekt>: Claude čeká na povolení“ — nikdy příkaz | `/p/<slug>` (karta nahoře v Teď; i ve Zprávách nad polem) |
+
+Nic jiného: obyčejné zprávy, úkoly Clauda, dlaždice, plán, čísla, záznamy, návrhy. **Text je jen projekt a druh**,
+nikdy obsah položky (jde přes servery Applu/Googlu). Tělo je `{title, url, tag}` šifrované (aes128gcm, VAPID).
+
+- **Brzda**: na zařízení a projekt nejvýš jedno upozornění za 2 minuty (`push_throttle`). Co přijde mezitím, se jen
+  započítá a odejde s dalším upozorněním po uplynutí okna jako „<Projekt>: 3 nové věci“ (otevře projekt). Vědomá mez:
+  když po zadržených věcech už nic dalšího nepřijde, samostatně se neohlásí — Martin dostal upozornění na projekt před
+  méně než 2 minutami. `Topic` = slug, takže push služba nedoručené starší upozornění téhož projektu nahradí.
+- **Kokpit otevřený na zařízení = nic**: zařízení se zapnutými upozorněními hlásí `/push/videt` při zobrazení
+  a každou minutu, dokud je stránka vidět (`visible_until` = teď + 90 s), při skrytí to zruší. Ostatní zařízení
+  upozornění dostanou.
+- **Vypínač projektu** (`projects.push`, výchozí zapnuto) platí pro všechna zařízení; odebraný (archivovaný) projekt neposílá.
+- Odběr, který push služba odmítne jako zaniklý (404/410), se smaže. Nejvýš 10 zařízení (nejdéle neozvané vypadne).
+
+## Nastavení
+
+Nastavení → Upozornění: „Upozornění na tomto zařízení“ Zapnout (žádost o povolení až po klepnutí) / Vypnout;
+pod tím přepínač u každého projektu. Na iPhonu v Safari (ne z plochy) místo tlačítka návod „Sdílet → Přidat na
+plochu“ — web push na iPhonu funguje jen z webu na ploše (iOS 16.4+). Zakázané v systému = věta, kde je povolit.
+
+## Technika
+
+- Service worker `public/sw.js` jen na push (bez cache a bez `fetch`), veřejný v proxy (žádná data).
+- Odběry jen se session Martina a ze stejného původu: `POST/DELETE /push/odber`, `POST /push/videt`
+  (`src/lib/push/route.ts`); token projektu k nim nemá přístup a žádná cesta nepošle upozornění bez zápisu relace.
+- Klíče: `KOKPIT_VAPID_PUBLIC` (jde do stránky), `KOKPIT_VAPID_PRIVATE` (jen server), volitelně `KOKPIT_VAPID_SUBJECT`
+  (výchozí adresa Kokpitu) — na Vercelu jen Production. Bez nich se nic neposílá a Nastavení to řekne.
+  Nové klíče = všechna zařízení musí upozornění zapnout znovu.
+- Tabulky `push_subscriptions`, `push_throttle`, sloupec `projects.push` (`db/migrations/007_push.sql`).
+- Testy: `test/unit/push.test.ts` (výběr, texty, brzda, podpora zařízení), `test/int/push.test.ts` (odběry, šifrované
+  doručení na falešnou push službu, brzda, viditelnost, vypínač, 410; `KOKPIT_PUSH_ALLOW_LOCAL=1` povolí http na
+  localhost jen v testech), `e2e/upozorneni.spec.ts` (přepínače, návod na iPhonu).
+
+## Limit Claude vyčerpán / obnoven (4. 12. 2026, zakladatel: „poslat info, že jsme vyčerpali limit, a kdy se obnoví“)
+
+- Hlídač (`kokpit.py watch`) měří spotřebu účtu každých 5 minut, **od 90 % každou minutu**; `say`, `done`, `upsert` a
+  `claim` navíc pošlou čerstvé číslo, je-li poslední starší než minutu (bez tokenů Claude) — levý panel tak neukazuje
+  93 %, když už je vyčerpáno.
+- Když 5h nebo týdenní limit dojde na 100 %, hlídač pošle `POST /api/v1/limit {kind: "exhausted", window, resets_at}`;
+  když spadne pod 100 % (nové okno), `{kind: "restored"}`. Sdílený stav `~/.kokpit/usage.state.json`: dva hlídače
+  (dva projekty) ani restart uprostřed okna nepošlou totéž dvakrát; server navíc ukládá každou událost jednou
+  (tabulka `limit_events`, migrace `015`).
+- **Jedno okno = jedna událost, ať přijde čas obnovení jakkoli přesně** (10. 12. 2026: řádek „vyčerpán“ šestkrát za
+  osm minut). Zdroje dávají tentýž okamžik různě — odpověď `/usage` s mikrosekundami, které se liší odpověď od odpovědi,
+  stavový řádek zaokrouhleně. Hlídač proto čas obnovení posílá na celé minuty a za stejné okno má časy do deseti minut
+  od sebe; server totéž (`reportLimit`): dokud má okno otevřené „vyčerpán“ (neobnovené a čas obnovení ještě nenastal,
+  nebo se liší nejvýš o deset minut), další hlášení je opakování — neuloží se a neposílá push. Otevřené, jehož čas
+  obnovení už minul bez „obnoven“ (hlídač neběžel), uzavře první hlášení dalšího okna. Dřív uložená opakování se při
+  čtení slučují do jednoho řádku (`withoutRepeats`), nic se nemaže.
+- **Zobrazení — globálně, ve Zprávách všech projektů**: tichý řádek mezi zprávami (ne bublina od Clauda): „Limit Claude
+  vyčerpán (5 h) · obnoví se v 18:00“, po obnovení „… · už obnoven“ a druhý řádek „Limit Claude obnoven (5 h)“. Limit
+  patří účtu, ne projektu, proto ve všech. Ukazatel spotřeby v levém panelu při 100 % píše „5 h · vyčerpáno · obnoví se
+  v 18:00“.
+- **Push** jen při vyčerpání, jednou, přes projekt, jehož hlídač to nahlásil (platí jeho vypínač upozornění a brzda
+  2 minut). Obnovení push neposílá (stačí řádek). **90 %**: hlídač ho hlásí vždy, Kokpit ho ukáže a pošle jen se
+  zapnutým „Limit Claude už na 90 %“ (Nastavení → Upozornění, výchozí vypnuto — žádný spam).

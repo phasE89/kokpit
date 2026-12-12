@@ -1,0 +1,18 @@
+.vercel
+.env*
+!.env.example
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+e2e/test-results/
+e2e/report/
+.dev-tokens.json
+__pycache__/
+
+# a project folder connected from the page (token of this Kokpit)
+.kokpit.json
+
+# screenshots written by the browser tests
+/test-results/

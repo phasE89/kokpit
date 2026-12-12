@@ -1,0 +1,1036 @@
+/* ============================================================================================================= */
+/* Noční stůl — the dashboard is a desk at night seen from above. Black-brown bridle leather (a seamless photo tile  */
+/* at native scale), one banker's lamp in the top-left corner (fixed, its warm pool and the fall-off into shadow are */
+/* CSS gradients), heavy cream paper drawn in CSS, brass objects as photographed cut-outs and 9-slices.            */
+/* What is fixed to the viewport: the lamp and its light. What scrolls: the blotter with everything on it. The rail */
+/* is the blotter's left leather side panel (its own stitched piece), so the two never have to line up.            */
+/* Source of tema.css: :root[data-look="klubovna"][data-tema="stul"] = :root[data-look="klubovna"][data-tema="stul"] (build: sed, see ASSETS.md).            */
+/* ============================================================================================================= */
+
+@font-face { font-family: "Newsreader"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("./stul/newsreader-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Newsreader"; font-style: normal; font-weight: 400 700; font-display: swap;
+  src: url("./stul/newsreader-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+/* ----- tokens: the default surface is PAPER (panels, dialogs, settings); what lies straight on the leather is
+   re-inked where it is (headline, labels, rail) ----- */
+:root[data-look="klubovna"][data-tema="stul"] {
+  color-scheme: light;
+  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --leather: #261710;
+  --leather-2: #1a0f0a;
+  --wood: var(--leather);
+  --wood-2: var(--leather-2);
+  --bg: var(--leather);
+  --paper: #f3ead7;
+  --paper-2: #ece1c9;
+  --paper-line: #d3c3a2;
+  --paper-ink: #2a1f16;
+  --paper-ink-2: #45372a;
+  --paper-mut: #67553f;
+  --surface: var(--paper);
+  --surface-2: #ebe0c8;
+  --surface-3: #dfd1b3;
+  --line: #d2c2a1;
+  --line-2: #b09c78;
+  --ink: var(--paper-ink);
+  --ink-2: var(--paper-ink-2);
+  --mut: var(--paper-mut);
+  --accent: #2b4466;
+  --accent-hover: #213654;
+  --accent-ink: #f6f0e2;
+  --accent-soft: #dfe3e6;
+  --accent-text: #2b4466;
+  --red: #b3261e;
+  --red-text: #a1241b;
+  --red-soft: #f3d9cf;
+  --amber: #c98a12;
+  --amber-text: #8a5300;
+  --amber-soft: #f4e2b5;
+  --green: #2f8a4e;
+  --green-text: #22673a;
+  --green-soft: #d9ead5;
+  --grey-band: #b8a98d;
+  --focus: #2b4466;
+  /* the shell (rail, top bar, phone bars) is leather; its text is cream and brass */
+  --shell: #1f130d;
+  --shell-2: rgba(255, 228, 170, 0.07);
+  --shell-3: rgba(255, 228, 170, 0.12);
+  --shell-line: rgba(0, 0, 0, 0.5);
+  --shell-ink: #f1e6cf;
+  --shell-mut: #cdbb98;
+  --gold: #e7c97f;
+  --gold-2: #f6e3a8;
+  --gold-3: #b48a3c;
+  --foil: linear-gradient(176deg, #fbecb8 0%, #e9c878 34%, #c79a45 58%, #f2d891 80%, #d9b062 100%);
+  --foil-red: linear-gradient(176deg, #ff8a66 0%, #e8452b 40%, #b8261a 64%, #f0603f 86%, #c93220 100%);
+  --grid: rgba(96, 74, 46, 0.16);
+  --axis: #9c8a6c;
+  --spark: #5a4630;
+  --bar: #4a3523;
+  --wkend: rgba(120, 90, 50, 0.08);
+  --series-1: #4a3523;
+  --series-2: #9b4a22;
+  --series-3: #3d6b48;
+  --series-4: #b27c12;
+  --series-5: #7b4a68;
+  --series-6: #2f5868;
+  --strip: transparent;
+  --radius: 3px;
+  --radius-sm: 2px;
+  --shadow-desk: 0 1px 1px rgba(0,0,0,.35), 0 3px 6px -1px rgba(0,0,0,.45), 0 22px 34px -16px rgba(0,0,0,.75);
+  --shadow-pop: 0 22px 44px -14px rgba(0,0,0,.75), 0 3px 10px -2px rgba(0,0,0,.5);
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .22 0 0 0 .13 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .2' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .42 0 0 0 0 .3 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --paper-bg: var(--noise), var(--fibre), linear-gradient(160deg, #f7efdd 0%, #f2e8d3 55%, #ebdfc6 100%);
+  --ink-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='70'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -2.6 0 0 0 2.15'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --rail-w: 308px;
+  --desk-max: 1640px;
+}
+:root[data-look="klubovna"][data-tema="stul"][data-rail="sbaleny"] { --rail-w: 76px; }
+
+/* ===== the desk: leather on the page canvas (scrolls with the page), the lamp's light fixed on top of it ===== */
+:root[data-look="klubovna"][data-tema="stul"] body {
+  background-color: var(--leather);
+  background-image: url("./stul/leather.webp");
+  background-size: 716px 716px;              /* 1254 px tile at 1.75 dpr: native */
+  color: var(--ink);
+}
+:root[data-look="klubovna"][data-tema="stul"] body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(ellipse 46% 52% at 12% 8%, rgba(255, 196, 120, 0.20), rgba(255, 170, 90, 0.08) 50%, transparent 75%),
+    radial-gradient(ellipse 80% 90% at 26% 22%, transparent 35%, rgba(8, 3, 1, 0.42) 82%, rgba(4, 2, 1, 0.66) 100%),
+    linear-gradient(to bottom, transparent 70%, rgba(0, 0, 0, 0.25));
+}
+:root[data-look="klubovna"][data-tema="stul"] .app { background: none; }
+:root[data-look="klubovna"][data-tema="stul"] :is(.wrap > .sub, .glabel, .dgroup, .msg-day, .msg-time) { text-shadow: none; }
+
+/* the lamp: seen from above, partly out of the frame, over the rail's top */
+:root[data-look="klubovna"][data-tema="stul"] .app::before {
+  content: ""; position: fixed; z-index: 70; pointer-events: none;
+  left: -178px; top: -292px; width: 540px; height: 525px;
+  background: url("./stul/lamp.webp") center / contain no-repeat;
+  transform: rotate(186deg);
+  filter: drop-shadow(-14px -22px 18px rgba(0, 0, 0, 0.6)) drop-shadow(-3px -5px 4px rgba(0, 0, 0, 0.5));
+}
+/* the warm spill from under the shade */
+:root[data-look="klubovna"][data-tema="stul"] .app::after {
+  content: ""; position: fixed; z-index: 69; pointer-events: none;
+  left: -40px; top: -40px; width: 520px; height: 360px;
+  background: radial-gradient(ellipse 50% 46% at 52% 46%, rgba(255, 214, 140, 0.20), rgba(255, 190, 110, 0.07) 55%, transparent 72%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-look="klubovna"][data-tema="stul"] .app::after { animation: stul-breathe 7s ease-in-out infinite alternate; }
+}
+/* a window under 1000 px tall: the lamp hangs over the corner, only its shade shows, the menu starts under it */
+@media (min-width: 1024px) and (max-height: 999px) {
+  :root[data-look="klubovna"][data-tema="stul"] .app::before { left: -96px; top: -196px; width: 290px; height: 282px; filter: drop-shadow(-8px -12px 10px rgba(0, 0, 0, 0.55)) drop-shadow(-2px -3px 3px rgba(0, 0, 0, 0.5)); }
+  :root[data-look="klubovna"][data-tema="stul"] .app::after { left: -30px; top: -40px; width: 340px; height: 220px; }
+}
+@keyframes stul-breathe { from { opacity: 0.82; } to { opacity: 1; } }
+
+/* ===== the rail: the blotter's left leather side panel ===== */
+@media (min-width: 1024px) {
+  :root[data-look="klubovna"][data-tema="stul"] .app { background: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .rail {
+    background-color: #1d120c;
+    background-image:
+      radial-gradient(ellipse 120% 45% at 20% 4%, rgba(255, 196, 120, 0.13), transparent 60%),
+      linear-gradient(to bottom, transparent 55%, rgba(0, 0, 0, 0.35)),
+      url("./stul/leather.webp");
+    background-size: auto, auto, 716px 716px;
+    background-position: 0 0, 0 0, 300px 140px;
+    box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.7), 10px 0 22px -6px rgba(0, 0, 0, 0.75), 3px 0 3px rgba(0, 0, 0, 0.45);
+    border-right: 0;
+    padding: 92px 18px 10px 14px;
+    overflow: hidden;            /* only the list of projects scrolls, the brand and the foot stay */
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .rail > nav { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0 -6px; padding: 0 6px 4px; scrollbar-width: thin; scrollbar-color: rgba(231, 201, 127, 0.35) transparent; }
+  :root[data-look="klubovna"][data-tema="stul"] .rail > nav + div { padding-top: 8px !important; }
+  /* the stitched seam along its right edge */
+  :root[data-look="klubovna"][data-tema="stul"] .rail::after {
+    content: ""; position: absolute; top: 0; bottom: 0; right: 9px; width: 2px; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(214, 160, 96, 0.75) 0 5px, transparent 5px 9px);
+    filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.8));
+    opacity: 0.8;
+  }
+}
+/* a tall window has room for the whole lamp over the rail */
+@media (min-width: 1024px) and (min-height: 1000px) {
+  :root[data-look="klubovna"][data-tema="stul"] .rail { padding-top: 220px; }
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail { color: var(--shell-ink); }
+:root[data-look="klubovna"][data-tema="stul"] .rail-brand {
+  font-family: var(--serif); font-weight: 600; font-size: 19px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--gold); padding: 2px 4px 10px 8px;
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail-brand svg { color: var(--gold); }
+:root[data-look="klubovna"][data-tema="stul"] .rail-brand-name {
+  background: var(--foil); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.85));
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail-fold { color: var(--shell-mut); }
+/* the menu's own lines: the book serif, warm cream on the leather */
+:root[data-look="klubovna"][data-tema="stul"] .rail-item { font-family: var(--serif); font-size: 16.5px; font-weight: 500; color: var(--shell-ink); border-radius: 5px; min-height: 40px; padding: 6px 10px; }
+:root[data-look="klubovna"][data-tema="stul"] .rail-item svg { color: var(--gold); opacity: 0.85; }
+:root[data-look="klubovna"][data-tema="stul"] .rail-item:hover { background: rgba(255, 226, 160, 0.06); }
+:root[data-look="klubovna"][data-tema="stul"] .rail-item[aria-current="page"] { background: rgba(255, 226, 160, 0.08); box-shadow: inset 0 0 0 1px rgba(231, 201, 127, 0.22); }
+:root[data-look="klubovna"][data-tema="stul"] .rail-item.quiet { color: var(--shell-mut); }
+:root[data-look="klubovna"][data-tema="stul"] .rail-item.quiet:hover { color: var(--shell-ink); }
+:root[data-look="klubovna"][data-tema="stul"] .rail-label {
+  font-family: var(--serif); text-transform: uppercase; letter-spacing: 0.2em; font-size: 12px; font-weight: 600;
+  color: var(--gold); padding: 12px 10px 4px;
+}
+/* the Přehled counter: a round brass disc */
+:root[data-look="klubovna"][data-tema="stul"] .rail-count, :root[data-look="klubovna"][data-tema="stul"] .rail-count.hot {
+  min-width: 28px; height: 28px; padding: 0 4px; border-radius: 50%;
+  background: url("./stul/disc.webp") center / 100% 100% no-repeat;
+  color: #2a1a06; font-family: var(--serif); font-size: 14.5px; font-weight: 700;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.55);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6));
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail-count.hot { color: #7d150c; }
+
+/* project rows: quiet lines on the leather — the mark with its count on the corner, the name in the book serif,
+   unread messages as a small paper chip, Claude's state as a small jewel. The current one is bookmarked in brass. */
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row {
+  position: relative; min-height: 44px; margin: 0 0 2px; padding: 4px 6px 4px 12px; gap: 8px;
+  border: 0; border-image: none; background: none; border-radius: 5px; filter: none;
+  transition: background-color 160ms ease;
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row:hover { background: rgba(255, 226, 160, 0.055); filter: none; }
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row.is-current {
+  background: linear-gradient(90deg, rgba(255, 222, 160, 0.13), rgba(255, 222, 160, 0.05) 70%, rgba(255, 222, 160, 0.03));
+  box-shadow: inset 0 1px 0 rgba(255, 236, 190, 0.06), inset 0 0 0 1px rgba(231, 201, 127, 0.16);
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row.is-current::before {
+  content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; margin: 0; border-radius: 0 2px 2px 0;
+  background: linear-gradient(#f6dc94, #c99a42 55%, #9c7128); box-shadow: 0 0 6px rgba(246, 210, 130, 0.35);
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row .proj-name {
+  flex: 0 1 auto; min-width: 0; margin-right: auto; margin-left: 2px; padding: 2px 0; text-align: left;
+  border: 0; border-image: none; background: none; filter: none;
+  color: #f3e8d2; font-family: var(--serif); font-weight: 600; font-size: 17px; letter-spacing: 0.005em; text-transform: none;
+  line-height: 1.18; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.65); overflow: hidden; padding-top: 3px; padding-bottom: 3px; /* the name's own link is 26 px tall, not a hunt for a pixel */
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row.is-current .proj-name { color: #fff4dc; }
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row .pmark-mono, :root[data-look="klubovna"][data-tema="stul"] .rail .proj-row .pmark-img { box-shadow: 0 0 0 1px rgba(231, 201, 127, 0.55), 0 2px 3px rgba(0, 0, 0, 0.6) !important; }
+/* the waiting count: a small brass disc on the mark's corner; urgent = red enamel */
+:root[data-look="klubovna"][data-tema="stul"] .proj-mark .rail-count, :root[data-look="klubovna"][data-tema="stul"] .proj-mark .rail-count.hot {
+  position: absolute; top: -7px; right: -9px; min-width: 19px; height: 19px; padding: 0 3px; border-radius: 10px;
+  font-family: var(--serif); font-size: 11.5px; font-weight: 700; line-height: 19px;
+  box-shadow: 0 0 0 1.5px #1d120c; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+}
+:root[data-look="klubovna"][data-tema="stul"] .proj-mark .rail-count.hot {
+  background: radial-gradient(circle at 40% 30%, #cf3f2c, #94201a 55%, #6e130e) !important; color: #fff !important; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+}
+/* unread messages: a small cream paper chip; permits waiting = red */
+:root[data-look="klubovna"][data-tema="stul"] .rail .msg-unread, :root[data-look="klubovna"][data-tema="stul"] .sheet .msg-unread {
+  background: linear-gradient(#fbf4e4, #ece0c6); color: #2c2014; border-radius: 3px; padding: 1px 5px; gap: 2px;
+  font-family: var(--serif); font-size: 12.5px; font-weight: 700; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail .msg-unread svg { width: 12px; height: 12px; color: #6b5030; }
+:root[data-look="klubovna"][data-tema="stul"] .rail .msg-unread.hot { background: linear-gradient(#c33a2a, #9c2118); color: #fff; }
+:root[data-look="klubovna"][data-tema="stul"] .rail .msg-unread.hot svg { color: #ffe9dc; }
+
+/* the two usage limits: one brass instrument with two small black dials, a real scale with a red zone near full;
+   the needles follow --n (0–100) */
+@media (min-width: 1024px) {
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail { margin: 0 0 4px; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-btn {
+    position: relative; grid-template-columns: 1fr 1fr; column-gap: 8px; padding: 0 4px; height: auto; border-radius: 0; background: none;
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-btn:hover { background: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-btn:hover .usage-bar { filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.6)) brightness(1.08); }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-line { position: relative; display: grid; justify-items: center; gap: 3px; height: auto; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-head, :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-line:nth-child(n) .usage-head { position: static; display: grid; justify-items: center; gap: 0; order: 2; width: auto; left: auto; right: auto; top: auto; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-txt { font-family: var(--serif); font-size: 15px; font-weight: 600; color: var(--shell-ink); letter-spacing: 0.02em; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-until { font-family: var(--serif); font-size: 12.5px; font-weight: 500; color: var(--shell-mut); }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-bar {
+    position: relative; order: 1; left: auto !important; top: auto; width: 84px; height: 84px; border-radius: 50%; overflow: visible;
+    background: url("./stul/gauge.webp") center / 100% 100% no-repeat;
+    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.6)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+  }
+  /* the scale: cream ticks every 10 %, longer at 0/50/100, and a red zone from 85 % */
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-bar > span {
+    position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; background:
+      conic-gradient(from 225deg, transparent 0 229.5deg, #d8402c 229.5deg 270deg, transparent 270deg),
+      repeating-conic-gradient(from 224.4deg, rgba(246, 236, 214, 0.95) 0 1.2deg, transparent 1.2deg 27deg);
+    -webkit-mask: radial-gradient(circle closest-side, transparent 58%, #000 59%, #000 69%, transparent 70%);
+            mask: radial-gradient(circle closest-side, transparent 58%, #000 59%, #000 69%, transparent 70%);
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-bar > span::after { content: none; }
+  /* needle (cream, red tip) and a brass hub */
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-bar::before {
+    content: ""; position: absolute; left: calc(50% - 1px); top: 15px; width: 2px; height: 30px; border-radius: 1px;
+    background: linear-gradient(#ff6b4f 0 6px, #f6ecd6 6px); transform-origin: 1px 27px;
+    transform: rotate(calc(var(--n, 0) * 2.7deg - 135deg));
+    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-bar::before { animation: stul-needle 1.6s cubic-bezier(.3, 1.5, .5, 1) both; }
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-bar::after {
+    content: ""; position: absolute; left: calc(50% - 4px); top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #f4dc9a, #8a6420); box-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-more { position: absolute; right: 0; bottom: 0; color: var(--shell-mut); }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-note { display: none; }
+}
+@keyframes stul-needle { from { transform: rotate(-135deg); } }
+
+/* ===== Overview: headline in gold foil on the leather ===== */
+:root[data-look="klubovna"][data-tema="stul"] .phead { text-align: center; padding-top: 30px; padding-bottom: 8px; }
+:root[data-look="klubovna"][data-tema="stul"] .wrap.ov-wide > .phead .sub, :root[data-look="klubovna"][data-tema="stul"] .phead > .sub {
+  font-family: var(--serif); text-transform: uppercase !important; letter-spacing: 0.32em; font-size: 15px; font-weight: 600;
+  color: var(--gold);
+}
+:root[data-look="klubovna"][data-tema="stul"] .headline {
+  font-family: var(--serif); font-weight: 600; font-size: 50px; line-height: 1.1; letter-spacing: -0.005em;
+  padding: 0.16em 0.1em 0.08em; margin-top: -0.1em !important;
+  color: #e9cc85;
+  background: var(--foil); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.75)) drop-shadow(0 1px 0 rgba(255, 220, 150, 0.12)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+  text-shadow: none !important;
+}
+:root[data-look="klubovna"][data-tema="stul"] .headline .hot { color: #ef5a3c; background: var(--foil-red); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
+/* ===== panels: by default a sheet of heavy cream paper ===== */
+:root[data-look="klubovna"][data-tema="stul"] .kp {
+  border: 0; border-radius: 2px; color: var(--ink);
+  background: var(--paper-bg); background-size: 220px 220px, 300px 300px, 100% 100%;
+  box-shadow: var(--shadow-desk);
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-head {
+  min-height: 50px; padding: 6px 18px 0; background: none; border-bottom: 0; border-radius: 0;
+  font-family: var(--serif); font-size: 14px; font-weight: 600; letter-spacing: 0.26em; color: var(--ink);
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-head::after { content: none; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-title { line-height: 1.6; padding-top: 2px; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-body { position: relative; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-body::before {
+  content: ""; display: block; height: 1px; margin: 0 8px 6px; background: linear-gradient(90deg, transparent, rgba(60, 44, 28, 0.55) 6%, rgba(60, 44, 28, 0.55) 94%, transparent);
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-aside { font-family: var(--serif); font-size: 14px; color: var(--ink-2); letter-spacing: 0.02em; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-n { background: none; color: var(--ink); border: 1.5px solid currentColor; font-family: var(--serif); font-size: 14px; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-hot { background: none; color: var(--red-text); border: 1.5px solid currentColor; border-radius: 3px; font-family: var(--serif); font-weight: 700;
+  transform: rotate(-3deg); -webkit-mask: var(--ink-mask); mask: var(--ink-mask); }
+:root[data-look="klubovna"][data-tema="stul"] .kp .row, :root[data-look="klubovna"][data-tema="stul"] .kp .row:hover { background: none; border: 0; box-shadow: none; border-radius: 0; }
+:root[data-look="klubovna"][data-tema="stul"] .kp .rows { gap: 0; }
+:root[data-look="klubovna"][data-tema="stul"] .kp .ov-row { border-top-color: rgba(70, 52, 34, 0.28); }
+:root[data-look="klubovna"][data-tema="stul"] .kp .ov-row:hover, :root[data-look="klubovna"][data-tema="stul"] .fx:hover { background: rgba(120, 90, 50, 0.07); }
+:root[data-look="klubovna"][data-tema="stul"] .ov-t { font-family: var(--serif); font-size: 16px; font-weight: 600; }
+:root[data-look="klubovna"][data-tema="stul"] .ov-s { font-size: 13px; color: var(--mut); }
+:root[data-look="klubovna"][data-tema="stul"] .ov-when, :root[data-look="klubovna"][data-tema="stul"] .fx-when { font-family: var(--serif); font-size: 14px; color: var(--mut); }
+
+/* ink stamps */
+:root[data-look="klubovna"][data-tema="stul"] .tag {
+  display: inline-flex; align-items: center; height: auto; padding: 1px 7px 0; margin-right: 8px;
+  background: none !important; box-shadow: none !important;
+  border: 2px solid currentColor; border-radius: 3px;
+  font-family: var(--serif); font-size: 12.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1.35;
+  color: var(--ink-2);
+  transform: rotate(-4deg);
+  -webkit-mask: var(--ink-mask); mask: var(--ink-mask);
+}
+:root[data-look="klubovna"][data-tema="stul"] .tag.red { color: var(--red-text); }
+:root[data-look="klubovna"][data-tema="stul"] .tag.amber { color: var(--amber-text); }
+:root[data-look="klubovna"][data-tema="stul"] .tag.green { color: var(--green-text); }
+
+/* buttons: engraved brass plates with two small screws (9-slice) */
+:root[data-look="klubovna"][data-tema="stul"] .btn-p, :root[data-look="klubovna"][data-tema="stul"] .btn-p:hover:not(:disabled) {
+  border: 0 solid transparent; border-image: url("./stul/plate.webp") 30 46 fill / 9px 14px / 0 stretch;
+  background: none; color: #2a1c08; border-radius: 0;
+  font-family: var(--serif); font-weight: 650; font-size: 15.5px; letter-spacing: 0.01em;
+  text-shadow: 0 1px 0 rgba(255, 238, 190, 0.6);
+  padding-left: 24px; padding-right: 24px;
+  filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.45)) drop-shadow(0 5px 6px rgba(0, 0, 0, 0.18));
+}
+:root[data-look="klubovna"][data-tema="stul"] .btn-p:hover:not(:disabled) { filter: drop-shadow(0 2px 1.5px rgba(0,0,0,.45)) drop-shadow(0 5px 6px rgba(0,0,0,.18)) brightness(1.07); }
+:root[data-look="klubovna"][data-tema="stul"] .btn-p:active:not(:disabled) { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5)); }
+:root[data-look="klubovna"][data-tema="stul"] .btn-o { background: transparent; border: 1.5px solid rgba(60, 44, 28, 0.55); color: var(--ink); border-radius: 3px; font-family: var(--serif); font-weight: 600; font-size: 15px; }
+:root[data-look="klubovna"][data-tema="stul"] .btn-o:hover:not(:disabled) { background: rgba(120, 90, 50, 0.08); border-color: var(--ink-2); }
+:root[data-look="klubovna"][data-tema="stul"] .btn-t { color: var(--ink-2); font-family: var(--serif); font-weight: 600; font-size: 15px; }
+:root[data-look="klubovna"][data-tema="stul"] .btn-t:hover:not(:disabled) { background: rgba(120, 90, 50, 0.08); }
+:root[data-look="klubovna"][data-tema="stul"] .chip { background: transparent; border-color: rgba(60, 44, 28, 0.4); color: var(--ink); }
+
+/* ===== Overview desk: three columns — the paper stack, the middle, the objects on the right ===== */
+@media (min-width: 1280px) {
+  :root[data-look="klubovna"][data-tema="stul"] .wrap.ov-wide { max-width: var(--desk-max); padding: 0 36px; }
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-masonry.packed { grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr) minmax(0, 1fr) !important; gap: 0 40px; }
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-cell:has(> .kp-main) { --desk-pin: 1; }
+  /* the other panels go where DeskGrid packs them (the shortest column): fixed columns left the right one far taller
+     than the middle one with the owner's data (11. 12. 2026) */
+  /* the top of the desk (the owner, 12. 12. 2026): what is new since the last visit on the left over two columns, the
+     calendar beside it top right, the strip of days under the visit panel */
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-lead { --desk-pin: 1 / 3; order: -3; }
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-cell:has(> .kp-days) { --desk-pin: 1 / 3; order: -2; }
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-cell:has(> .kp-ticket) { --desk-pin: 3; order: -1; }
+}
+/* a narrower desk (1280–1599): the stack and one column of objects beside it */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-masonry.packed { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) !important; gap: 0 44px; }
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-cell:has(> :is(.kp-ticket, .kp-projects, .kp-ov-pozor, .kp-ov-zaznam, .kp-pile, .kp-ov-od-clauda, .kp-ov-napady, .kp-ov-prave)) { grid-column: 2 !important; }
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-lead { --desk-pin: 1 / -1; order: -9; }
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-cell:has(> .kp-days) { --desk-pin: 1 / -1; order: -2; }
+  :root[data-look="klubovna"][data-tema="stul"] .ov-wide .desk-cell:has(> .kp-ticket) { --desk-pin: 2; order: 0; }
+}
+
+/* the waiting list: the top sheet of a neat stack */
+:root[data-look="klubovna"][data-tema="stul"] .desk-cell:has(> .kp-main) { position: relative; isolation: isolate; }
+:root[data-look="klubovna"][data-tema="stul"] .desk-cell:has(> .kp-main)::before, :root[data-look="klubovna"][data-tema="stul"] .desk-cell:has(> .kp-main)::after {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 12px 0; border-radius: 2px;
+  background: var(--paper-bg); background-size: 220px 220px, 300px 300px, 100% 100%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 18px -8px rgba(0, 0, 0, 0.6);
+}
+:root[data-look="klubovna"][data-tema="stul"] .desk-cell:has(> .kp-main)::before { transform: translate(5px, 6px) rotate(0.35deg); filter: brightness(0.93); }
+:root[data-look="klubovna"][data-tema="stul"] .desk-cell:has(> .kp-main)::after { transform: translate(-3px, 3px) rotate(-0.3deg); filter: brightness(0.96); }
+:root[data-look="klubovna"][data-tema="stul"] .kp-main { position: relative; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-main > .kp-head { justify-content: center; min-height: 62px; padding-top: 12px; font-size: 15px; letter-spacing: 0.34em; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-main > .kp-body { padding: 4px 26px 22px; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-main .rows > .row + .row { border-top: 1px solid rgba(60, 44, 28, 0.32); }
+/* the fountain pen beside the stack */
+@media (min-width: 1280px) {
+  :root[data-look="klubovna"][data-tema="stul"] .kp-main::after {
+    content: ""; position: absolute; top: 150px; right: -34px; width: 27px; height: 243px; pointer-events: none;
+    background: url("./stul/pen.webp") center / contain no-repeat;
+    transform: rotate(4deg);
+    filter: drop-shadow(5px 9px 6px rgba(0, 0, 0, 0.6)) drop-shadow(1px 2px 1px rgba(0, 0, 0, 0.5));
+  }
+}
+/* rows on paper: stamp in a left column, title in a book serif, brass plate under it */
+:root[data-look="klubovna"][data-tema="stul"] .kp .row { position: relative; }
+:root[data-look="klubovna"][data-tema="stul"] .kp .band { display: none; }
+:root[data-look="klubovna"][data-tema="stul"] .kp .row-main { padding: 16px 4px 16px 126px; gap: 8px; }
+:root[data-look="klubovna"][data-tema="stul"] .kp .row-main > .kind { display: none; }
+:root[data-look="klubovna"][data-tema="stul"] .kp .row .tag { position: absolute; left: 4px; top: 18px; margin: 0; max-width: 116px; white-space: nowrap; letter-spacing: 0.06em; }
+:root[data-look="klubovna"][data-tema="stul"] .row-title { font-family: var(--serif); font-size: 18.5px; font-weight: 500; line-height: 1.3; color: var(--ink); letter-spacing: 0; }
+:root[data-look="klubovna"][data-tema="stul"] .row-sub { font-size: 13.5px; color: var(--mut); }
+:root[data-look="klubovna"][data-tema="stul"] .row-actions { margin-top: 10px; }
+:root[data-look="klubovna"][data-tema="stul"] .row-chev { color: rgba(60, 44, 28, 0.35); }
+:root[data-look="klubovna"][data-tema="stul"] .row-thumb { border: 4px solid #fff; border-radius: 1px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35); transform: rotate(2deg); }
+:root[data-look="klubovna"][data-tema="stul"] .check input { border: 1.6px solid #3a2c1e; border-radius: 1px; background: transparent; width: 21px; height: 21px; }
+:root[data-look="klubovna"][data-tema="stul"] .check input:checked { background: var(--ink); border-color: var(--ink); }
+:root[data-look="klubovna"][data-tema="stul"] .check input:checked::after { border-color: var(--paper); }
+:root[data-look="klubovna"][data-tema="stul"] .kp-main .fold > summary { font-family: var(--serif); font-size: 15px; color: var(--ink-2); }
+
+/* since your last visit: a slip with a brass paper clip */
+:root[data-look="klubovna"][data-tema="stul"] .kp-visit { position: relative; max-width: 980px; margin: 6px auto 30px; transform: rotate(-0.25deg); }
+:root[data-look="klubovna"][data-tema="stul"] .desk-lead > .kp-visit { max-width: none; margin: 0 0 14px; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-visit::before {
+  content: ""; position: absolute; left: 34px; top: -26px; width: 22px; height: 64px; z-index: 2; pointer-events: none;
+  background: url("./stul/clip.webp") center / contain no-repeat; filter: drop-shadow(1px 3px 2px rgba(0, 0, 0, 0.5));
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-visit > .kp-head { padding-left: 70px; }
+:root[data-look="klubovna"][data-tema="stul"] .vs-h { font-family: var(--serif); font-size: 15px; color: var(--ink-2); }
+:root[data-look="klubovna"][data-tema="stul"] .vs-n.amber { background: none; box-shadow: none; border: 1.5px solid currentColor; }
+
+/* next deadline: a brass block desk calendar; the item on a cream card under it; the rest on a slip */
+:root[data-look="klubovna"][data-tema="stul"] .kp-ticket, :root[data-look="klubovna"][data-tema="stul"] .kp-days, :root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady, :root[data-look="klubovna"][data-tema="stul"] .kp-pile { background: none; box-shadow: none; }
+:root[data-look="klubovna"][data-tema="stul"] :is(.kp-ticket, .kp-days, .kp-ov-napady, .kp-pile) > .kp-body::before { content: none; }
+:root[data-look="klubovna"][data-tema="stul"] :is(.kp-ticket, .kp-days, .kp-pile) > .kp-head {
+  justify-content: center; min-height: 34px; padding: 0 0 4px; color: var(--gold); font-size: 13px; letter-spacing: 0.3em;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8);
+}
+:root[data-look="klubovna"][data-tema="stul"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-aside { color: var(--shell-mut); font-size: 13px; letter-spacing: 0.1em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8); }
+:root[data-look="klubovna"][data-tema="stul"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-title { overflow: visible; }
+:root[data-look="klubovna"][data-tema="stul"] :is(.kp-ticket, .kp-days, .kp-pile) > .kp-head { flex-wrap: wrap; row-gap: 2px; } /* what does not fit beside the title goes under it, never over it */
+:root[data-look="klubovna"][data-tema="stul"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-hot { color: #ff8466; }
+:root[data-look="klubovna"][data-tema="stul"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-n { color: var(--gold); }
+:root[data-look="klubovna"][data-tema="stul"] .kp-ticket > .kp-body { padding: 4px 0 0; }
+:root[data-look="klubovna"][data-tema="stul"] .tk-wrap { filter: none; }
+:root[data-look="klubovna"][data-tema="stul"] .ticket {
+  flex-direction: column; align-items: center; gap: 0; border: 0; border-radius: 0; background: none !important;
+  -webkit-mask: none; mask: none; color: var(--ink);
+}
+:root[data-look="klubovna"][data-tema="stul"] .ticket:hover { transform: none; }
+:root[data-look="klubovna"][data-tema="stul"] .tk-stub {
+  order: -1; width: 262px; height: 247px; padding: 50px 46px 40px; border: 0; gap: 0; align-content: center;
+  background: url("./stul/calendar.webp") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 12px 12px rgba(0, 0, 0, 0.6)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6));
+}
+:root[data-look="klubovna"][data-tema="stul"] .tk-dow { font-family: var(--serif); font-size: 15px; letter-spacing: 0.3em; color: #2a2018; }
+:root[data-look="klubovna"][data-tema="stul"] .tk-day { font-family: var(--serif); font-size: 54px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; color: #17110b; margin: 4px 0 2px; }
+:root[data-look="klubovna"][data-tema="stul"] .tk-time { font-family: var(--serif); }
+:root[data-look="klubovna"][data-tema="stul"] .tk-rel { background: none; color: var(--ink-2); border: 1.5px solid currentColor; border-radius: 3px; font-family: var(--serif); text-transform: uppercase; letter-spacing: 0.12em; transform: rotate(-3deg); -webkit-mask: var(--ink-mask); mask: var(--ink-mask); }
+:root[data-look="klubovna"][data-tema="stul"] .tk-rel.today { background: none; color: var(--amber-text); }
+:root[data-look="klubovna"][data-tema="stul"] .tk-main {
+  width: 88%; margin-top: 14px; padding: 12px 16px 12px; gap: 4px;
+  background: var(--paper-bg); background-size: 220px 220px, 300px 300px, 100% 100%;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.35), 0 8px 14px -6px rgba(0, 0, 0, 0.6); transform: rotate(0.6deg);
+}
+:root[data-look="klubovna"][data-tema="stul"] .tk-kind { font-family: var(--serif); letter-spacing: 0.2em; color: var(--mut); }
+:root[data-look="klubovna"][data-tema="stul"] .tk-title { font-family: var(--serif); font-size: 18px; font-weight: 600; }
+:root[data-look="klubovna"][data-tema="stul"] .fixtures {
+  margin: 14px auto 0; width: 94%; padding: 6px 12px;
+  background: var(--paper-bg); background-size: 220px 220px, 300px 300px, 100% 100%;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.35), 0 10px 16px -8px rgba(0, 0, 0, 0.6); transform: rotate(-0.4deg);
+}
+:root[data-look="klubovna"][data-tema="stul"] .fx { border-top-color: rgba(70, 52, 34, 0.25); font-family: var(--serif); font-size: 15.5px; }
+:root[data-look="klubovna"][data-tema="stul"] .fx-title { font-weight: 500; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.25; }
+
+/* the decisions: a pile of cards (the pile itself is already paper) */
+:root[data-look="klubovna"][data-tema="stul"] .pile-card { border: 0; border-radius: 2px; background: var(--paper-bg) !important; background-size: 220px 220px, 300px 300px, 100% 100% !important; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 14px -8px rgba(0, 0, 0, 0.55); }
+:root[data-look="klubovna"][data-tema="stul"] .pile-card.back { filter: brightness(0.94); }
+:root[data-look="klubovna"][data-tema="stul"] .pile-card.top.hot { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 12px 18px -8px rgba(0, 0, 0, 0.6); }
+:root[data-look="klubovna"][data-tema="stul"] .pile-band { font-family: var(--serif); letter-spacing: 0.2em; border-bottom-color: rgba(70, 52, 34, 0.3); }
+:root[data-look="klubovna"][data-tema="stul"] .pile-title { font-family: var(--serif); font-size: 19px; font-weight: 600; }
+:root[data-look="klubovna"][data-tema="stul"] .pile-dopad { font-size: 14px; }
+
+/* ideas: an open manila envelope, the list on a cream card standing out of it */
+@media (min-width: 1024px) {
+:root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady { position: relative; isolation: isolate; padding: 0 0 37%; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady::before {
+  content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; aspect-ratio: 740 / 604; pointer-events: none;
+  background: url("./stul/envelope.webp") center bottom / 100% auto no-repeat;
+  filter: drop-shadow(0 12px 14px rgba(0, 0, 0, 0.6)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady::after {
+  content: ""; position: absolute; z-index: 2; left: 0.3%; right: 0.3%; bottom: 0; aspect-ratio: 735 / 328; pointer-events: none;
+  background: url("./stul/envelope-front.webp") center bottom / 100% auto no-repeat;
+  filter: drop-shadow(0 -2px 3px rgba(0, 0, 0, 0.3));
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady > .kp-head, :root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady > .kp-body {
+  position: relative; z-index: 1; margin: 0 7%;
+  background: var(--paper-bg); background-size: 220px 220px, 300px 300px, 100% 100%;
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady > .kp-head { margin-top: 26px; padding-top: 10px; box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2), 4px 0 8px -4px rgba(0,0,0,.4), -4px 0 8px -4px rgba(0,0,0,.4); transform: rotate(-1.2deg); transform-origin: bottom center; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady > .kp-body { padding: 0 10px 9%; box-shadow: 4px 0 8px -4px rgba(0,0,0,.4), -4px 0 8px -4px rgba(0,0,0,.4); transform: rotate(-1.2deg); transform-origin: top center; }
+}
+/* phone: no envelope (not fetched either), just a paper panel with the scores circled */
+@media (max-width: 1023px) {
+  :root[data-look="klubovna"][data-tema="stul"] .kp.kp-ov-napady { background: var(--paper-bg); background-size: 220px 220px, 300px 300px, 100% 100%; box-shadow: var(--shadow-desk); }
+}
+:root[data-look="klubovna"][data-tema="stul"] .ov-score .score svg { display: none; }
+:root[data-look="klubovna"][data-tema="stul"] .ov-score .score {
+  width: 34px !important; height: 34px !important; border: 2px solid #c0281c; border-radius: 52% 48% 50% 46% / 46% 52% 48% 54%;
+  transform: rotate(-12deg); box-shadow: 1px 0 0 -0.5px rgba(192, 40, 28, 0.5);
+}
+:root[data-look="klubovna"][data-tema="stul"] .ov-score .score b { font-family: var(--serif); font-size: 17px !important; font-weight: 600; color: #3a332c; transform: rotate(12deg); }
+
+/* the next 14 days: engraved on a long brass ruler */
+:root[data-look="klubovna"][data-tema="stul"] .kp-days > .kp-body { padding: 0; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl {
+  height: 66px; padding: 6px 54px; gap: 0; align-items: stretch;
+  border: 0 solid transparent; border-image: url("./stul/ruler.webp") 0 100 fill / 0 54px / 0 stretch;
+  filter: drop-shadow(0 7px 7px rgba(0, 0, 0, 0.6)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day {
+  min-height: 0; padding: 4px 0 0; border: 0; border-radius: 3px; background: none !important; box-shadow: none !important;
+  border-left: 1px solid rgba(70, 46, 10, 0.55);
+  justify-content: flex-start; gap: 0;
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day:first-child { border-left: 0; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day .d { font-family: var(--serif); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #3a2a0c; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day .n { font-family: var(--serif); font-size: 22px; font-weight: 600; color: #22170a; text-shadow: 0 1px 0 rgba(255, 236, 180, 0.55); }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day.today { background: linear-gradient(#ffcf66, #e08a12 60%, #c8700c) !important; box-shadow: inset 0 1px 0 rgba(255, 245, 200, 0.8), 0 0 10px rgba(255, 170, 40, 0.55), 0 2px 3px rgba(0, 0, 0, 0.5) !important; border-left-color: transparent; border-radius: 4px; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day.today + .tl-day { border-left-color: transparent; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day.today .d, :root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day.today .n { color: #2a1400; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-mark { width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-mark.ring { box-shadow: 0 0 0 1.5px #8d1a10; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day.weekend .n { color: #4a3510; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days button.tl-day:hover { background: rgba(255, 240, 200, 0.25) !important; }
+
+/* the project cards on the Overview: a ledger sheet with one entry per project */
+:root[data-look="klubovna"][data-tema="stul"] .kp .pcard { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 12px 6px; }
+:root[data-look="klubovna"][data-tema="stul"] .kp .pcards { gap: 0; grid-template-columns: minmax(0, 1fr); }
+:root[data-look="klubovna"][data-tema="stul"] .kp .pcard + .pcard { border-top: 1px solid rgba(60, 44, 28, 0.3); }
+:root[data-look="klubovna"][data-tema="stul"] .pcard-name { font-family: var(--serif); font-size: 17px; font-weight: 600; letter-spacing: 0.12em; }
+:root[data-look="klubovna"][data-tema="stul"] .pcard-num b { font-family: var(--serif); font-size: 28px; font-weight: 600; }
+:root[data-look="klubovna"][data-tema="stul"] .count, :root[data-look="klubovna"][data-tema="stul"] .count.big, :root[data-look="klubovna"][data-tema="stul"] .count.hot {
+  background: url("./stul/disc.webp") center / 100% 100% no-repeat; color: #2a1a06; border-radius: 50%;
+  min-width: 30px; height: 30px; font-family: var(--serif); font-weight: 700; font-size: 15px;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.55); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+:root[data-look="klubovna"][data-tema="stul"] .count.hot { color: #7d150c; }
+:root[data-look="klubovna"][data-tema="stul"] .sdot::before, :root[data-look="klubovna"][data-tema="stul"] .sdot.on::before {
+  width: 22px; height: 22px; background: url("./stul/jewel-off.webp") center / contain no-repeat; box-shadow: none;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.55));
+}
+:root[data-look="klubovna"][data-tema="stul"] .sdot.on::before { background-image: url("./stul/jewel-on.webp"); filter: drop-shadow(0 0 5px rgba(60, 230, 110, 0.6)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)); }
+
+/* ===== a project: an open leather ring binder; the nine tabs are index tabs on its top edge ===== */
+@media (min-width: 1024px) {
+  /* the index tabs stay at the window's top while the page scrolls (the owner: no way to switch cards without scrolling
+     all the way up); the name above them (about 110 px) scrolls away */
+  :root[data-look="klubovna"][data-tema="stul"] .tabs { position: sticky; top: calc(-1 * var(--tabs-up, 104px)); z-index: 30; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  /* while they are stuck, a band of the binder's leather lies behind the tabs, so the pages scrolling under them do not
+     show through the gaps (browsers without scroll-state queries simply show the tabs alone) */
+  :root[data-look="klubovna"][data-tema="stul"] .tabs { container-type: scroll-state; }
+  @container scroll-state(stuck: top) {
+    :root[data-look="klubovna"][data-tema="stul"] .tabs-row { position: relative; }
+    :root[data-look="klubovna"][data-tema="stul"] .tabs-row::before { content: ""; position: absolute; left: 0; right: 0; top: 96px; height: 68px; pointer-events: none;
+      background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.45)), url("./stul/leather.webp") 0 0 / 716px 716px, #1d120c;
+      box-shadow: 0 10px 14px -6px rgba(0, 0, 0, 0.75), inset 0 -1px 0 rgba(231, 201, 127, 0.28); }
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .tabs-row { flex-wrap: wrap; align-items: flex-end; gap: 0; max-width: var(--desk-max); padding: 0 36px; }
+  /* the project's name pressed into the leather above the binder, its jewel beside it (what the session does: the jewel's tooltip) */
+  :root[data-look="klubovna"][data-tema="stul"] .tabs-proj {
+    order: -1; flex: 1 0 100%; justify-content: center; gap: 16px; margin: 0; padding: 26px 0 18px; background: none !important;
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .tabs-proj::after { content: none !important; }
+  :root[data-look="klubovna"][data-tema="stul"] .tabs-proj-name {
+    font-family: var(--serif); font-size: 50px; font-weight: 600; line-height: 1.15; letter-spacing: 0; text-transform: none !important;
+    padding: 0.12em 0.06em 0.04em; color: #e9cc85;
+    background: var(--foil); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.75)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .tabs-proj .sdot-wrap { gap: 12px; }
+  :root[data-look="klubovna"][data-tema="stul"] .tabs-proj .sdot { width: 34px; height: 34px; }
+  :root[data-look="klubovna"][data-tema="stul"] .tabs-proj .sdot::before { width: 30px; height: 30px; }
+  /* the index tabs stand behind the pages, over the binder's cover: their feet disappear behind the top edge of the
+     paper, in its shadow (the owner, 11. 12. 2026: they peek out from behind the pages, not stuck onto them) */
+  :root[data-look="klubovna"][data-tema="stul"] .tabs-list { gap: 4px; padding-left: 44px; margin-bottom: -34px; position: relative; z-index: 4; flex-wrap: nowrap; }
+  :root[data-look="klubovna"][data-tema="stul"] .tab:not([aria-selected="true"]) { clip-path: inset(-12px -8px 4px -8px); }
+  :root[data-look="klubovna"][data-tema="stul"] .tab:not([aria-selected="true"])::before { content: ""; position: absolute; left: 0; right: 0; bottom: 4px; height: 12px; pointer-events: none;
+    background: linear-gradient(transparent, rgba(30, 18, 8, 0.4)); }
+  :root[data-look="klubovna"][data-tema="stul"] .tab {
+    height: 46px; padding: 0 18px; margin-top: 8px; align-self: flex-end;
+    font-family: var(--serif); font-size: 17px; font-weight: 500; letter-spacing: 0.01em; text-transform: none; color: var(--paper-ink-2);
+    background: var(--noise), linear-gradient(#e9dcc0, #e2d3b4); background-size: 220px 220px, 100% 100%;
+    border-radius: 9px 9px 0 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 -2px 6px -2px rgba(0, 0, 0, 0.45), 2px 0 3px -1px rgba(0, 0, 0, 0.35);
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .tab:hover { color: var(--paper-ink); background: var(--noise), linear-gradient(#f0e5cc, #e8dabd); background-size: 220px 220px, 100% 100%; }
+  :root[data-look="klubovna"][data-tema="stul"] .tab[aria-selected="true"] {
+    height: 58px; margin-top: 0; color: var(--paper-ink); font-weight: 650; z-index: 2;
+    background: var(--noise), linear-gradient(#f8f0de, #f3ead7); background-size: 220px 220px, 100% 100%;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 -3px 8px -2px rgba(0, 0, 0, 0.5), 3px 0 4px -1px rgba(0, 0, 0, 0.35);
+  }
+  /* the selected tab belongs to the page: it comes over the paper's top edge with no line between them (the owner,
+     12. 12. 2026); only the other tabs stand behind the pages */
+  :root[data-look="klubovna"][data-tema="stul"] .tab[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 10px; margin-top: -6px; z-index: 3; pointer-events: none;
+    background: linear-gradient(#f3ead7, #f6eedd); box-shadow: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .tab .count, :root[data-look="klubovna"][data-tema="stul"] .tab .count.hot { min-width: 26px; height: 26px; font-size: 13.5px; }
+
+  /* the binder: a leather cover with a stitched edge, cream pages inside */
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap[role="tabpanel"] {
+    position: relative; z-index: 1; max-width: var(--desk-max); margin: 0 auto 48px; width: calc(100% - 72px);
+    padding: 34px 34px 36px 58px !important;
+    border: 30px solid transparent;
+    border-image: url("./stul/dossier.webp") 40 / 20px / 0 stretch;
+    background:
+      var(--noise) padding-box, var(--fibre) padding-box,
+      linear-gradient(to right, rgba(60, 40, 20, 0.18), transparent 26px) padding-box,
+      linear-gradient(170deg, #f8f0de, #f2e8d3 60%, #ece0c7) padding-box,
+      linear-gradient(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.18)) border-box,
+      url("./stul/leather.webp") border-box;
+    background-size: 220px 220px, 300px 300px, auto, auto, auto, 716px 716px;
+    box-shadow: 0 34px 50px -24px rgba(0, 0, 0, 0.85), 0 4px 10px rgba(0, 0, 0, 0.5);
+  }
+  /* the rings on the left edge of the page. They go THROUGH the paper (zakladatel 10. 12. 2026: a whole ring lying
+     on the page "vypadá, že jsou jen na tý stránce nad tím"): the picture is an arch with its shadow on the paper, so
+     no drop-shadow here. One page: ring-edge.webp, out of a brass-lipped socket on the spine into a punched hole in
+     the page. The open spread (below, ≥ 1500 px): ring.webp, out of a hole in the left page into one in the right */
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap[role="tabpanel"]::before {
+    content: ""; position: absolute; left: -28px; top: 40px; bottom: 40px; width: 68px; pointer-events: none; z-index: 5;
+    background: url("./stul/ring-edge.webp") 0 0 / 68px 30px repeat-y;
+    bottom: auto; height: calc(100% - 80px); height: calc(round(down, 100% - 110px, 240px) + 30px);
+    -webkit-mask: repeating-linear-gradient(to bottom, #000 0 30px, transparent 30px 240px);
+            mask: repeating-linear-gradient(to bottom, #000 0 30px, transparent 30px 240px);
+  }
+  /* brass corners on the binder */
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap[role="tabpanel"]::after {
+    content: ""; position: absolute; inset: -26px; pointer-events: none; z-index: 5;
+    background:
+      url("./stul/corner.webp") left top / 46px auto no-repeat, url("./stul/corner-tr.webp") right top / 46px auto no-repeat,
+      url("./stul/corner-bl.webp") left bottom / 46px auto no-repeat, url("./stul/corner-br.webp") right bottom / 46px auto no-repeat;
+    filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, 0.6));
+  }
+  /* inside the binder the panels are parts of the page, not sheets of their own */
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .kp { background: none; box-shadow: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .desk-cell:has(> .kp-main)::before, :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .desk-cell:has(> .kp-main)::after { content: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .kp-main::after { content: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] :is(.kp-ticket, .kp-days, .kp-pile) > .kp-head { color: var(--ink); text-shadow: none; }
+  /* the headers without a frame line up with the framed ones (and keep clear of the rings) */
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] :is(.kp-ticket, .kp-days, .kp-pile) > .kp-head { padding-inline: 18px; }
+  /* the scoreboard in a narrow column: a long label takes a second line instead of "Uskutečněné v…"; the cells of a
+     row share their lines (subgrid), so the numbers stay level */
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .board .sb-cell { grid-row: span 3; grid-template-rows: subgrid; row-gap: 1px; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .board .sb-label { white-space: normal; overflow: visible; letter-spacing: 0.1em; line-height: 1.25; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-aside { color: var(--ink-2); text-shadow: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-hot { color: var(--red-text); }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-n { color: var(--ink); }
+}
+/* a two-page spread where the tab lays out panels in columns: left page = the first column, right page = the rest.
+   Only from 1500 px: narrower, the left page left ~100 px for a title beside its stamp (one sheet with the rings on
+   its edge instead). The pages follow the columns the panels were really laid into (DeskGrid's data-cols): two = the
+   right page is one column as wide as the page; three only where the two half-columns are wide enough for a panel
+   (--desk-min3) — never three tracks with panels in two, which left half of the right page empty at 1600 px. */
+@media (min-width: 1500px) {
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .desk-masonry { --desk-min3: 1340px; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .desk-masonry.packed { column-gap: 72px; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .desk-masonry.packed[data-cols="2"] { grid-template-columns: calc(50% - 72px) minmax(0, 1fr) !important; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .desk-masonry.packed[data-cols="3"] { grid-template-columns: minmax(0, 1fr) minmax(0, 0.5fr) minmax(0, 0.5fr) !important; }
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap[role="tabpanel"]:has(.desk-masonry.packed) {
+    padding-left: 40px !important;
+    background:
+      var(--noise) padding-box, var(--fibre) padding-box,
+      linear-gradient(to right, transparent calc(50% - 48px), rgba(60, 40, 20, 0.08) calc(50% - 30px), rgba(40, 26, 14, 0.55) calc(50% - 21px), transparent calc(50% - 21px), transparent calc(50% - 15px), rgba(40, 26, 14, 0.5) calc(50% - 15px), rgba(60, 40, 20, 0.12) calc(50% - 4px), transparent calc(50% + 16px)) padding-box,
+      linear-gradient(170deg, #f8f0de, #f2e8d3 60%, #ece0c7) padding-box,
+      linear-gradient(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.18)) border-box,
+      url("./stul/leather.webp") border-box;
+    background-size: 220px 220px, 300px 300px, auto, auto, auto, 716px 716px;
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap[role="tabpanel"]:has(.desk-masonry.packed)::before { left: calc(50% - 52px); background-image: url("./stul/ring.webp"); }
+}
+
+/* ===== phone ===== */
+@media (max-width: 1023px) {
+  :root[data-look="klubovna"][data-tema="stul"] .app::before { left: -120px; top: -150px; width: 290px; height: 282px; }
+  :root[data-look="klubovna"][data-tema="stul"] .app::after { width: 300px; height: 220px; }
+  :root[data-look="klubovna"][data-tema="stul"] .topbar { background: none; box-shadow: none; padding-left: calc(150px + var(--sa-left)); }
+  :root[data-look="klubovna"][data-tema="stul"] .switcher { background: rgba(20, 12, 8, 0.72); color: var(--shell-ink); border: 1px solid rgba(231, 201, 127, 0.3); }
+  :root[data-look="klubovna"][data-tema="stul"] .topbar .icon-btn { color: var(--gold); }
+  :root[data-look="klubovna"][data-tema="stul"] .phead { padding-top: 18px; }
+  :root[data-look="klubovna"][data-tema="stul"] .headline { font-size: 34px; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap.ov-wide > .phead .sub, :root[data-look="klubovna"][data-tema="stul"] .phead > .sub { font-size: 13px; letter-spacing: 0.24em; }
+  :root[data-look="klubovna"][data-tema="stul"] .rail { background-color: #1d120c; background-image: url("./stul/leather.webp"); background-size: 716px 716px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp .row-main { padding-left: 100px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp .row .tag { max-width: 94px; font-size: 11px; left: 0; letter-spacing: 0.02em; padding: 1px 4px 0; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-main > .kp-body { padding: 4px 14px 18px; }
+  :root[data-look="klubovna"][data-tema="stul"] .row-title { font-size: 18px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-head { letter-spacing: 0.14em; }
+  :root[data-look="klubovna"][data-tema="stul"] .app::before { left: -150px; top: -186px; width: 270px; height: 262px; }
+}
+/* narrow phones: the stamp sits above the title so the title keeps the whole line */
+@media (max-width: 719px) {
+  :root[data-look="klubovna"][data-tema="stul"] .kp .row-main { padding-left: 4px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp .row .tag { position: static; display: inline-block; justify-self: start; align-self: start; max-width: none; margin: 0 0 4px; font-size: 11.5px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp .row-title .tag { margin-right: 8px; vertical-align: 2px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit > .kp-head { padding-left: 64px; padding-right: 16px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit > .kp-head, :root[data-look="klubovna"][data-tema="stul"] .kp-visit > .kp-head * { letter-spacing: 0.08em !important; font-size: 12.5px !important; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit .kp-aside { flex: none; overflow: visible; letter-spacing: 0 !important; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit .kp-title { min-width: 0; }
+}
+@media (min-width: 720px) { :root[data-look="klubovna"][data-tema="stul"] .kp-visit .vs-foot { margin-top: -12px; } } /* was -50px: the button lay over the last row when the last section was the longest */
+
+/* ===== messages: Claude types on the page, the owner's replies are pale blue slips held by a brass clip ===== */
+:root[data-look="klubovna"][data-tema="stul"] .msg:not(.me) .bubble {
+  position: relative; background: rgba(255, 252, 244, 0.55) !important; border: 1px solid rgba(90, 70, 46, 0.35); border-radius: 10px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 2px 5px -2px rgba(0, 0, 0, 0.25);
+  padding: 12px 18px 14px;
+}
+:root[data-look="klubovna"][data-tema="stul"] .msg:not(.me) .msg-row { padding-top: 22px; position: relative; }
+:root[data-look="klubovna"][data-tema="stul"] .msg:not(.me) .msg-row::before {
+  content: "Claude"; position: absolute; left: 4px; top: 0; font-family: var(--serif); font-size: 13px; font-weight: 700;
+  letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-2);
+}
+:root[data-look="klubovna"][data-tema="stul"] .msg-text { font-family: var(--serif); font-size: 18px; line-height: 1.45; color: var(--ink); }
+:root[data-look="klubovna"][data-tema="stul"] .msg-text strong { font-weight: 700; }
+:root[data-look="klubovna"][data-tema="stul"] .msg.me .bubble {
+  position: relative; background: var(--noise), linear-gradient(170deg, #e3eef5, #d3e3ee) !important; background-size: 220px 220px, 100% 100% !important;
+  border: 0; border-radius: 1px; color: #1f2a33; padding: 14px 22px 12px 18px; transform: rotate(-0.6deg);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 8px 12px -6px rgba(0, 0, 0, 0.45);
+}
+:root[data-look="klubovna"][data-tema="stul"] .msg.me .bubble::after {
+  content: ""; position: absolute; right: 14px; top: -20px; width: 14px; height: 40px; pointer-events: none;
+  background: url("./stul/clip.webp") center / contain no-repeat; transform: rotate(8deg);
+  filter: drop-shadow(1px 2px 1px rgba(0, 0, 0, 0.4));
+}
+:root[data-look="klubovna"][data-tema="stul"] .msg.me .msg-text { color: #1f2a33; }
+/* a quoted message on the owner's pale slip: dark ink on a faint wash (Klubovna's is light on dark) */
+:root[data-look="klubovna"][data-tema="stul"] .msg.me .msg-quote { --q: rgba(31, 42, 51, 0.09); --q-hover: rgba(31, 42, 51, 0.17); border-left-color: #2b4466; color: #1f2a33; }
+:root[data-look="klubovna"][data-tema="stul"] .msg.me .msg-quote-who, :root[data-look="klubovna"][data-tema="stul"] .msg.me .msg-quote.gone { color: #1f2a33; }
+/* the clip reaches above its slip: a slip under another message keeps that room free, so the clip never lies on the time above */
+:root[data-look="klubovna"][data-tema="stul"] .msg + .msg.me, :root[data-look="klubovna"][data-tema="stul"] .msg-day + .msg.me { margin-top: 20px; }
+:root[data-look="klubovna"][data-tema="stul"] .msg-time { font-family: var(--serif); font-size: 13px; color: var(--mut); }
+:root[data-look="klubovna"][data-tema="stul"] .msg-day { font-family: var(--serif); font-size: 13px; letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink-2); }
+:root[data-look="klubovna"][data-tema="stul"] .msg-day::first-letter { text-transform: uppercase; }
+:root[data-look="klubovna"][data-tema="stul"] .msg-rel { background: none; color: var(--accent-text); font-family: var(--serif); font-size: 14px; border: 1px solid rgba(43, 68, 102, 0.35); border-radius: 3px; }
+/* the reply button and the read thumb lie on the page: pale paper discs, not Klubovna's dark ones */
+:root[data-look="klubovna"][data-tema="stul"] .msg-reply { color: var(--ink-2); }
+:root[data-look="klubovna"][data-tema="stul"] .msg-reply:hover { color: var(--ink); }
+:root[data-look="klubovna"][data-tema="stul"] .msg-reply::before { background: #fbf5e6; box-shadow: inset 0 0 0 1px rgba(90, 70, 46, 0.4), 0 1px 2px rgba(60, 40, 20, 0.25); }
+:root[data-look="klubovna"][data-tema="stul"] .msg-row[data-armed] .msg-reply { color: #8a4b00; }
+:root[data-look="klubovna"][data-tema="stul"] .msg-ack { background: #fbf5e6; border-color: rgba(90, 70, 46, 0.4); box-shadow: 0 1px 3px rgba(60, 40, 20, 0.35); }
+/* the dock at the foot of the page: quick replies as brass plates, the input a ruled line */
+:root[data-look="klubovna"][data-tema="stul"] .msgs > .msgs-dock {
+  background: var(--noise), linear-gradient(#f3e9d5, #efe4cd); background-size: 220px 220px, 100% 100%;
+  border-radius: 0; box-shadow: 0 -1px 0 rgba(60, 44, 28, 0.35), 0 -10px 14px -10px rgba(60, 40, 20, 0.35); padding: 14px 6px 12px;
+}
+:root[data-look="klubovna"][data-tema="stul"] .msg-replies { gap: 12px; margin-bottom: 6px; }
+:root[data-look="klubovna"][data-tema="stul"] .msg-replies .chip, :root[data-look="klubovna"][data-tema="stul"] .msg-replies .chip:hover {
+  min-height: 40px; padding: 4px 26px; border: 0 solid transparent; border-image: url("./stul/plate.webp") 30 46 fill / 10px 15px / 0 stretch;
+  background: none; color: #2a1c08; border-radius: 0; font-family: var(--serif); font-weight: 650; font-size: 16px;
+  text-shadow: 0 1px 0 rgba(255, 238, 190, 0.6);
+  filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.45));
+}
+:root[data-look="klubovna"][data-tema="stul"] .msg-replies .chip:hover { filter: drop-shadow(0 2px 1.5px rgba(0, 0, 0, 0.45)) brightness(1.07); }
+:root[data-look="klubovna"][data-tema="stul"] .msg-compose textarea.field, :root[data-look="klubovna"][data-tema="stul"] .msg-compose textarea.field:focus {
+  background: repeating-linear-gradient(to bottom, transparent 0 31px, rgba(60, 44, 28, 0.28) 31px 32px) local;
+  border: 0; border-bottom: 1.5px solid rgba(40, 30, 20, 0.7); border-radius: 0; box-shadow: none;
+  font-family: var(--serif); font-size: 18px; line-height: 32px; padding: 0 6px; color: var(--ink);
+}
+:root[data-look="klubovna"][data-tema="stul"] .msg-compose textarea.field::placeholder { font-style: italic; color: var(--mut); opacity: 1; }
+:root[data-look="klubovna"][data-tema="stul"] .ms-btn { background: transparent; border-color: rgba(60, 44, 28, 0.45); color: var(--ink-2); font-family: var(--serif); font-size: 15px; }
+:root[data-look="klubovna"][data-tema="stul"] .field { background: rgba(255, 252, 244, 0.6); border-color: rgba(60, 44, 28, 0.4); color: var(--ink); border-radius: 3px; }
+
+/* ===== phone: the project band is a strip of leather with the name in foil; the tab's content is one sheet of
+   paper; the bottom bar is five engraved brass plates ===== */
+@media (max-width: 1023px) {
+  :root[data-look="klubovna"][data-tema="stul"] .topbar { padding-left: calc(120px + var(--sa-left)); }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-head { font-size: 12.5px; }
+  :root[data-look="klubovna"][data-tema="stul"] .phead-wrap .phead.phead-row {
+    background: linear-gradient(rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.42)), url("./stul/leather.webp") 0 0 / 716px 716px, #1d120c;
+    border-bottom: 0; color: var(--shell-ink); padding-left: calc(118px + var(--sa-left));
+    box-shadow: 0 10px 16px -8px rgba(0, 0, 0, 0.8), inset 0 -1px 0 rgba(0, 0, 0, 0.7);
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .phead-wrap .phead.phead-row::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 5px; height: 2px; pointer-events: none;
+    background: repeating-linear-gradient(to right, rgba(214, 160, 96, 0.7) 0 6px, transparent 6px 10px);
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .phead-wrap .phead h1.proj {
+    font-family: var(--serif); font-size: 25px !important; font-weight: 600; text-transform: none; letter-spacing: 0; padding: 0.1em 0.04em 0.02em;
+    color: #e9cc85; background: var(--foil); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.75));
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .phead-wrap .proj-switch, :root[data-look="klubovna"][data-tema="stul"] .phead-wrap .proj-refresh { color: var(--gold); }
+  :root[data-look="klubovna"][data-tema="stul"] .phead-wrap .sdot::before { box-shadow: none; }
+
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap[role="tabpanel"] {
+    margin: 14px 10px 18px; padding: 16px 14px 18px !important;
+    background: var(--paper-bg); background-size: 220px 220px, 300px 300px, 100% 100%;
+    box-shadow: var(--shadow-desk);
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap[role="tabpanel"] .kp { background: none; box-shadow: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .desk-cell:has(> .kp-main)::before, :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .desk-cell:has(> .kp-main)::after { content: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] :is(.kp-ticket, .kp-days, .kp-pile) > .kp-head { color: var(--ink); text-shadow: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-aside { color: var(--ink-2); text-shadow: none; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-hot { color: var(--red-text); }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] :is(.kp-ticket, .kp-days, .kp-pile) .kp-n { color: var(--ink); }
+  :root[data-look="klubovna"][data-tema="stul"] .msgs > .msgs-dock { margin-inline: -14px; padding-inline: 12px; }
+
+  :root[data-look="klubovna"][data-tema="stul"] .bottombar {
+    background: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.45)), url("./stul/leather.webp") 0 0 / 716px 716px, #1d120c;
+    backdrop-filter: none; -webkit-backdrop-filter: none; border-top: 0; gap: 6px; padding-top: 8px; padding-bottom: calc(8px + var(--sa-bottom));
+    box-shadow: 0 -8px 16px -6px rgba(0, 0, 0, 0.7);
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .bb-item {
+    min-height: 54px; border-radius: 0; color: #2a1c08; font-family: var(--serif); font-size: 13.5px; font-weight: 650;
+    border: 0 solid transparent; border-image: url("./stul/plate.webp") 30 46 fill / 8px 12px / 0 stretch;
+    text-shadow: 0 1px 0 rgba(255, 238, 190, 0.55);
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .bb-item[aria-current="page"] { color: #1a1004; filter: drop-shadow(0 0 6px rgba(255, 200, 100, 0.45)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55)) brightness(1.1); }
+  :root[data-look="klubovna"][data-tema="stul"] .bb-item[aria-current="page"]::after {
+    content: ""; position: absolute; left: 34%; right: 34%; bottom: 4px; height: 2px; border-radius: 1px; background: #5a3a08;
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .bb-item svg { color: #3a2808; }
+  :root[data-look="klubovna"][data-tema="stul"] .bb-badge { background: url("./stul/disc.webp") center / 100% 100% no-repeat; color: #2a1a06; font-family: var(--serif); top: 1px; }
+  :root[data-look="klubovna"][data-tema="stul"] .bb-badge.hot { background: #a8231a; color: #fff; }
+}
+
+/* ===== the rest of the app in the same world ===== */
+/* brighter centre on the brass discs so the engraved numbers read; urgent = a red enamel ring */
+:root[data-look="klubovna"][data-tema="stul"] :is(.rail-count, .count, .bb-badge:not(.hot)) {
+  background: radial-gradient(circle at 50% 46%, rgba(255, 244, 210, 0.55), rgba(255, 236, 190, 0.2) 48%, transparent 62%), url("./stul/disc.webp") center / 100% 100% no-repeat !important;
+  color: #1e1304 !important;
+}
+:root[data-look="klubovna"][data-tema="stul"] :is(.rail-count.hot, .count.hot) { box-shadow: 0 0 0 2px #b3261e, 0 0 0 3px rgba(0, 0, 0, 0.35); color: #3a0702 !important; }
+/* ruler engraving: darker, the brass a little brighter */
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day .d, :root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day .n, :root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day.weekend .n { color: #140d03; text-shadow: 0 1px 0 rgba(255, 240, 195, 0.6); }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day .d { font-weight: 700; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl { background: linear-gradient(rgba(255, 238, 190, 0.3), rgba(255, 238, 190, 0.3)) content-box; }
+/* the pile's top card never grows wider than itself */
+:root[data-look="klubovna"][data-tema="stul"] .pile-card.top { grid-template-columns: minmax(0, 1fr); overflow: hidden; }
+:root[data-look="klubovna"][data-tema="stul"] .pile-band { letter-spacing: 0.12em; min-width: 0; }
+/* segmented controls: printed choices on the paper */
+:root[data-look="klubovna"][data-tema="stul"] .seg { background: rgba(90, 66, 40, 0.1); box-shadow: inset 0 1px 2px rgba(60, 40, 20, 0.25); border-radius: 4px; }
+:root[data-look="klubovna"][data-tema="stul"] .seg button { color: var(--ink-2); border-radius: 3px; font-family: var(--serif); font-size: 15px; }
+:root[data-look="klubovna"][data-tema="stul"] .seg button[aria-pressed="true"], :root[data-look="klubovna"][data-tema="stul"] .seg button[aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+/* number tiles and charts: paper cards ruled like graph paper */
+:root[data-look="klubovna"][data-tema="stul"] :is(.dtile, .kpi, .chart-card) {
+  background: var(--noise), linear-gradient(170deg, #fbf5e8, #f3ead7); background-size: 220px 220px, 100% 100%;
+  border: 1px solid rgba(90, 66, 40, 0.25); border-radius: 2px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 14px -8px rgba(0, 0, 0, 0.35);
+}
+:root[data-look="klubovna"][data-tema="stul"] :is(.dtile-big, .kpi-value) { font-family: var(--serif); font-weight: 600; }
+:root[data-look="klubovna"][data-tema="stul"] :is(.dtile-label, .kpi-label, .sb-label) { font-family: var(--serif); letter-spacing: 0.14em; }
+/* the scoreboard (Teď "Čísla dnes"): small paper cards, figures printed in ink */
+:root[data-look="klubovna"][data-tema="stul"] .board { background: none; box-shadow: none; padding: 0; gap: 10px; }
+:root[data-look="klubovna"][data-tema="stul"] .sb-cell, :root[data-look="klubovna"][data-tema="stul"] .board:hover .sb-cell {
+  background: var(--noise), linear-gradient(170deg, #fbf5e8, #f3ead7); background-size: 220px 220px, 100% 100%;
+  border: 1px solid rgba(90, 66, 40, 0.25); border-radius: 2px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22), 0 6px 10px -6px rgba(0, 0, 0, 0.3);
+}
+:root[data-look="klubovna"][data-tema="stul"] .board:hover .sb-cell { border-color: rgba(90, 66, 40, 0.45); }
+:root[data-look="klubovna"][data-tema="stul"] .sb-big { font-family: var(--serif); font-weight: 600; color: var(--ink); }
+:root[data-look="klubovna"][data-tema="stul"] .sb-big.zero { color: var(--mut); }
+:root[data-look="klubovna"][data-tema="stul"] .sb-total { color: var(--ink-2); }
+/* idea score: a number circled in red pencil, everywhere */
+:root[data-look="klubovna"][data-tema="stul"] .score svg { display: none; }
+:root[data-look="klubovna"][data-tema="stul"] .score { border: 2px solid #c0281c; border-radius: 52% 48% 50% 46% / 46% 52% 48% 54%; transform: rotate(-10deg); }
+:root[data-look="klubovna"][data-tema="stul"] .score b { font-family: var(--serif); font-weight: 600; color: #3a332c; transform: rotate(10deg); }
+/* group labels and quiet text on paper */
+:root[data-look="klubovna"][data-tema="stul"] .glabel, :root[data-look="klubovna"][data-tema="stul"] .dgroup { color: var(--ink-2); font-family: var(--serif); font-size: 14px; letter-spacing: 0.18em; text-transform: uppercase; }
+:root[data-look="klubovna"][data-tema="stul"] .cal-day.out .cal-n { color: var(--mut); opacity: 1; }
+/* rows that lie on a binder page: ruled lines, not cards */
+:root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .row:not(.kp .row) { background: none; border: 0; border-bottom: 1px solid rgba(60, 44, 28, 0.28); border-radius: 0; box-shadow: none; }
+:root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .row:not(.kp .row):hover { background: rgba(120, 90, 50, 0.06); }
+:root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .row:not(.kp .row) .band { width: 3px; border-radius: 0; }
+:root[data-look="klubovna"][data-tema="stul"] .wrap[role="tabpanel"] .row:not(.kp .row) .tag { transform: rotate(-3deg); }
+:root[data-look="klubovna"][data-tema="stul"] .idea-card, :root[data-look="klubovna"][data-tema="stul"] .plan-card { border: 0; border-radius: 2px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 16px -8px rgba(0, 0, 0, 0.45); }
+:root[data-look="klubovna"][data-tema="stul"] :is(.idea-card, .plan-card) :is(.pc-name, .ic-title, h3) { font-family: var(--serif); }
+:root[data-look="klubovna"][data-tema="stul"] .h2, :root[data-look="klubovna"][data-tema="stul"] h2.h2 { font-family: var(--serif); font-weight: 600; letter-spacing: 0.02em; }
+
+/* Settings and other plain pages: a letter on the desk */
+:root[data-look="klubovna"][data-tema="stul"] .main > .wrap:not(.ov-wide):not(.phead-wrap):not([role="tabpanel"]) {
+  margin: 28px auto 48px; padding: 6px 44px 36px; max-width: 980px;
+  background: var(--paper-bg); background-size: 220px 220px, 300px 300px, 100% 100%;
+  box-shadow: var(--shadow-desk); color: var(--ink);
+}
+:root[data-look="klubovna"][data-tema="stul"] .main > .wrap:not(.ov-wide):not(.phead-wrap):not([role="tabpanel"]) > div { max-width: none !important; }
+:root[data-look="klubovna"][data-tema="stul"] .main > .wrap:not(.ov-wide):not(.phead-wrap):not([role="tabpanel"]) .phead { text-align: left; }
+:root[data-look="klubovna"][data-tema="stul"] .main > .wrap:not(.ov-wide):not(.phead-wrap):not([role="tabpanel"]) .phead h1 { font-family: var(--serif); font-size: 36px; font-weight: 600; color: var(--ink); text-shadow: none; }
+:root[data-look="klubovna"][data-tema="stul"] .flabel, :root[data-look="klubovna"][data-tema="stul"] legend.flabel { font-family: var(--serif); font-weight: 600; color: var(--ink-2); }
+@media (max-width: 1023px) {
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap:not(.ov-wide):not(.phead-wrap):not([role="tabpanel"]) { margin: 12px 10px 24px; padding: 4px 16px 24px; }
+}
+/* dialogs and popovers: a sheet lifted off the desk */
+:root[data-look="klubovna"][data-tema="stul"] :is(dialog.detail-panel, .usage-detail, .sheet, [popover]) { background-color: var(--paper); color: var(--ink); }
+:root[data-look="klubovna"][data-tema="stul"] .usage-detail { background: var(--paper-bg); background-size: 220px 220px, 300px 300px, 100% 100%; border: 0; box-shadow: var(--shadow-pop); }
+:root[data-look="klubovna"][data-tema="stul"] .usage-detail :is(.ud-head, .ud-reset, .ud-foot) { color: var(--mut); }
+:root[data-look="klubovna"][data-tema="stul"] .usage-detail .ud-label { color: var(--ink); }
+/* secondary lines on cards: printed, not faded */
+:root[data-look="klubovna"][data-tema="stul"] .kp .ov-s { color: #54442f; opacity: 1; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl { background: linear-gradient(rgba(255, 240, 200, 0.42), rgba(255, 240, 200, 0.42)) content-box; }
+/* the ruler's day cells: a lighter brushed plate under each engraving so it reads (>= 4.5 : 1) */
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day:not(.today) {
+  background: linear-gradient(rgba(255, 246, 214, 0.62), rgba(255, 238, 196, 0.5)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.6), inset 0 -1px 0 rgba(90, 60, 10, 0.35) !important;
+  border-radius: 2px; margin: 0 1px; border-left-color: transparent;
+}
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day:not(.today) :is(.d, .n) { color: #120b02 !important; text-shadow: none; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days .tl-day.weekend:not(.today) { background: linear-gradient(rgba(255, 240, 200, 0.5), rgba(250, 230, 185, 0.42)) !important; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-days button.tl-day:not(.today):hover { background: rgba(255, 250, 225, 0.8) !important; }
+
+/* phone and tablet: the projects panel becomes leather tabs like the rail dossiers */
+@media (max-width: 1023px) {
+  :root[data-look="klubovna"][data-tema="stul"] .kp.kp-projects { background: none; box-shadow: none; border: 0; padding: 0; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects > .kp-head {
+    background-color: #24160e; background-image: linear-gradient(rgba(255, 210, 150, 0.08), rgba(0, 0, 0, 0.25)), url("./stul/leather.webp"); background-size: auto, 716px 716px;
+    border: 0; border-radius: 6px; box-shadow: inset 0 0 0 5px #24160e, inset 0 0 0 6px rgba(214, 160, 96, 0.55), 0 6px 10px -4px rgba(0, 0, 0, 0.7);
+    color: var(--gold);
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects > .kp-head :is(.kp-title, .kp-aside, .kp-toggle) { color: var(--gold); }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects > .kp-head .kp-title { letter-spacing: 0.24em; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects > .kp-body { background: none; padding: 10px 0 0; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects .pcards { gap: 10px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp .kp-projects .pcard, :root[data-look="klubovna"][data-tema="stul"] .kp-projects .pcard, :root[data-look="klubovna"][data-tema="stul"] .kp-projects .pcard + .pcard {
+    border: 0 solid transparent; border-width: 0; border-image: url("./stul/dossier.webp") 40 fill / 18px / 0 stretch;
+    padding: 16px 16px 14px; background: none; color: var(--shell-ink);
+    filter: drop-shadow(0 6px 7px rgba(0, 0, 0, 0.6)) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects .pcard-name {
+    padding: 7px 16px; border: 0 solid transparent; border-image: url("./stul/holder.webp") 22 30 fill / 7px 10px / 0 stretch;
+    color: #2c2014; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; text-align: center;
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.55));
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects :is(.pcard-num b, .pcard-label, .pcard-metric) { color: var(--shell-ink); }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects .pcard-label { color: var(--shell-mut); }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects .delta.good { color: #8fe0a6; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects .delta.bad { color: #ff9a85; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-projects { --spark: #e7c97f; --grid: rgba(231, 201, 127, 0.2); }
+}
+/* a folded Nápady panel (phone) is just its card head: no envelope around it */
+:root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady.kp-fold:not([data-open]) { padding-bottom: 0; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady.kp-fold:not([data-open])::before, :root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady.kp-fold:not([data-open])::after { content: none; }
+:root[data-look="klubovna"][data-tema="stul"] .kp-ov-napady.kp-fold:not([data-open]) > .kp-head { margin: 0; transform: none; }
+/* the Víc sheet: tab names printed in the book serif */
+:root[data-look="klubovna"][data-tema="stul"] .sheet .sheet-item, :root[data-look="klubovna"][data-tema="stul"] .sheet .sheet-head { font-family: var(--serif); }
+
+/* ===== gold foil can never vanish: without background-clip:text the text keeps its solid gold/vermilion colour ===== */
+@supports not ((-webkit-background-clip: text) or (background-clip: text)) {
+  :root[data-look="klubovna"][data-tema="stul"] :is(.headline, .headline .hot, .rail-brand-name, .tabs-proj-name, .phead-wrap .phead h1.proj) {
+    background: none !important; -webkit-text-fill-color: currentColor !important;
+  }
+}
+
+/* ===== the desk at 1024–1799 px: the waiting list a little tighter ===== */
+@media (min-width: 1024px) and (max-width: 1799px) {
+  :root[data-look="klubovna"][data-tema="stul"] .kp .row-main { padding-top: 11px; padding-bottom: 11px; gap: 6px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp .row .tag { top: 13px; }
+}
+
+/* ===== phone and small tablet: compact ===== */
+@media (max-width: 1023px) {
+  /* a phone with a status-bar inset (an installed iPhone app): the lamp stays up under the clock, so the title starts
+     at the left edge as in Klubovna; without the inset the title steps aside for the lamp */
+  /* the lamp shrinks into the top-left corner of the (leather) top bar; it never reaches the page below */
+  :root[data-look="klubovna"][data-tema="stul"] .app::before { z-index: 35; left: -58px; top: -70px; width: 112px; height: 109px; filter: drop-shadow(-6px -10px 8px rgba(0, 0, 0, 0.55)); }
+  :root[data-look="klubovna"][data-tema="stul"] .app::after { z-index: 34; left: -24px; top: -24px; width: 190px; height: 110px; }
+  :root[data-look="klubovna"][data-tema="stul"] .topbar {
+    background: linear-gradient(rgba(0, 0, 0, 0.26), rgba(0, 0, 0, 0.42)), url("./stul/leather.webp") 0 0 / 716px 716px, #1d120c;
+    box-shadow: 0 8px 14px -8px rgba(0, 0, 0, 0.8), inset 0 -1px 0 rgba(0, 0, 0, 0.7);
+    padding-left: calc(max(12px, 54px - var(--sa-top)) + var(--sa-left));
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .phead-wrap .phead.phead-row { padding-left: calc(max(12px, 54px - var(--sa-top)) + var(--sa-left)); padding-top: calc(10px + var(--sa-top)); padding-bottom: 9px; min-height: 0; } /* 63 px: the band stays low (e2e: ≤ 64) */
+
+  /* the headline: one tight block under the date */
+  :root[data-look="klubovna"][data-tema="stul"] .wrap.ov-wide { padding-left: calc(7px + var(--sa-left)); padding-right: calc(7px + var(--sa-right)); }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap.ov-wide > .phead { padding-top: 6px; padding-bottom: 2px; }
+  :root[data-look="klubovna"][data-tema="stul"] .wrap.ov-wide > .phead .sub { font-size: 11.5px; letter-spacing: 0.2em; margin: 0; }
+  :root[data-look="klubovna"][data-tema="stul"] .headline { font-size: min(27px, 7.1vw); line-height: 1.12; margin-top: -0.12em !important; padding: 0.14em 0.06em 0.06em; }
+
+  /* panels: one-line heads, thin rule, little padding */
+  :root[data-look="klubovna"][data-tema="stul"] .desk-masonry { gap: 10px !important; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-head, :root[data-look="klubovna"][data-tema="stul"] .kp-main > .kp-head { min-height: 42px; padding: 0 12px; font-size: 13px; letter-spacing: 0.16em; justify-content: space-between; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-title { line-height: 1.5; padding-top: 1px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-body::before { margin: 0 8px 2px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-main > .kp-body { padding: 0 12px 8px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-aside, :root[data-look="klubovna"][data-tema="stul"] .kp-n { font-size: 13px; }
+
+  /* since your last visit: a short slip */
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit { margin: 2px 0 12px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit::before { left: 14px; top: -14px; width: 15px; height: 44px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit > .kp-head { min-height: 38px; padding-left: 38px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit .kp-body { padding-bottom: 8px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit .vs-foot .btn-o, :root[data-look="klubovna"][data-tema="stul"] .kp-visit .vs-foot button { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+
+  /* rows */
+  :root[data-look="klubovna"][data-tema="stul"] .kp .row-main { padding-top: 10px; padding-bottom: 11px; gap: 5px; }
+  :root[data-look="klubovna"][data-tema="stul"] .row-title { font-size: 16.5px; line-height: 1.3; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp .rows > .row + .row { border-top-width: 1px; }
+
+  /* brass plates: 40 px to the eye, 44 px to the thumb */
+  :root[data-look="klubovna"][data-tema="stul"] .kp .btn-p, :root[data-look="klubovna"][data-tema="stul"] .kp .btn-p:hover:not(:disabled) {
+    position: relative; isolation: isolate; border-image: none; border: 0; min-height: 44px; padding: 0 16px; font-size: 15px;
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .kp .btn-p::before {
+    content: ""; position: absolute; inset: 2px 0; z-index: -1; pointer-events: none;
+    border: 0 solid transparent; border-image: url("./stul/plate.webp") 30 46 fill / 8px 12px / 0 stretch;
+  }
+
+  /* a project: the tab's sheet closer to the edges */
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap[role="tabpanel"] { margin: 8px 7px 12px; padding: 8px 12px 12px !important; }
+  :root[data-look="klubovna"][data-tema="stul"] .msgs > .msgs-dock { margin-inline: -12px; padding-inline: 10px; }
+  :root[data-look="klubovna"][data-tema="stul"] .bb-item { min-height: 50px; }
+
+  /* Settings and plain pages */
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap:not(.ov-wide):not(.phead-wrap):not([role="tabpanel"]) { margin: 8px 7px 16px; padding: 2px 13px 18px; }
+  :root[data-look="klubovna"][data-tema="stul"] .main > .wrap:not(.ov-wide):not(.phead-wrap):not([role="tabpanel"]) .phead h1 { font-size: 27px; }
+  :root[data-look="klubovna"][data-tema="stul"] .seg { flex-wrap: wrap; max-width: 100%; }
+}
+@media (max-width: 719px) {
+  :root[data-look="klubovna"][data-tema="stul"] .kp-visit > .kp-head { padding-left: 38px; padding-right: 12px; }
+  :root[data-look="klubovna"][data-tema="stul"] .kp .row .tag { font-size: 11px; margin-bottom: 2px; }
+  :root[data-look="klubovna"][data-tema="stul"] .seg button { padding-left: 9px; padding-right: 9px; font-size: 14.5px; }
+}
+/* phone composer: one ruled line that grows, controls in one row */
+@media (max-width: 719px) {
+  :root[data-look="klubovna"][data-tema="stul"] .msg-compose textarea.field, :root[data-look="klubovna"][data-tema="stul"] .msg-compose textarea.field:focus {
+    font-size: 16px; line-height: 28px; background: repeating-linear-gradient(to bottom, transparent 0 27px, rgba(60, 44, 28, 0.28) 27px 28px) local;
+  }
+  :root[data-look="klubovna"][data-tema="stul"] .msgs > .msgs-dock { padding-top: 10px; padding-bottom: 8px; }
+  :root[data-look="klubovna"][data-tema="stul"] .msg-replies { gap: 8px; }
+  :root[data-look="klubovna"][data-tema="stul"] .msg-replies .chip, :root[data-look="klubovna"][data-tema="stul"] .msg-replies .chip:hover { min-height: 40px; padding: 2px 18px; font-size: 15px; }
+  :root[data-look="klubovna"][data-tema="stul"] .ms-btn { padding-left: 10px; padding-right: 10px; font-size: 14.5px; }
+  :root[data-look="klubovna"][data-tema="stul"] .msg-text { font-size: 16.5px; }
+}
+/* the project's mark a little larger in the menu, so the corner badge sits on it rather than covering it */
+@media (min-width: 1024px) {
+}
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row .proj-mark > :is(.pmark-mono, .pmark-img) { width: 26px !important; height: 26px !important; border-radius: 6px !important; }
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row .proj-mark .rail-count { top: -8px; right: -10px; min-width: 18px; height: 18px; line-height: 18px; font-size: 11px; }

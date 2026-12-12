@@ -1,0 +1,387 @@
+/**
+ * Zprávy: a message from the session (API) shows up with its image and quick replies, the unread badge goes away
+ * on opening, a quick reply and Martin's own text reach the session's /pending; an open tab picks up a new message.
+ */
+import { expect, test, type Page } from "@playwright/test";
+import { createHash, randomBytes } from "node:crypto";
+import postgres from "postgres";
+import sharp from "sharp";
+
+const PW = process.env.E2E_PASSWORD as string;
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1000) < 1024;
+
+async function login(page: Page) {
+  await page.goto("/prihlaseni");
+  await page.fill("#heslo", PW);
+  await page.click("button[type=submit]");
+  await page.waitForURL(/\/$/);
+}
+async function noOverflow(page: Page, what: string) {
+  const vw = page.viewportSize()?.width ?? 0;
+  const over = await page.evaluate((w) => Math.max(document.documentElement.scrollWidth, window.innerWidth) - w, vw);
+  expect(over, `vodorovné přetečení: ${what}`).toBeLessThanOrEqual(0);
+}
+async function projectToken() {
+  const sql = postgres(process.env.DATABASE_URL as string, { max: 1 });
+  const token = `kk_${randomBytes(32).toString("base64url")}`;
+  await sql`update projects set token_hash = ${createHash("sha256").update(token).digest("hex")}, token_hint = ${token.slice(-4)} where slug = 'vyletnik'`;
+  await sql.end();
+  return token;
+}
+
+test("zprávy: od Clauda s obrázkem, nepřečtené, rychlá odpověď, vlastní text → /pending, živé doplnění", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const token = await projectToken();
+  const auth = { authorization: `Bearer ${token}` };
+  const png = await sharp({ create: { width: 600, height: 900, channels: 3, background: "#2a6" } }).png().toBuffer();
+  const asset = (await (await request.post("/api/v1/assets", { headers: auth, data: png })).json()).asset as string;
+  const sent = await request.post("/api/v1/messages", { headers: auth, data: { text: "Snímek nové úvodní stránky. Pustit ven?", obrazky: [{ popis: "úvod", asset }], odpovedi: ["Pusť", "Počkej"] } });
+  expect(sent.status()).toBe(201);
+  const pending = async () => ((await (await request.get("/api/v1/pending", { headers: auth })).json()).pending as { type: string; text?: string }[])
+    .filter((p) => p.type === "msg").map((p) => p.text);
+
+  await login(page);
+  // Přehled: one quiet line, the project shows an unread marker
+  const notice = page.locator("a.msg-notice", { hasText: "Výletník" });
+  await expect(notice).toBeVisible();
+  await notice.click();
+  await expect(page).toHaveURL(/\/p\/vyletnik\/zpravy$/);
+  const tab = isPhone(page) ? page.locator("nav.bottombar").getByRole("link", { name: /Zprávy/ }) : page.locator("nav.tabs").getByRole("tab", { name: /^Zprávy/ });
+  await expect(tab).toBeVisible();
+  const last = page.locator("li.msg").last();
+  await expect(last).toContainText("Pustit ven?");
+  await expect(last.locator(".msg-img img")).toBeVisible();
+  // opened = read: the badge goes away
+  await expect(tab.locator(".bb-badge, .count")).toHaveCount(0);
+  await noOverflow(page, "zprávy");
+  // the image opens full screen
+  await last.locator(".msg-img").click();
+  await expect(page.locator("dialog.lightbox[open]")).toBeVisible();
+  await page.getByRole("button", { name: "Zavřít obrázek" }).click();
+  // a quick reply = Martin's message, in the session's /pending
+  await page.getByRole("group", { name: "Rychlá odpověď" }).getByRole("button", { name: "Pusť" }).click();
+  await expect(page.locator("li.msg.me").last()).toContainText("Pusť");
+  await expect(page.getByText(/Claude ji uvidí|přečte si ji, až poběží/)).toHaveCount(0); // no notice: the message in the thread is enough
+  await expect.poll(pending).toContain("Pusť");
+  // own text
+  await page.getByLabel("Zpráva pro Clauda").fill("A pak mi pošli odkaz.");
+  await page.getByRole("button", { name: "Odeslat" }).click();
+  await expect(page.locator("li.msg.me").last()).toContainText("A pak mi pošli odkaz.");
+  await expect.poll(pending).toContain("A pak mi pošli odkaz.");
+  await expect(page.getByRole("group", { name: "Rychlá odpověď" })).toHaveCount(0); // replies only under Claude's last message
+  // the open tab picks up a new message by itself (poll every ~20 s)
+  await request.post("/api/v1/messages", { headers: auth, data: { text: "Odkaz: hotovo.", odkaz: { label: "Náhled", href: "https://vyletnik.example" } } });
+  await expect(page.locator("li.msg").last()).toContainText("Odkaz: hotovo.", { timeout: 35_000 });
+  await expect(page.locator("li.msg").last().getByRole("link", { name: /Náhled/ })).toHaveAttribute("href", /^https:\/\/vyletnik\.example\/?$/);
+  await noOverflow(page, "zprávy po odeslání");
+});
+
+test("zprávy: Martin přiloží obrázky (výběr souboru i vložení), náhled, odebrání, odeslání → /pending s obrázky", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const token = await projectToken();
+  const auth = { authorization: `Bearer ${token}` };
+  const png = await sharp({ create: { width: 400, height: 300, channels: 3, background: "#a63" } }).png().toBuffer();
+  await login(page);
+  await page.goto("/p/vyletnik/zpravy");
+  await page.getByRole("button", { name: "Přidat obrázek" }).waitFor();
+  await page.locator('input[type=file]').setInputFiles([
+    { name: "a.png", mimeType: "image/png", buffer: png },
+    { name: "b.png", mimeType: "image/png", buffer: png },
+    { name: "c.txt", mimeType: "image/png", buffer: Buffer.from("<html>nejsem obrázek</html>") },
+  ]);
+  // the fake image is refused by the server after its content is checked; the two real ones are uploaded
+  await expect(page.locator(".msg-pic.bad")).toHaveCount(1);
+  await page.locator(".msg-pic.bad .msg-pic-x").click();
+  await expect(page.locator(".msg-pic")).toHaveCount(2);
+  await expect(page.locator(".msg-pic-state")).toHaveCount(0);
+  // the previews really draw (blob: URLs allowed by the CSP — they used to show a broken image)
+  await expect.poll(() => page.locator(".msg-pic img").evaluateAll((els) => els.map((e) => (e as HTMLImageElement).naturalWidth))).toEqual([400, 400]);
+  await page.getByRole("button", { name: "Odebrat obrázek" }).first().click();
+  await expect(page.locator(".msg-pic")).toHaveCount(1);
+  await noOverflow(page, "zprávy s náhledem");
+  // JPEG, WebP and a pasted image preview too
+  const jpg = await sharp({ create: { width: 320, height: 200, channels: 3, background: "#36a" } }).jpeg().toBuffer();
+  const webp = await sharp({ create: { width: 240, height: 160, channels: 3, background: "#3a6" } }).webp().toBuffer();
+  await page.locator('input[type=file]').setInputFiles([{ name: "d.jpg", mimeType: "image/jpeg", buffer: jpg }, { name: "e.webp", mimeType: "image/webp", buffer: webp }]);
+  await expect.poll(() => page.locator(".msg-pic img").evaluateAll((els) => els.map((e) => (e as HTMLImageElement).naturalWidth))).toEqual([400, 320, 240]);
+  await page.getByLabel("Zpráva pro Clauda").evaluate(async (el, b64) => {
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bin], "vlozeny.png", { type: "image/png" }));
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, png.toString("base64"));
+  await expect.poll(() => page.locator(".msg-pic img").evaluateAll((els) => els.map((e) => (e as HTMLImageElement).naturalWidth))).toEqual([400, 320, 240, 400]);
+  await page.getByRole("button", { name: "Odebrat obrázek" }).last().click(); // at most 4 per message
+  // dragged onto the field
+  await page.locator("form.msg-compose").evaluate(async (form, b64) => {
+    const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([bin], "pretazeny.png", { type: "image/png" }));
+    form.dispatchEvent(new DragEvent("dragover", { dataTransfer: dt, bubbles: true, cancelable: true }));
+    form.dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
+  }, png.toString("base64"));
+  await expect.poll(() => page.locator(".msg-pic img").evaluateAll((els) => els.map((e) => (e as HTMLImageElement).naturalWidth))).toEqual([400, 320, 240, 400]);
+  await expect(page.locator(".msg-pic-state")).toHaveCount(0);
+  for (let k = 0; k < 3; k++) await page.getByRole("button", { name: "Odebrat obrázek" }).last().click();
+  await expect(page.locator(".msg-pic")).toHaveCount(1);
+  await page.getByLabel("Zpráva pro Clauda").fill("Tady je snímek.");
+  await page.getByRole("button", { name: "Odeslat" }).click();
+  await expect(page.locator(".msg-pic")).toHaveCount(0);
+  const mine = page.locator("li.msg.me").last();
+  await expect(mine).toContainText("Tady je snímek.");
+  await expect(mine.locator(".msg-img img")).toBeVisible();
+  const pend = ((await (await request.get("/api/v1/pending", { headers: auth })).json()).pending as { type: string; text?: string; images?: string[] }[])
+    .find((p) => p.type === "msg" && p.text === "Tady je snímek.");
+  expect(pend?.images?.length).toBe(1);
+  const img = await request.get(`/api/v1/assets/${pend!.images![0]}`, { headers: auth });
+  expect(img.status()).toBe(200);
+  expect(img.headers()["content-type"]).toBe("image/webp");
+});
+
+test("zprávy: odpověď na konkrétní zprávu — tlačítko u bubliny, lišta nad polem, citace v bublině, skok na původní, zrušení, rychlá odpověď", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const token = await projectToken();
+  const auth = { authorization: `Bearer ${token}` };
+  const post = async (data: object) => { const r = await request.post("/api/v1/messages", { headers: auth, data }); expect(r.status()).toBe(201); return (await r.json()).id as string; };
+  const aId = await post({ text: "Mapa tras je hotová. Má mít **vrstevnice**, nebo stačí silnice?\n\n- vrstevnice zpomalí načítání" });
+  const bId = await post({ text: "A ještě: přidat do patičky odkaz na podmínky?", odpovedi: ["Přidat", "Nepřidávat"] });
+  type Prev = { id: string; created_by: string | null; text: string | null };
+  const pendingMsg = async (text: string) => ((await (await request.get("/api/v1/pending", { headers: auth })).json()).pending as { type: string; id: string; text?: string; odpoved_na?: Prev }[])
+    .find((p) => p.type === "msg" && p.text === text);
+  await login(page);
+  await page.goto("/p/vyletnik/zpravy");
+  const phone = isPhone(page);
+  const msgA = page.locator(`li.msg[data-mid="${aId}"]`);
+  const msgB = page.locator(`li.msg[data-mid="${bId}"]`);
+  await expect(msgB).toBeVisible();
+  const field = page.getByLabel("Zpráva pro Clauda");
+  const bar = page.locator(".msg-replyto");
+
+  // a quick reply answers the message that offered it, by itself
+  await page.getByRole("group", { name: "Rychlá odpověď" }).getByRole("button", { name: "Přidat" }).click();
+  await expect(page.locator("li.msg.me").last().locator(".msg-quote")).toContainText("A ještě: přidat do patičky odkaz na podmínky?");
+  await expect.poll(async () => (await pendingMsg("Přidat"))?.odpoved_na?.id).toBe(bId);
+  expect((await pendingMsg("Přidat"))?.odpoved_na).toEqual({ id: bId, created_by: "claude", text: "A ještě: přidat do patičky odkaz na podmínky?" });
+
+  const btnA = msgA.getByRole("button", { name: "Odpovědět" });
+  await msgA.scrollIntoViewIfNeeded();
+  const opacity = () => btnA.evaluate((e) => Number(getComputedStyle(e).opacity));
+  const box = await btnA.boundingBox();
+  expect(box!.width).toBeGreaterThanOrEqual(40);
+  expect(box!.height).toBeGreaterThanOrEqual(40);
+  if (!phone) {
+    // computer: hidden until the message is hovered; appearing moves nothing
+    await page.mouse.move(5, 5);
+    await expect.poll(opacity).toBe(0);
+    const before = await msgA.locator(".bubble").boundingBox();
+    await msgA.locator(".bubble").hover();
+    await expect.poll(opacity).toBe(1);
+    expect(await msgA.locator(".bubble").boundingBox()).toEqual(before);
+    // and reachable from the keyboard (it shows while focused)
+    await page.mouse.move(5, 5);
+    await btnA.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    await expect(btnA).toBeFocused();
+    await expect.poll(opacity).toBe(1);
+    await page.keyboard.press("Enter");
+  } else {
+    // phone: always there, faint
+    expect(await opacity()).toBeGreaterThan(0.4);
+    await btnA.click();
+  }
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText("Odpověď na: Claude");
+  await expect(bar).toContainText("Mapa tras je hotová. Má mít vrstevnice, nebo stačí silnice? vrstevnice zpomalí načítání");
+  await expect(field).toBeFocused();
+  // Escape and ✕ cancel it
+  await page.keyboard.press("Escape");
+  await expect(bar).toHaveCount(0);
+  await btnA.click({ force: true });
+  await bar.getByRole("button", { name: "Zrušit odpověď" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(field).toBeFocused();
+  // it survives a reload like the draft
+  await btnA.click({ force: true });
+  await field.fill("Stačí silnice.");
+  await page.reload();
+  await expect(bar).toContainText("Mapa tras je hotová.");
+  await expect(field).toHaveValue("Stačí silnice.");
+  await noOverflow(page, "lišta odpovědi");
+  await page.getByRole("button", { name: "Odeslat" }).click();
+  await expect(bar).toHaveCount(0);
+  const mine = page.locator("li.msg.me").last();
+  await expect(mine).toContainText("Stačí silnice.");
+  await expect(mine.locator(".msg-quote")).toContainText("Claude");
+  await expect(mine.locator(".msg-quote")).toContainText("Mapa tras je hotová.");
+  await expect.poll(async () => (await pendingMsg("Stačí silnice."))?.odpoved_na?.id).toBe(aId);
+  await page.reload();
+  await expect(bar).toHaveCount(0); // cleared after sending, not back after a reload
+
+  // Claude answers that message: the quote is in Claude's bubble too
+  const mineId = (await pendingMsg("Stačí silnice."))!.id;
+  await post({ text: "Dobře, vrstevnice vynechám.", odpoved_na: mineId });
+  await page.reload();
+  const back = page.locator("li.msg:not(.me)").last();
+  await expect(back.locator(".msg-quote")).toContainText("Ty");
+  await expect(back.locator(".msg-quote")).toContainText("Stačí silnice.");
+  // the quote takes you to the original, which flashes
+  const mineLi = page.locator(`li.msg[data-mid="${mineId}"]`);
+  await page.locator(`li.msg[data-mid="${mineId}"] .msg-quote`).click();
+  await expect(msgA).toHaveClass(/flash/);
+  await expect(msgA).toBeInViewport();
+  await back.locator(".msg-quote").click();
+  await expect(mineLi).toHaveClass(/flash/);
+  await noOverflow(page, "citace");
+
+  if (phone) {
+    // swipe towards the middle picks a message (Claude's to the right); a vertical drag does not
+    const swipe = async (dx: number, dy: number) => {
+      const row = msgB.locator(".msg-row");
+      await row.scrollIntoViewIfNeeded();
+      const b = (await row.boundingBox())!;
+      const x = b.x + b.width / 2, y = b.y + b.height / 2;
+      const ev = (type: string, cx: number, cy: number) => row.dispatchEvent(type, { pointerType: "touch", pointerId: 7, isPrimary: true, clientX: cx, clientY: cy, bubbles: true });
+      await ev("pointerdown", x, y);
+      for (let k = 1; k <= 5; k++) await ev("pointermove", x + (dx * k) / 5, y + (dy * k) / 5);
+      await ev("pointerup", x + dx, y + dy);
+    };
+    await swipe(4, 90);
+    await expect(bar).toHaveCount(0);
+    await swipe(30, 2); // too short
+    await expect(bar).toHaveCount(0);
+    await swipe(80, 6);
+    await expect(bar).toContainText("A ještě: přidat do patičky");
+    await expect(msgB.locator(".msg-row")).not.toHaveAttribute("style", /translate/);
+    await bar.getByRole("button", { name: "Zrušit odpověď" }).click();
+  }
+
+  // the original is older than the loaded page (the newest 50): the quote loads older pages until it is there
+  const sql = postgres(process.env.DATABASE_URL as string, { max: 1 });
+  try {
+    const [{ id: pid }] = await sql`select id::text from projects where slug = 'vyletnik'`;
+    const [old] = await sql`insert into items (project_id, kind, title, body, status, done_at, created_by, created_at)
+      values (${pid}, 'msg', 'Stará otázka', ${sql.json({ text: "Stará otázka z minulého měsíce." })}, 'done', now(), 'claude', now() - interval '40 days') returning id::text`;
+    await sql`insert into items (project_id, kind, title, body, status, done_at, created_by, created_at)
+      select ${pid}, 'msg', 'Výplň ' || g, jsonb_build_object('text', 'Výplň ' || g), 'done', now(), 'claude', now() - interval '1 day' + g * interval '1 second'
+      from generate_series(1, 60) g`;
+    await sql`insert into items (project_id, kind, title, body, status, done_at, created_by)
+      values (${pid}, 'msg', 'Na tu starou', ${sql.json({ text: "Na tu starou.", odpoved_na: old.id })}, 'done', now(), 'martin')`;
+    await page.reload();
+    const late = page.locator("li.msg.me", { hasText: "Na tu starou." });
+    await expect(late.locator(".msg-quote")).toContainText("Stará otázka z minulého měsíce.");
+    await expect(page.locator(`li.msg[data-mid="${old.id}"]`)).toHaveCount(0);
+    await late.locator(".msg-quote").click();
+    await expect(page.locator(`li.msg[data-mid="${old.id}"]`)).toHaveClass(/flash/, { timeout: 15_000 });
+    await expect(page.locator(`li.msg[data-mid="${old.id}"]`)).toBeInViewport();
+  } finally {
+    await sql`delete from items where kind = 'msg' and (title like 'Výplň %' or title in ('Stará otázka', 'Na tu starou'))`;
+    await sql.end();
+  }
+});
+
+test("zprávy: přečteno = 👍 na bublině — předtím „odesláno · čeká na Clauda“ (relace neběží: „Claude teď neběží“), naživo, nic neposune", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  const token = await projectToken();
+  const auth = { authorization: `Bearer ${token}` };
+  const sql = postgres(process.env.DATABASE_URL as string, { max: 1 });
+  const SHOTS = process.env.E2E_SHOTS;
+  const view = `${process.env.E2E_LOOK ?? "klasicky"}-${isPhone(page) ? "telefon" : "pocitac"}`;
+  try {
+    // the session last checked in two hours ago: not running
+    await sql`update projects set heartbeat_at = now() - interval '2 hours' where slug = 'vyletnik'`;
+    await login(page);
+    await page.goto("/p/vyletnik/zpravy");
+    const field = page.getByLabel("Zpráva pro Clauda");
+    await field.fill("Dorazila ti ta zpráva?");
+    await page.getByRole("button", { name: "Odeslat" }).click();
+    const first = page.locator("li.msg.me", { hasText: "Dorazila ti ta zpráva?" });
+    await expect(first.locator(".msg-time")).toContainText("odesláno · Claude teď neběží");
+    await expect(first.locator(".msg-ack")).toHaveCount(0);
+
+    // the session runs again: waiting for it
+    expect((await request.post("/api/v1/heartbeat", { headers: auth })).ok()).toBe(true);
+    await page.reload();
+    await expect(first.locator(".msg-time")).toHaveText(/^\d{1,2}:\d{2} · odesláno · čeká na Clauda$/);
+    await field.fill("A tahle taky?");
+    await page.getByRole("button", { name: "Odeslat" }).click();
+    const second = page.locator("li.msg.me", { hasText: "A tahle taky?" });
+    await expect(second.locator(".msg-time")).toContainText("odesláno · čeká na Clauda");
+    await expect(first.locator(".msg-ack")).toHaveCount(0);
+    await expect(second.locator(".msg-ack")).toHaveCount(0);
+    await expect(page.locator(".msg-time", { hasText: "přečteno" })).toHaveCount(0);
+
+    // the session reads the first one (/pending, then /seen): the 👍 comes by itself with the poll, nothing below moves
+    const pend = (await (await request.get("/api/v1/pending", { headers: auth })).json()).pending as { type: string; id: string; text?: string }[];
+    const id = pend.find((p) => p.type === "msg" && p.text === "Dorazila ti ta zpráva?")!.id;
+    await second.scrollIntoViewIfNeeded();
+    const before = (await second.boundingBox())!;
+    const firstBefore = (await first.boundingBox())!;
+    expect((await request.post(`/api/v1/messages/${id}/seen`, { headers: auth })).status()).toBe(200);
+    const chip = first.locator(".msg-ack");
+    // read, but the thumb waits 45 s for an answer that may come at once (owner 9. 12. 2026): nothing yet, no "odesláno"
+    await expect(first.locator(".msg-time")).toHaveText(/^\d{1,2}:\d{2}$/, { timeout: 35_000 });
+    await expect(chip).toHaveCount(0);
+    await expect(chip).toBeVisible({ timeout: 100_000 });
+    await expect(chip).toHaveText("👍");
+    await expect(chip).toHaveAttribute("aria-label", /^Claude přečetl \d{1,2}:\d{2}$/);
+    await expect(chip).toHaveAttribute("title", /^Claude přečetl \d{1,2}:\d{2}$/);
+    await expect(first.locator(".msg-time")).toHaveText(/^\d{1,2}:\d{2}$/);
+    await expect(second.locator(".msg-time")).toContainText("odesláno · čeká na Clauda");
+    await expect(second.locator(".msg-ack")).toHaveCount(0);
+    expect((await second.boundingBox())!.y).toBeCloseTo(before.y, 0);
+    expect((await first.boundingBox())!.height).toBeCloseTo(firstBefore.height, 0);
+
+    // where it sits: on the bubble's lower edge, towards the middle; clear of the time and of the reply button
+    const geo = async (li: typeof first) => li.evaluate((el) => {
+      const r = (q: string) => { const e = el.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+      const time = el.querySelector(".msg-time")!;
+      const rg = document.createRange(); rg.selectNodeContents(time);
+      const tb = rg.getBoundingClientRect();
+      return { chip: r(".msg-ack"), bubble: r(".bubble"), img: r(".msg-img"), reply: r(".msg-reply"), text: { l: tb.left, r: tb.right, t: tb.top, b: tb.bottom } };
+    });
+    const g = await geo(first);
+    const c = g.chip!, bub = g.bubble!;
+    expect(c.t).toBeLessThan(bub.b);
+    expect(c.b).toBeGreaterThan(bub.b);
+    expect(bub.b - c.t).toBeLessThanOrEqual(10); // only the bubble's bottom padding
+    expect(c.l).toBeGreaterThan(bub.l);
+    expect(c.r).toBeLessThan(bub.l + (bub.r - bub.l) / 2 + 20); // the half towards the middle
+    expect(c.r).toBeLessThanOrEqual(g.text.l);
+    if (g.reply) expect(g.reply.r).toBeLessThanOrEqual(c.l);
+    expect(await chip.evaluate((e) => getComputedStyle(e).fontSize)).toMatch(/^14(\.5)?px$/);
+    await noOverflow(page, "palec");
+
+    // a read message with an image: the chip stays under the picture; a short one is wide enough for chip and time
+    const png = await sharp({ create: { width: 300, height: 400, channels: 3, background: "#58a" } }).png().toBuffer();
+    const asset = (await (await request.post("/api/v1/assets", { headers: auth, data: png })).json()).asset as string;
+    const [{ id: pid }] = await sql`select id::text from projects where slug = 'vyletnik'`;
+    const [picRow, okRow] = await sql`insert into items (project_id, kind, title, body, status, done_at, created_by, created_at)
+      values (${pid}, 'msg', 'Snímek', ${sql.json({ text: "", obrazky: [{ popis: "", asset }] })}, 'done', now() - interval '1 hour', 'martin', now() - interval '3 minutes'),
+             (${pid}, 'msg', 'Ok', ${sql.json({ text: "Ok" })}, 'done', now() - interval '1 hour', 'martin', now() - interval '4 minutes')
+      returning id::text`;
+    // written minutes ago, not an hour: the page shows the last 50 messages and in a whole run the tests before this
+    // one write more than that within the hour (an hour-old pair fell off the page and the test timed out). Marked
+    // read an hour ago all the same: the thumb is withheld when Claude's next message came within 45 s of the reading
+    // (src/lib/msgread.ts), and other tests' messages of the last minutes would do exactly that
+    await page.reload();
+    await expect(chip).toBeVisible();
+    await expect(chip).not.toHaveClass(/pop/); // read before the list opened: no animation
+    const pic = await geo(page.locator(`li.msg[data-mid="${picRow.id}"]`));
+    expect(pic.chip!.t).toBeGreaterThanOrEqual(pic.img!.b);
+    const ok = await geo(page.locator(`li.msg[data-mid="${okRow.id}"]`));
+    expect(ok.chip!.r).toBeLessThanOrEqual(ok.text.l);
+    expect(ok.chip!.l).toBeGreaterThan(ok.bubble!.l);
+    await noOverflow(page, "palec s obrázkem");
+
+    if (SHOTS) {
+      await second.scrollIntoViewIfNeeded();
+      await page.mouse.move(2, 2);
+      await page.screenshot({ path: `${SHOTS}/palec-${view}.png` });
+      await first.screenshot({ path: `${SHOTS}/palec-${view}-detail.png` });
+    }
+  } finally {
+    await sql`delete from items where kind = 'msg' and created_by = 'martin' and title in ('Snímek', 'Ok')`;
+    await sql.end();
+  }
+});

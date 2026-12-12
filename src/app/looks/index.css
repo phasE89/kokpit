@@ -1,0 +1,31 @@
+/*
+ * Extra looks (Nastavení → Vzhled). A look = one file here that overrides the colour tokens of globals.css under
+ * :root[data-look="<id>"], on the Klasický layout. To add one:
+ *   1. src/app/looks/<id>.css   :root[data-look="<id>"] { color-scheme: dark; --bg: …; --surface: …; --accent: …; … }
+ *   2. an @import line below:   @import "./<id>.css";
+ *   3. src/lib/look.ts          "<id>" in LOOKS and its name in LOOK_LABEL (tk("…")),
+ *      src/lib/i18n/en/shell.ts its English name.
+ * Tokens (globals.css :root): --bg --surface --surface-2 --surface-3 --line --line-2 --ink --ink-2 --mut --accent
+ * --accent-hover --accent-ink --accent-soft --accent-text --red(-text, -soft) --amber(-text, -soft) --green(-text,
+ * -soft) --grey-band --focus --shell --shell-2 --shell-3 --shell-line --shell-ink --shell-mut --series-1…6 --grid
+ * --axis --spark --bar --wkend --radius --radius-sm --shadow-pop. Red stays "urgent", amber "today", green "Claude is
+ * on it" — keep those meanings and the contrast (text ≥ 4.5 : 1).
+ */
+
+/*
+ * Scenes (src/lib/look.ts SCENES): looks that keep Klubovna's markup and re-compose it — a photograph or photographed
+ * parts, their own objects, their own places for the panels. <html> carries data-look="klubovna" (the layout) and
+ * data-tema="<id>" (the scene); every rule of a scene starts with :root[data-look="klubovna"][data-tema="<id>"], so it
+ * cannot touch another look. Its pictures (and fonts) lie beside it in src/app/looks/<id>/ and are referenced
+ * relatively (the build names them by content; a browser fetches only those of the chosen scene).
+ * To add one: the stylesheet and its folder here, an @import below, "<id>" in LOOKS, LOOK_LABEL and SCENES of
+ * src/lib/look.ts, its English name in src/lib/i18n/en/shell.ts, its name in e2e/look.ts and e2e/sceny.spec.ts.
+ * docs/vzhled.md "Scény".
+ */
+@import "./stul.css";
+
+/*
+ * Tabulka: a look with its own frame on the Klasický layout — <html data-look="tabulka">, the frame's markup in
+ * src/components/app/Sheet.tsx (rendered only in this look), every rule under :root[data-look="tabulka"].
+ */
+@import "./tabulka.css";

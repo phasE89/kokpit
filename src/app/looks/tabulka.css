@@ -1,0 +1,742 @@
+/* ============================================================================================================= */
+/* Tabulka — the Klasický board as a spreadsheet window. White grid, light grey headers, one calm green for the    */
+/* frame; red / amber / green stay "urgent" / "today" / "the agent is on it", drawn as conditional-formatting fills. */
+/* The frame's markup: src/components/app/Sheet.tsx (only in this look). Every row of the page that is one line    */
+/* of the sheet gets a row number (counter xr) in the grey gutter; the list of those rows is SHEET_LINES there.     */
+/* Columns: A (--xa), B (--xcb) and D… (--xd…) have set widths, C takes the rest — the column letters and the cells' lines */
+/* are drawn from the same variables, so they stay aligned at every width. No pictures, no font files.             */
+/* ============================================================================================================= */
+
+:root[data-look="tabulka"] {
+  color-scheme: light;
+  --xl-ui: "Segoe UI", system-ui, -apple-system, "Noto Sans", "Liberation Sans", Arial, sans-serif;
+  --xl-cell: Calibri, Carlito, "Liberation Sans", Arial, sans-serif;
+  --font-sans: var(--xl-cell);
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f3f3f3;
+  --surface-3: #e6e6e6;
+  --line: #dadada;
+  --line-2: #b3b3b3;
+  --ink: #1d1d1d;
+  --ink-2: #333333;
+  --mut: #595959;
+  --accent: #1f7a4a;
+  --accent-hover: #17663d;
+  --accent-ink: #ffffff;
+  --accent-soft: #e2f1e8;
+  --accent-text: #186a3e;
+  --red: #c8281e;
+  --red-text: #9c0b10;
+  --red-soft: #fcd9da;
+  --amber: #d9a300;
+  --amber-text: #6e4c00;
+  --amber-soft: #fff0b0;
+  --green: #2c9156;
+  --green-text: #17602e;
+  --green-soft: #d4f0db;
+  --grey-band: #c4c4c4;
+  --focus: #1f7a4a;
+  --shell: #f6f6f6;
+  --shell-2: #e9e9e9;
+  --shell-3: #dbeee2;
+  --shell-line: #d6d6d6;
+  --shell-ink: #1d1d1d;
+  --shell-mut: #4f4f4f;
+  --series-1: #2f6fb7;
+  --series-2: #e07b24;
+  --series-3: #3f9b52;
+  --series-4: #c99a00;
+  --series-5: #8e5bb5;
+  --series-6: #4aa3b8;
+  --grid: #e3e3e3;
+  --axis: #a6a6a6;
+  --spark: #2f6fb7;
+  --bar: var(--series-1);
+  --wkend: #f2f2f2;
+  --radius: 2px;
+  --radius-sm: 2px;
+  --shadow-pop: 0 3px 10px rgb(0 0 0 / 0.22), 0 0 0 1px rgb(0 0 0 / 0.12);
+
+  /* the sheet */
+  --xl-green: #1f7a4a;
+  --xl-green-2: #17663d;
+  --xl-green-3: #2b8a57;
+  --xl-grid: #dcdcdc;      /* cell lines */
+  --xl-head: #f1f1f1;      /* row and column headers */
+  --xl-head-line: #c9c9c9;
+  --xl-head-ink: #3a3a3a;
+  --xl-chrome: #f7f7f7;    /* toolbar, formula bar, status bar */
+  --cf-red: #fcd6d8;   --cf-red-ink: #8e0b12;
+  --cf-amber: #ffeeb0; --cf-amber-ink: #5f4200;
+  --cf-green: #d3efd9; --cf-green-ink: #155a2a;
+  --xrh: 25px;             /* a row's height */
+  --xg: 40px;              /* the row numbers */
+  --xa: 32px;
+  --xcb: clamp(380px, 34vw, 620px);
+  --xd: 220px;
+  --xe: 64px;
+  --xf: 88px;
+  --xh: 0px;               /* G, H… only where the window is wide */
+  --xi: 0px;
+  --xl-tpl: var(--xa) var(--xcb) minmax(0, 1fr) var(--xd) var(--xe) var(--xf) var(--xh) var(--xi);
+  /* the lines between the columns: A|B and B|C measured from the left, the rest from the right (C takes the rest) */
+  --l1: calc(var(--xg) + var(--xa));
+  --l2: calc(var(--l1) + var(--xcb));
+  --r4: calc(var(--xf) + var(--xh) + var(--xi));
+  --r3: calc(var(--xe) + var(--r4));
+  --r2: calc(var(--xd) + var(--r3));
+  --xl-vl: linear-gradient(to right,
+    transparent calc(var(--l1) - 1px), var(--xl-grid) 0, var(--xl-grid) var(--l1), transparent 0,
+    transparent calc(var(--l2) - 1px), var(--xl-grid) 0, var(--xl-grid) var(--l2), transparent 0,
+    transparent calc(100% - var(--r2) - 1px), var(--xl-grid) 0, var(--xl-grid) calc(100% - var(--r2)), transparent 0,
+    transparent calc(100% - var(--r3) - 1px), var(--xl-grid) 0, var(--xl-grid) calc(100% - var(--r3)), transparent 0,
+    transparent calc(100% - var(--r4) - 1px), var(--xl-grid) 0, var(--xl-grid) calc(100% - var(--r4)), transparent 0,
+    transparent calc(100% - var(--xh) - var(--xi) - 1px), var(--xl-grid) 0, var(--xl-grid) calc(100% - var(--xh) - var(--xi)), transparent 0,
+    transparent calc(100% - var(--xi) - 1px), var(--xl-grid) 0, var(--xl-grid) calc(100% - var(--xi)), transparent 0,
+    transparent calc(100% - 1px), var(--xl-grid) 0);
+  /* a merged range from A to the end: only the line after the gutter */
+  --xl-vl-merged: linear-gradient(to right, transparent calc(100% - 1px), var(--xl-grid) 0);
+  --xt: 0px;   /* the fixed frame above the page */
+  --xb: 0px;   /* … and below it */
+}
+@media (min-width: 1900px) { :root[data-look="tabulka"] { --xh: 88px; } }
+@media (min-width: 2100px) { :root[data-look="tabulka"] { --xi: 88px; } }
+@media (max-width: 1279px) { :root[data-look="tabulka"] { --xd: 180px; --xf: 64px; } }
+
+:root[data-look="tabulka"] body { font-family: var(--xl-cell); font-size: 14px; line-height: 1.35; background: #fff; -webkit-font-smoothing: auto; }
+:root[data-look="tabulka"] ::selection { background: #cfe8d8; color: var(--ink); }
+:root[data-look="tabulka"] :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: 0; }
+:root[data-look="tabulka"] * { scrollbar-color: #c1c1c1 #f1f1f1; }
+
+/* ----- frame: the computer ----------------------------------------------------------------------------------- */
+:root[data-look="tabulka"] .xl-top, :root[data-look="tabulka"] .xl-bottom { font-family: var(--xl-ui); font-size: 12.5px; color: var(--ink); }
+:root[data-look="tabulka"] .xl-top { position: fixed; top: 0; left: 0; right: 0; z-index: 40; background: #fff; }
+:root[data-look="tabulka"] .xl-title { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; background: var(--xl-green); color: #fff; }
+:root[data-look="tabulka"] .xl-doc { flex: 1; min-width: 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; padding-left: 96px; }
+:root[data-look="tabulka"] .xl-doc-sheet { opacity: 0.92; }
+:root[data-look="tabulka"] .xl-title-end { display: flex; align-items: center; gap: 2px; }
+:root[data-look="tabulka"] .xl-title-end form { display: contents; }
+:root[data-look="tabulka"] .xl-ic { width: 28px; height: 26px; display: inline-flex; align-items: center; justify-content: center; color: #fff; border-radius: 2px; text-decoration: none; }
+:root[data-look="tabulka"] .xl-ic:hover { background: rgb(255 255 255 / 0.16); }
+:root[data-look="tabulka"] .xl-ic[aria-current="page"] { background: rgb(255 255 255 / 0.22); }
+:root[data-look="tabulka"] .xl-title :focus-visible, :root[data-look="tabulka"] .xl-tabsrow :focus-visible { outline-color: #fff; outline-offset: -2px; }
+:root[data-look="tabulka"] .xl-burger { display: none; }
+:root[data-look="tabulka"] .xl-mark { flex: none; }
+:root[data-look="tabulka"] .xl-title .xl-mark rect:first-child { fill: #fff; }
+:root[data-look="tabulka"] .xl-title .xl-mark rect:nth-child(2) { fill: var(--xl-green); }
+:root[data-look="tabulka"] .xl-title .xl-mark path { stroke: #fff; }
+
+:root[data-look="tabulka"] .xl-tabsrow { display: flex; align-items: flex-end; height: 28px; padding: 0 0 0 6px; background: var(--xl-green); }
+:root[data-look="tabulka"] .xl-file { width: var(--xl-filew, 62px); height: 26px; padding: 0; color: #fff; font-size: 12.5px; border-radius: 2px 2px 0 0; }
+:root[data-look="tabulka"] .xl-file:hover, :root[data-look="tabulka"] .xl-file[aria-expanded="true"] { background: var(--xl-green-2); }
+:root[data-look="tabulka"] .xl-ptab { height: 26px; display: inline-flex; align-items: center; padding: 0 14px; background: #fff; color: var(--ink); border-radius: 2px 2px 0 0; font-weight: 600; }
+:root[data-look="tabulka"] .xl-menu { position: fixed; inset: auto; margin: 0; min-width: 220px; padding: 4px 0; background: #fff; color: var(--ink); border: 1px solid #b9b9b9; box-shadow: 0 3px 8px rgb(0 0 0 / 0.18); font: 13px/1.3 var(--xl-ui); }
+:root[data-look="tabulka"] .xl-menu[hidden] { display: none; }
+:root[data-look="tabulka"] .xl-menu:not([popover]) { position: fixed; top: 58px; left: 6px; z-index: 60; }
+:root[data-look="tabulka"] .xl-mi { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 28px; padding: 3px 18px 3px 10px; text-align: left; text-decoration: none; color: inherit; }
+:root[data-look="tabulka"] .xl-mi svg { flex: none; color: #4a4a4a; }
+:root[data-look="tabulka"] .xl-mi-ic { display: inline-flex; width: 15px; justify-content: center; }
+:root[data-look="tabulka"] .xl-mi:hover, :root[data-look="tabulka"] .xl-mi:focus-visible { background: #e3f1e8; outline: none; }
+:root[data-look="tabulka"] .xl-mi[aria-current="page"] { font-weight: 600; }
+:root[data-look="tabulka"] .xl-mi-sep { display: block; height: 1px; margin: 4px 0; background: #e0e0e0; }
+
+/* the project's cards: nav.tabs moved into the row of tabs */
+@media (min-width: 1024px) {
+  :root[data-look="tabulka"] .tabs { position: fixed; top: 30px; left: calc(6px + var(--xl-filew, 62px)); right: 0; height: 28px; z-index: 41; background: transparent; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  :root[data-look="tabulka"] .tabs .wrap { max-width: none; padding: 0; height: 100%; }
+  :root[data-look="tabulka"] .tabs-row { height: 100%; align-items: flex-end; gap: 0; }
+  :root[data-look="tabulka"] .tabs-list { flex-wrap: nowrap; overflow: hidden; gap: 1px; align-items: flex-end; }
+  :root[data-look="tabulka"] .tab { height: 26px; padding: 0 12px; gap: 6px; color: #fff; font: 12.5px var(--xl-ui); border-radius: 2px 2px 0 0; white-space: nowrap; }
+  :root[data-look="tabulka"] .tab:hover { color: #fff; background: var(--xl-green-2); }
+  :root[data-look="tabulka"] .tab[aria-selected="true"] { background: #fff; color: var(--ink); font-weight: 600; }
+  :root[data-look="tabulka"] .tab[aria-selected="true"]::after { display: none; }
+  :root[data-look="tabulka"] .tab .count { min-width: 17px; height: 16px; padding: 0 4px; border-radius: 8px; font-size: 11px; font-weight: 600; background: rgb(255 255 255 / 0.22); color: #fff; }
+  :root[data-look="tabulka"] .tab[aria-selected="true"] .count { background: #e6e6e6; color: var(--ink); }
+  :root[data-look="tabulka"] .tab .count.hot { background: #fff; color: var(--red-text); }
+  :root[data-look="tabulka"] .tab[aria-selected="true"] .count.hot { background: var(--red); color: #fff; }
+  :root[data-look="tabulka"] .tabs-proj { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 10px 0 16px; height: 28px; background: none; color: #fff; font: 12.5px var(--xl-ui); }
+  :root[data-look="tabulka"] .tabs-proj .tabs-proj-name { font-size: 12.5px; font-weight: 600; }
+  :root[data-look="tabulka"] .tabs-proj .sdot-alert { background: #fff; color: var(--red-text); border-radius: 2px; padding: 1px 6px; font-size: 11.5px; font-weight: 600; }
+  :root[data-look="tabulka"] .phead-wrap { display: none; }
+}
+
+:root[data-look="tabulka"] .xl-tools { display: flex; align-items: center; gap: 1px; height: 34px; padding: 0 8px; background: #fff; border-bottom: 1px solid #d6d6d6; color: #3d3d3d; overflow: hidden; white-space: nowrap; }
+:root[data-look="tabulka"] .xl-tb { position: relative; flex: none; width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; font: 13px/1 var(--xl-ui); }
+:root[data-look="tabulka"] .xl-txt { font-family: "Times New Roman", "Liberation Serif", serif; font-size: 15px; }
+:root[data-look="tabulka"] .xl-txt.xl-small { font: 10.5px/1 var(--xl-ui); width: 28px; }
+:root[data-look="tabulka"] .xl-color i { position: absolute; left: 6px; right: 6px; bottom: 3px; height: 3px; }
+:root[data-look="tabulka"] .xl-sep { flex: none; width: 1px; height: 18px; margin: 0 5px; background: #d9d9d9; }
+:root[data-look="tabulka"] .xl-drop { position: relative; flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 20px 0 6px; border: 1px solid #c6c6c6; background: #fff; font-size: 12px; color: #2b2b2b; }
+:root[data-look="tabulka"] .xl-drop b { position: absolute; right: 6px; top: 8px; border: 4px solid transparent; border-top: 4px solid #555; }
+:root[data-look="tabulka"] .xl-font { width: 132px; }
+:root[data-look="tabulka"] .xl-size { width: 48px; margin-left: 4px; }
+
+:root[data-look="tabulka"] .xl-fbar { display: flex; align-items: stretch; height: 26px; background: #fff; border-bottom: 1px solid #d6d6d6; font-size: 12.5px; }
+:root[data-look="tabulka"] .xl-namebox { position: relative; flex: none; width: 92px; display: flex; align-items: center; padding: 0 18px 0 6px; border-right: 1px solid #d6d6d6; font-family: var(--xl-cell); font-size: 13px; }
+:root[data-look="tabulka"] .xl-namebox b { position: absolute; right: 6px; top: 10px; border: 4px solid transparent; border-top: 4px solid #555; }
+:root[data-look="tabulka"] .xl-fx { flex: none; width: 34px; display: flex; align-items: center; justify-content: center; color: #3d3d3d; font-family: Georgia, "Liberation Serif", serif; font-size: 13px; }
+:root[data-look="tabulka"] .xl-fx i { font-style: italic; }
+:root[data-look="tabulka"] .xl-fx-sum { flex: none; width: 24px; display: flex; align-items: center; justify-content: center; color: #3d3d3d; border-right: 1px solid #d6d6d6; }
+:root[data-look="tabulka"] .xl-fx-text { flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 8px; font-family: var(--xl-cell); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+:root[data-look="tabulka"] .xl-cols { display: grid; grid-template-columns: var(--xg) var(--xl-tpl); height: 20px; background: var(--xl-head); border-bottom: 1px solid var(--xl-head-line); font-size: 11.5px; color: var(--xl-head-ink); }
+:root[data-look="tabulka"] .xl-cols > span { display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--xl-head-line); overflow: hidden; }
+:root[data-look="tabulka"] .xl-corner { background: linear-gradient(135deg, transparent 60%, #c8c8c8 60%, #c8c8c8 66%, transparent 66%) no-repeat right 3px bottom 3px / 9px 9px; }
+:root[data-look="tabulka"] .xl-col-G, :root[data-look="tabulka"] .xl-col-H { display: none !important; }
+@media (min-width: 1900px) { :root[data-look="tabulka"] .xl-col-G { display: flex !important; } }
+@media (min-width: 2100px) { :root[data-look="tabulka"] .xl-col-H { display: flex !important; } }
+
+:root[data-look="tabulka"] .xl-bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; background: var(--xl-chrome); border-top: 1px solid #cfcfcf; }
+:root[data-look="tabulka"] .xl-sheets { display: flex; align-items: stretch; height: 28px; background: var(--xl-chrome); }
+:root[data-look="tabulka"] .xl-arrows { flex: none; display: flex; align-items: center; padding: 0 4px; }
+:root[data-look="tabulka"] .xl-arrow { width: 20px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: #555; }
+:root[data-look="tabulka"] .xl-arrow:hover { background: #e4e4e4; }
+:root[data-look="tabulka"] .xl-add { flex: none; width: 26px; display: inline-flex; align-items: center; justify-content: center; color: #333; margin-right: 4px; }
+:root[data-look="tabulka"] .xl-add:hover { background: #e4e4e4; }
+:root[data-look="tabulka"] .xl-sheet-list { flex: 1; min-width: 0; display: flex; align-items: stretch; overflow-x: auto; scrollbar-width: none; }
+:root[data-look="tabulka"] .xl-sheet-wrap { position: relative; flex: none; display: flex; align-items: center; border-right: 1px solid #cfcfcf; }
+:root[data-look="tabulka"] .xl-sheet-wrap:first-child { border-left: 1px solid #cfcfcf; }
+:root[data-look="tabulka"] .xl-sheet { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 14px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+:root[data-look="tabulka"] .xl-sheet:hover { background: #e9e9e9; }
+:root[data-look="tabulka"] .xl-sheet-wrap.is-current { background: #fff; margin-top: -1px; box-shadow: inset 0 -2px 0 var(--xl-green); }
+:root[data-look="tabulka"] .xl-sheet-wrap.is-current .xl-sheet { font-weight: 600; color: var(--accent-text); }
+:root[data-look="tabulka"] .xl-sheet-wrap.is-current .xl-sheet:hover { background: transparent; }
+:root[data-look="tabulka"] .xl-sheet-wrap:has(.msg-unread) .xl-sheet { padding-right: 4px; }
+:root[data-look="tabulka"] .xl-n { min-width: 17px; height: 16px; padding: 0 4px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; background: #e2e2e2; color: #2b2b2b; font-variant-numeric: tabular-nums; }
+:root[data-look="tabulka"] .xl-n.hot { background: var(--red); color: #fff; }
+:root[data-look="tabulka"] .xl-sheet-wrap .msg-unread { margin: 0 8px 0 2px; }
+
+:root[data-look="tabulka"] .xl-status { display: flex; align-items: center; gap: 0; height: 24px; padding: 0 8px; border-top: 1px solid #dcdcdc; background: var(--xl-chrome); color: #333; font-size: 12px; white-space: nowrap; }
+:root[data-look="tabulka"] .xl-st { padding: 0 12px; border-right: 1px solid #d4d4d4; line-height: 16px; }
+:root[data-look="tabulka"] .xl-st.hot { color: var(--red-text); font-weight: 600; }
+:root[data-look="tabulka"] .xl-st-sheet { padding-left: 4px; }
+:root[data-look="tabulka"] .xl-st-grow { flex: 1; }
+:root[data-look="tabulka"] .xl-agent { display: inline-flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+:root[data-look="tabulka"] .xl-agent i { width: 8px; height: 8px; border-radius: 50%; background: #9a9a9a; flex: none; }
+:root[data-look="tabulka"] .xl-agent.on i { background: var(--green); }
+:root[data-look="tabulka"] .xl-zoom { display: inline-flex; align-items: center; gap: 6px; padding-left: 12px; color: #333; }
+:root[data-look="tabulka"] .xl-zoom i { font-style: normal; }
+:root[data-look="tabulka"] .xl-zoom-bar { position: relative; width: 90px; height: 1px; background: #8a8a8a; }
+:root[data-look="tabulka"] .xl-zoom-bar i { position: absolute; left: 50%; top: -5px; width: 3px; height: 11px; background: #555; }
+:root[data-look="tabulka"] .xl-zoom-m { width: 10px; text-align: center; }
+
+/* the usage limits as status-bar fields */
+:root[data-look="tabulka"] .usage-status { display: flex; align-items: center; border-right: 1px solid #d4d4d4; }
+:root[data-look="tabulka"] .usage-status .usage-btn { display: flex; align-items: center; gap: 12px; height: 22px; padding: 0 10px; color: #333; font-size: 12px; }
+:root[data-look="tabulka"] .usage-status .usage-btn:hover { background: #e7e7e7; }
+:root[data-look="tabulka"] .usage-status .usage-line { display: inline-flex; align-items: center; gap: 6px; }
+:root[data-look="tabulka"] .usage-status .usage-head { display: inline-flex; gap: 4px; }
+:root[data-look="tabulka"] .usage-status .usage-until, :root[data-look="tabulka"] .usage-status .usage-more { display: none; }
+:root[data-look="tabulka"] .usage-status .usage-bar { width: 54px; height: 8px; border: 1px solid #a9a9a9; background: #fff; display: block; position: relative; }
+:root[data-look="tabulka"] .usage-status .usage-bar > span { position: absolute; left: 0; top: 0; bottom: 0; width: var(--fill); background: var(--xl-green-3); }
+:root[data-look="tabulka"] .usage-status .t-warn .usage-bar > span { background: var(--amber); }
+:root[data-look="tabulka"] .usage-status .t-bad .usage-bar > span { background: var(--red); }
+:root[data-look="tabulka"] .usage-status .t-warn .usage-txt { color: var(--amber-text); font-weight: 600; }
+:root[data-look="tabulka"] .usage-status .t-bad .usage-txt { color: var(--red-text); font-weight: 600; }
+:root[data-look="tabulka"] .usage-status.stale .usage-bar > span { background: #b8b8b8; }
+
+/* ----- the page: a sheet ------------------------------------------------------------------------------------- */
+@media (min-width: 1024px) {
+  :root[data-look="tabulka"] { --xt: 139px; --xb: 53px; }
+  :root[data-look="tabulka"] .app { display: block; background: #fff; }
+  :root[data-look="tabulka"] .app > aside.rail { display: none; }
+  :root[data-look="tabulka"] .main { display: flex; flex-direction: column; min-height: 100dvh; padding-top: var(--xt); padding-bottom: var(--xb); }
+  :root[data-look="tabulka"] .newver { left: auto; right: 16px; bottom: calc(var(--xb) + 10px); }
+}
+:root[data-look="tabulka"] .main { counter-reset: xr; background: #fff; }
+:root[data-look="tabulka"] .main > * { flex: none; }
+:root[data-look="tabulka"] .main .wrap { max-width: none; margin: 0; padding: 0; }
+:root[data-look="tabulka"] .xl-fill { flex: 1 1 0 !important; min-height: 0; overflow: hidden; }
+:root[data-look="tabulka"] .xl-fill > i { display: block; }
+
+/* every line of the sheet: a row number in the gutter, a hairline under it */
+:root[data-look="tabulka"] :is(.phead:not(.phead-row) > *, .headline, li.row, .rows ~ .btn-t, .msg-notice, .glabel, h2.h2, details.fold > summary, .pcard, .next-item, .ov-row, .tl, .toast, .empty, .msg, .msg-day, .msg-sys, .msg-new, .tl-item, .add-todo, [role="tabpanel"] > div > .seg, .vs-h, .vs-more, .vs-foot, .session-line, ul.links, .tile, .plan-card, .filters, .dgroup, .dtiles, .cal, .cal-mails > li, .cal-done > li, .idea-tools, .isb-bar, .idea-grid, .matrix, .msgs-older, .msgs-empty, .msgs-note, .page-narrow > .section > :not(h2, ul, details), .page-narrow > .section > ul > li, .xl-fill > i) {
+  counter-increment: xr; position: relative; min-height: var(--xrh); margin: 0;
+  padding-left: calc(var(--xg) + 7px); border: 0; border-bottom: 1px solid var(--xl-grid); border-radius: 0;
+  background: var(--xl-vl-merged), #fff;
+}
+:root[data-look="tabulka"] :is(.phead:not(.phead-row) > *, .headline, li.row, .rows ~ .btn-t, .msg-notice, .glabel, h2.h2, details.fold > summary, .pcard, .next-item, .ov-row, .tl, .toast, .empty, .msg, .msg-day, .msg-sys, .msg-new, .tl-item, .add-todo, [role="tabpanel"] > div > .seg, .vs-h, .vs-more, .vs-foot, .session-line, ul.links, .tile, .plan-card, .filters, .dgroup, .dtiles, .cal, .cal-mails > li, .cal-done > li, .idea-tools, .isb-bar, .idea-grid, .matrix, .msgs-older, .msgs-empty, .msgs-note, .page-narrow > .section > :not(h2, ul, details), .page-narrow > .section > ul > li, .xl-fill > i)::before {
+  content: counter(xr); position: absolute; z-index: 2; left: 0; top: 0; bottom: -1px; width: var(--xg);
+  display: flex; align-items: center; justify-content: center;
+  background: var(--xl-head); border-right: 1px solid var(--xl-head-line); border-bottom: 1px solid var(--xl-head-line);
+  font: 400 11.5px/1 var(--xl-ui); color: var(--xl-head-ink); font-variant-numeric: tabular-nums; letter-spacing: 0;
+  text-transform: none; text-shadow: none; height: auto; flex: none; margin: 0; border-radius: 0; opacity: 1; transform: none;
+  pointer-events: none;
+}
+:root[data-look="tabulka"] .xl-fill > i { height: var(--xrh); background: var(--xl-vl), #fff; }
+
+/* page heading: the sheet's title rows */
+:root[data-look="tabulka"] .phead { padding: 0; }
+:root[data-look="tabulka"] .phead > .sub { display: flex; align-items: center; font: 12.5px/1 var(--xl-cell); color: var(--mut); }
+:root[data-look="tabulka"] .headline { display: block; font: 700 16px/1.25 var(--xl-cell); letter-spacing: 0; padding-top: 5px; padding-bottom: 4px; margin: 0 !important; }
+:root[data-look="tabulka"] .headline .hot { color: var(--red-text); white-space: pre; }
+:root[data-look="tabulka"] .phead h1:not(.headline) { display: flex; align-items: center; font: 700 16px/1.25 var(--xl-cell); letter-spacing: 0; min-height: var(--xrh); }
+
+/* the rows: cells A (kind or tick) · B (title) · C (when, what) · D (answer) · E (picture) */
+:root[data-look="tabulka"] .rows { display: block; gap: 0; margin: 0 !important; }
+:root[data-look="tabulka"] li.row {
+  display: grid; grid-template-columns: var(--xl-tpl); align-items: center; padding-left: var(--xg);
+  background: var(--xl-vl), #fff;
+}
+:root[data-look="tabulka"] li.row:hover { border-color: var(--xl-grid); background: var(--xl-vl), #f4f8f5; }
+:root[data-look="tabulka"] li.row .row-main, :root[data-look="tabulka"] li.row .row-body { display: contents; }
+:root[data-look="tabulka"] li.row .band, :root[data-look="tabulka"] li.row .row-chev { display: none; }
+:root[data-look="tabulka"] li.row :is(.check, .kind) { grid-column: 1; grid-row: 1; justify-self: center; margin: 0; }
+:root[data-look="tabulka"] li.row:has(.check) .kind { display: none; }
+:root[data-look="tabulka"] li.row .kind { color: #5b5b5b; width: 18px; height: 18px; }
+:root[data-look="tabulka"] li.row .kind svg { width: 15px; height: 15px; }
+:root[data-look="tabulka"] li.row .check { width: 30px; height: 24px; }
+:root[data-look="tabulka"] li.row .check input { width: 14px; height: 14px; border-radius: 1px; border: 1px solid #8c8c8c; }
+:root[data-look="tabulka"] li.row .check input:checked { background: var(--xl-green); border-color: var(--xl-green); }
+:root[data-look="tabulka"] li.row .check input:checked::after { width: 8px; height: 4px; border-width: 1.6px; }
+:root[data-look="tabulka"] .row-title { grid-column: 2; grid-row: 1; align-self: center; padding: 3px 7px; font: 400 14px/1.35 var(--xl-cell); letter-spacing: 0; color: var(--ink); }
+:root[data-look="tabulka"] .row-sub { grid-column: 3; grid-row: 1; align-self: center; margin: 0; padding: 3px 7px; font-size: 12.5px; line-height: 1.3; color: var(--mut); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
+:root[data-look="tabulka"] .row-actions { grid-column: 4; grid-row: 1; align-self: center; margin: 0; padding: 2px 6px; gap: 4px; }
+:root[data-look="tabulka"] .row-thumb { grid-column: 5; grid-row: 1; justify-self: center; width: 22px; height: 22px; border-radius: 0; border-color: #cfcfcf; }
+:root[data-look="tabulka"] .row-open::after { border-radius: 0; }
+:root[data-look="tabulka"] .row-open:focus-visible::after { outline: 2px solid var(--xl-green); outline-offset: -2px; }
+:root[data-look="tabulka"] li.row.closed .row-title { color: #6b6b6b; text-decoration-color: #8f8f8f; }
+:root[data-look="tabulka"] .row .where { display: inline-flex; gap: 4px; vertical-align: -2px; }
+:root[data-look="tabulka"] .tag { padding: 0; margin: 0 6px 0 0; background: none !important; box-shadow: none !important; border-radius: 0; font: 700 12.5px/1 var(--xl-cell); letter-spacing: 0; text-transform: none; }
+:root[data-look="tabulka"] .tag.red { color: var(--red-text); }
+:root[data-look="tabulka"] .tag.amber { color: var(--amber-text); }
+:root[data-look="tabulka"] .row-title .tag { vertical-align: 0; }
+
+/* conditional formatting: urgent · today · the agent is on it (cells A and B of the row) */
+:root[data-look="tabulka"] li.row:has(> .band.red) { background: var(--xl-vl), linear-gradient(to right, transparent var(--xg), var(--cf-red) 0, var(--cf-red) var(--l2), transparent 0), #fff; }
+:root[data-look="tabulka"] li.row:has(> .band.red) .row-title { color: var(--cf-red-ink); }
+:root[data-look="tabulka"] li.row:has(> .band.amber) { background: var(--xl-vl), linear-gradient(to right, transparent var(--xg), var(--cf-amber) 0, var(--cf-amber) var(--l2), transparent 0), #fff; }
+:root[data-look="tabulka"] li.row:has(> .band.amber) .row-title { color: var(--cf-amber-ink); }
+:root[data-look="tabulka"] li.row[data-status="working"] { background: var(--xl-vl), linear-gradient(to right, transparent var(--xg), var(--cf-green) 0, var(--cf-green) var(--l2), transparent 0), #fff; }
+:root[data-look="tabulka"] li.row[data-status="working"] .row-title { color: var(--cf-green-ink); }
+:root[data-look="tabulka"] li.row:has(> .band.red) .tag, :root[data-look="tabulka"] li.row:has(> .band.amber) .tag { color: inherit; }
+
+/* the selected cell: a thick frame and the fill handle */
+:root[data-look="tabulka"] li.row[data-xl-sel] .row-title { box-shadow: inset 0 0 0 2px var(--xl-green); }
+:root[data-look="tabulka"] li.row[data-xl-sel]::after { content: ""; position: absolute; z-index: 3; left: calc(var(--l2) - 4px); bottom: -3px; width: 6px; height: 6px; background: var(--xl-green); border: 1px solid #fff; pointer-events: none; }
+
+/* buttons: flat, small, like a dialog's */
+:root[data-look="tabulka"] .btn { border-radius: 2px; font-family: var(--xl-ui); font-weight: 400; letter-spacing: 0; box-shadow: none; transform: none !important; }
+:root[data-look="tabulka"] .btn-p { background: var(--xl-green); border-color: var(--xl-green); color: #fff; }
+:root[data-look="tabulka"] .btn-p:hover:not(:disabled) { background: var(--xl-green-2); }
+:root[data-look="tabulka"] .btn-o { background: #f6f6f6; border-color: #adadad; color: var(--ink); }
+:root[data-look="tabulka"] .btn-o:hover:not(:disabled) { background: #e9e9e9; border-color: #8f8f8f; }
+:root[data-look="tabulka"] .btn-t { color: var(--accent-text); }
+@media (pointer: fine) {
+  :root[data-look="tabulka"] .btn { min-height: 26px; padding: 2px 12px; font-size: 13px; }
+  :root[data-look="tabulka"] .btn-sm { min-height: 21px; padding: 1px 8px; font-size: 12.5px; line-height: 1.3; }
+  :root[data-look="tabulka"] .row-actions .btn-sm { min-height: 20px; }
+}
+:root[data-look="tabulka"] .row-actions .btn-p { background: #f6f6f6; border-color: #9a9a9a; color: var(--ink); }
+:root[data-look="tabulka"] .row-actions .btn-p:hover:not(:disabled) { background: #e3f1e8; border-color: var(--xl-green); }
+
+/* "Všechno (13)" and the like under a list: a line of the sheet with a link-like cell */
+:root[data-look="tabulka"] .rows ~ .btn-t { display: flex; width: 100%; justify-content: flex-start; font: 13px/1.2 var(--xl-cell); color: var(--accent-text); }
+:root[data-look="tabulka"] .rows ~ .btn-t:hover:not(:disabled) { background: var(--xl-vl-merged), #f4f8f5; color: var(--accent-text); }
+
+/* group labels and section headings: a header row with a grey fill */
+:root[data-look="tabulka"] .glabel, :root[data-look="tabulka"] h2.h2 { display: flex; align-items: center; gap: 8px; font: 700 13px/1.2 var(--xl-cell); color: var(--ink); background: var(--xl-vl-merged), #f2f2f2; letter-spacing: 0; }
+:root[data-look="tabulka"] .glabel.hot { color: var(--red-text); }
+:root[data-look="tabulka"] .section { margin-top: 0 !important; }
+:root[data-look="tabulka"] .groups { display: block; }
+:root[data-look="tabulka"] details.fold { margin-top: 0 !important; }
+:root[data-look="tabulka"] details.fold > summary { display: flex; width: 100%; font: 600 13px/1.2 var(--xl-cell); color: var(--ink-2); }
+:root[data-look="tabulka"] .empty { display: flex; align-items: center; gap: 8px; padding-top: 0; padding-bottom: 0; text-align: left; font-size: 13px; color: var(--mut); }
+:root[data-look="tabulka"] .empty strong { display: inline; margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+:root[data-look="tabulka"] .toast { display: flex; align-items: center; gap: 6px; padding-top: 0; padding-bottom: 0; background: var(--xl-vl-merged), var(--cf-green) !important; color: var(--cf-green-ink); font-size: 13px; }
+:root[data-look="tabulka"] .msg-notice { display: flex; align-items: center; gap: 8px; padding-top: 0; padding-bottom: 0; font-size: 13px; font-weight: 600; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Přehled: projects as rows of a table */
+:root[data-look="tabulka"] .pcards { display: block; }
+:root[data-look="tabulka"] .pcard { display: grid; grid-template-columns: var(--xl-tpl); align-items: center; gap: 0; padding: 0 0 0 var(--xg); background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .pcard:hover { border-color: var(--xl-grid); background: var(--xl-vl), #f4f8f5; }
+:root[data-look="tabulka"] .pcard-link { grid-column: 1 / 3; grid-row: 1; display: grid; grid-template-columns: var(--xa) minmax(0, 1fr) auto auto; align-items: center; gap: 0; padding: 0; }
+:root[data-look="tabulka"] .pcard-link .pmark-img, :root[data-look="tabulka"] .pcard-link .pmark-mono { width: 18px !important; height: 18px !important; font-size: 10px !important; border-radius: 3px !important; justify-self: center; }
+:root[data-look="tabulka"] .pcard-name { padding: 0 7px; font: 700 14px/1.3 var(--xl-cell); }
+:root[data-look="tabulka"] .pcard-link .count.big { min-width: 20px; height: 17px; font-size: 11.5px; border-radius: 9px; margin-right: 8px; }
+:root[data-look="tabulka"] .pcard-link .msg-unread { margin-right: 6px; }
+:root[data-look="tabulka"] .pcard-dot { position: static; grid-column: 3; grid-row: 1; justify-self: start; padding-left: 4px; }
+:root[data-look="tabulka"] .pcard > .sdot-alert { grid-column: 3; grid-row: 1; justify-self: start; margin-left: 28px; }
+:root[data-look="tabulka"] .pcard-setup { grid-column: 3 / 5; grid-row: 1; padding: 2px 7px 2px 30px; font-size: 12px; }
+:root[data-look="tabulka"] .pcard-metric { grid-column: 4 / 7; grid-row: 1; display: grid; grid-template-columns: var(--xd) minmax(0, 1fr); align-items: center; padding: 0; }
+:root[data-look="tabulka"] .pcard-num { padding: 0 7px; gap: 6px; font-size: 13px; }
+:root[data-look="tabulka"] .pcard-num b { font-size: 14px; letter-spacing: 0; }
+:root[data-look="tabulka"] .pcard-label { display: none; }
+:root[data-look="tabulka"] .pcard-metric svg { grid-column: 2; grid-row: 1; width: 100%; height: 22px; padding: 2px 6px; }
+
+/* 14 days: a row of fourteen cells */
+:root[data-look="tabulka"] .tl { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 0; padding-left: var(--xg); min-height: 44px; }
+:root[data-look="tabulka"] .tl-day { border: 0; border-right: 1px solid var(--xl-grid); border-radius: 0; background: #fff; padding: 2px 0 3px; min-height: 0; }
+:root[data-look="tabulka"] .tl-day.weekend { background: #f3f3f3; }
+:root[data-look="tabulka"] .tl-day.today { box-shadow: inset 0 0 0 2px var(--xl-green); border-color: var(--xl-grid); }
+:root[data-look="tabulka"] .tl-day .n { font-size: 13px; }
+:root[data-look="tabulka"] .tl-day .d { font-size: 10.5px; }
+:root[data-look="tabulka"] .tl-mark { width: 7px; height: 7px; border-radius: 1px; }
+:root[data-look="tabulka"] button.tl-day:hover { background: #e9f3ec; }
+:root[data-look="tabulka"] .next-list { margin: 0; gap: 0; display: block; }
+:root[data-look="tabulka"] .next-item { display: grid; grid-template-columns: var(--xl-tpl); align-items: center; gap: 0; padding: 0 0 0 var(--xg); border-radius: 0; background: var(--xl-vl), #fff; min-height: var(--xrh); }
+:root[data-look="tabulka"] .next-item:hover { background: var(--xl-vl), #f4f8f5; }
+:root[data-look="tabulka"] .next-item .kind { grid-column: 1; grid-row: 1; justify-self: center; }
+:root[data-look="tabulka"] .next-title { grid-column: 2; grid-row: 1; padding: 0 7px; font-size: 14px; font-weight: 400; }
+:root[data-look="tabulka"] .next-when { grid-column: 3; grid-row: 1; padding: 0 7px; min-width: 0; font-size: 12.5px; font-weight: 400; }
+:root[data-look="tabulka"] .next-item > :is(.pmark-img, .pmark-mono) { grid-column: 4; grid-row: 1; margin-left: 7px; width: 16px !important; height: 16px !important; font-size: 9px !important; }
+
+/* panels of Přehled: one under the other, each a header row and its rows */
+:root[data-look="tabulka"] .ov-grid { display: block; margin: 0; }
+:root[data-look="tabulka"] .ov-sec { margin: 0; }
+:root[data-look="tabulka"] .ov-h { margin: 0; }
+:root[data-look="tabulka"] .ov-aside { font-weight: 600; color: var(--mut); }
+:root[data-look="tabulka"] .ov-list { display: block; }
+:root[data-look="tabulka"] .ov-row { display: grid; grid-template-columns: var(--xl-tpl); align-items: center; gap: 0; min-height: var(--xrh); padding: 0 0 0 var(--xg); background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .ov-row:hover { background: var(--xl-vl), #f4f8f5; }
+:root[data-look="tabulka"] .ov-row > .ov-mark, :root[data-look="tabulka"] .ov-row > .kind, :root[data-look="tabulka"] .ov-row > .ov-score { grid-column: 1; grid-row: 1; justify-self: center; }
+:root[data-look="tabulka"] .ov-row > .ov-txt { grid-column: 2; grid-row: 1; padding: 2px 7px; display: flex; gap: 8px; align-items: baseline; }
+:root[data-look="tabulka"] .ov-row > .ov-when { grid-column: 3; grid-row: 1; padding: 0 7px; font-weight: 400; }
+:root[data-look="tabulka"] .ov-row > .ov-end { grid-column: 4; grid-row: 1; justify-content: flex-start; padding: 0 7px; }
+:root[data-look="tabulka"] .ov-t { font-size: 14px; font-weight: 400; }
+:root[data-look="tabulka"] .ov-s { font-size: 12.5px; }
+:root[data-look="tabulka"] .ov-more { margin: 0; padding: 0; }
+
+/* the components' own spacing between blocks: none in a sheet (rows follow rows) */
+:root[data-look="tabulka"] .main [role="tabpanel"] { padding-top: 0 !important; }
+:root[data-look="tabulka"] .main .wrap [style*="margin-top"] { margin-top: 0 !important; }
+
+/* Od tvé poslední návštěvy: a block of rows */
+:root[data-look="tabulka"] .vs { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+:root[data-look="tabulka"] .vs > .ov-h { margin: 0; }
+:root[data-look="tabulka"] .vs-grid { display: block; }
+:root[data-look="tabulka"] .vs-h { display: flex; align-items: center; gap: 6px; font: 600 13px/1.2 var(--xl-cell); color: var(--ink-2); }
+:root[data-look="tabulka"] .vs-n { min-width: 0; height: auto; padding: 0; border-radius: 0; background: none !important; box-shadow: none !important; font-size: 13px; }
+:root[data-look="tabulka"] .vs-n::after { content: "×"; margin-left: 1px; font-weight: 400; }
+:root[data-look="tabulka"] .vs-more { display: flex; align-items: center; font-size: 12.5px; }
+:root[data-look="tabulka"] .vs-foot { display: grid; grid-template-columns: var(--xl-tpl); padding-left: var(--xg); align-items: center; background: var(--xl-vl), #fff; gap: 0; }
+:root[data-look="tabulka"] .vs-foot .vs-read { grid-column: 4; justify-self: start; margin-left: 6px; }
+:root[data-look="tabulka"] .vs-foot .err { grid-column: 2 / 4; }
+
+/* ----- Zprávy: author (A) · text (B–C) · time and state (D) · reply (E) · read (F) ---------------------------- */
+:root[data-look="tabulka"]:has(.main .msgs) { --xa: 70px; }
+:root[data-look="tabulka"] .main [role="tabpanel"]:has(> .msgs) { flex: 1 0 auto; display: flex; flex-direction: column; }
+:root[data-look="tabulka"] .main .msgs { flex: 1 0 auto; display: flex; flex-direction: column; gap: 0; padding: 0; }
+:root[data-look="tabulka"] .main .msgs > * { flex: none; }
+:root[data-look="tabulka"] .main .msgs > .xl-fill { display: block; flex: 1 1 0; }
+:root[data-look="tabulka"] .main:has(.msgs > .xl-fill) > .xl-fill { display: none; }
+:root[data-look="tabulka"] dialog .xl-fill { display: none; }
+:root[data-look="tabulka"] .main .msg-list { display: block; gap: 0; }
+:root[data-look="tabulka"] .main li.msg { display: grid; grid-template-columns: var(--xl-tpl); align-items: start; justify-items: stretch; justify-self: stretch; width: auto; max-width: none; margin: 0; gap: 0; text-align: left; padding-left: var(--xg); background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .main .msg-row { grid-column: 1 / -1; grid-row: 1; display: grid; grid-template-columns: var(--xl-tpl); justify-items: stretch; align-items: start; min-width: 0; }
+:root[data-look="tabulka"] .main .msg-row::before { content: attr(data-who); grid-column: 1; grid-row: 1; padding: 4px 7px; font: 600 13px/1.35 var(--xl-cell); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-look="tabulka"] .main .msg.me .msg-row::before { color: var(--accent-text); }
+:root[data-look="tabulka"] .main .bubble { grid-column: 2 / 4; grid-row: 1; display: grid; gap: 4px; padding: 4px 7px 5px; border: 0; border-radius: 0; background: none; color: var(--ink); box-shadow: none; }
+:root[data-look="tabulka"] .main .msg.me .bubble { background: var(--xl-me, #eef4fb); color: var(--ink); }
+:root[data-look="tabulka"] .main .msg-text { font: 14px/1.4 var(--xl-cell); gap: 4px; }
+:root[data-look="tabulka"] .main .msg.me .msg-text a, :root[data-look="tabulka"] .main .msg.me .msg-link, :root[data-look="tabulka"] .main .msg.me .msg-rel { color: var(--accent-text); }
+:root[data-look="tabulka"] .main li.msg > .msg-time { grid-column: 4; grid-row: 1; justify-self: stretch; text-align: left; position: relative; z-index: 1; padding: 5px 7px; font-size: 12px; line-height: 1.3; color: var(--mut); }
+:root[data-look="tabulka"] .main .msg-reply { position: static; grid-column: 5; grid-row: 1; justify-self: center; align-self: start; width: 30px; height: 25px; margin: 0; transform: none; color: #4d4d4d; border-radius: 0; }
+:root[data-look="tabulka"] .main .msg-reply::before { display: none; }
+:root[data-look="tabulka"] .main .msg-reply:hover { background: #e7f2eb; color: var(--accent-text); }
+:root[data-look="tabulka"] .main .msg-ack { position: static; grid-column: 6; grid-row: 1; justify-self: start; align-self: start; margin: 2px 7px; height: 21px; min-width: 26px; border-radius: 2px; box-shadow: none; border: 1px solid #cfcfcf; background: #fff; }
+:root[data-look="tabulka"] .main .msg.me.read .msg-row { justify-items: stretch; }
+:root[data-look="tabulka"] .msg-quote { border-radius: 0; border: 0; border-left: 2px solid #9e9e9e; background: #f4f4f4 !important; color: var(--ink-2) !important; padding: 2px 7px; }
+:root[data-look="tabulka"] .msg-quote-who { color: var(--ink) !important; }
+:root[data-look="tabulka"] .msg-img { width: 96px; height: 120px; border-radius: 0; border-color: #c7c7c7; }
+:root[data-look="tabulka"] .msg-day { display: flex; align-items: center; font: 700 12.5px/1 var(--xl-cell); color: var(--ink); text-transform: none; background: var(--xl-vl-merged), #f2f2f2; padding-top: 0; padding-bottom: 0; justify-self: stretch; }
+:root[data-look="tabulka"] .msg-new { display: flex; align-items: center; gap: 8px; font: 700 12.5px/1 var(--xl-cell); color: var(--accent-text); margin: 0; background: var(--xl-vl-merged), var(--cf-green); }
+:root[data-look="tabulka"] .msg-new::after { display: none; }
+:root[data-look="tabulka"] .msg-sys { display: flex; justify-content: flex-start; align-items: center; gap: 8px; margin: 0; padding-top: 2px; padding-bottom: 2px; font-size: 12.5px; justify-self: stretch; border-radius: 0; background: var(--xl-vl-merged), #fafafa; }
+:root[data-look="tabulka"] .msgs-older { display: flex; width: 100%; justify-content: flex-start; font: 13px/1.2 var(--xl-cell); color: var(--accent-text); }
+:root[data-look="tabulka"] .msgs-empty, :root[data-look="tabulka"] .msgs-note { display: flex; align-items: center; text-align: left; font-size: 13px; padding-top: 3px; padding-bottom: 3px; }
+
+/* the field: a cell being edited, the buttons of a dialog beside it */
+:root[data-look="tabulka"] .msgs-dock { margin: 0; padding: 5px 8px 5px calc(var(--xg) + 6px); background: var(--xl-chrome); border-top: 1px solid #c9c9c9; box-shadow: none; border-radius: 0; }
+@media (min-width: 1024px) { :root[data-look="tabulka"] .msgs-dock { bottom: var(--xb); padding-bottom: 5px; } }
+:root[data-look="tabulka"] .msgs > .msgs-dock .msg-compose { flex-wrap: nowrap; align-items: flex-end; gap: 6px; margin: 0; }
+:root[data-look="tabulka"] .msgs > .msgs-dock .msg-compose textarea { flex: 1 1 auto; min-width: 0; min-height: 30px; }
+:root[data-look="tabulka"] .msg-compose textarea { border-radius: 0; border: 1px solid #b9b9b9; padding: 4px 7px; font: 14px/1.35 var(--xl-cell); box-shadow: none; }
+:root[data-look="tabulka"] .msg-compose textarea:focus { border-color: var(--xl-green); box-shadow: inset 0 0 0 1px var(--xl-green); }
+:root[data-look="tabulka"] .msgs > .msgs-dock .msg-compose-end { margin-left: 0; gap: 6px; align-items: flex-end; }
+@media (pointer: fine) { :root[data-look="tabulka"] .msg-compose .btn, :root[data-look="tabulka"] .msg-compose .ms-btn { min-height: 30px; height: 30px; } }
+:root[data-look="tabulka"] .msg-replies { gap: 4px; margin-bottom: 5px; }
+:root[data-look="tabulka"] .chip { border-radius: 2px; font-family: var(--xl-ui); font-weight: 400; background: #fff; border: 1px solid #adadad; box-shadow: none; }
+:root[data-look="tabulka"] .chip:hover { background: #e3f1e8; border-color: var(--xl-green); }
+:root[data-look="tabulka"] .msg-replyto { border-radius: 0; border: 0; border-left: 2px solid var(--xl-green); background: #fff; margin-bottom: 5px; }
+
+/* ----- Úkoly: Moje · Claude as sheet-like toggles, a new task typed into an empty cell ------------------------ */
+:root[data-look="tabulka"] [role="tabpanel"] > div > .seg { display: flex; align-items: stretch; flex-wrap: nowrap; gap: 0; padding-top: 0; padding-bottom: 0; background: var(--xl-vl-merged), #fff; }
+:root[data-look="tabulka"] .seg { background: #f0f0f0; border-radius: 2px; padding: 2px; gap: 2px; }
+:root[data-look="tabulka"] .seg button { border-radius: 2px; font-family: var(--xl-ui); font-weight: 400; color: var(--ink-2); box-shadow: none; }
+:root[data-look="tabulka"] .seg button[aria-pressed="true"], :root[data-look="tabulka"] .seg button[aria-selected="true"] { background: #fff; color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px #b5b5b5; }
+:root[data-look="tabulka"] [role="tabpanel"] > div > .seg button { min-height: 0; padding: 0 14px; border-radius: 0; border-right: 1px solid var(--xl-grid); }
+:root[data-look="tabulka"] [role="tabpanel"] > div > .seg button[aria-selected="true"] { background: #e3f1e8; box-shadow: inset 0 -2px 0 var(--xl-green); }
+:root[data-look="tabulka"] .seg .count { background: #e4e4e4; color: var(--ink); min-width: 18px; height: 16px; font-size: 11px; }
+:root[data-look="tabulka"] .add-todo { display: grid; grid-template-columns: var(--xl-tpl); align-items: center; gap: 0; padding-left: var(--xg); background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .add-todo .field { grid-column: 2 / 4; grid-row: 1; min-height: 0; height: var(--xrh); padding: 0 7px; border: 0; border-radius: 0; background: transparent; box-shadow: none; font: 14px var(--xl-cell); }
+:root[data-look="tabulka"] .add-todo .field:focus { box-shadow: inset 0 0 0 2px var(--xl-green); background: #fff; }
+:root[data-look="tabulka"] .add-todo .ms-btn, :root[data-look="tabulka"] .add-todo .ms-wrap, :root[data-look="tabulka"] .add-todo > :not(.field, .add-btn, label, .err) { grid-column: 4; grid-row: 1; justify-self: start; }
+:root[data-look="tabulka"] .add-todo .add-btn { grid-column: 5; grid-row: 1; justify-self: center; width: 30px; height: 24px; border-radius: 0; }
+:root[data-look="tabulka"] .add-todo .add-btn:hover:not(:disabled) { background: #e3f1e8; }
+@media (pointer: fine) { :root[data-look="tabulka"] .add-todo .ms-btn { height: 22px; min-height: 0; } }
+:root[data-look="tabulka"] .add-todo .err { grid-column: 2 / -1; grid-row: 2; }
+:root[data-look="tabulka"] details.fold > summary + .rows { margin-top: 0 !important; }
+
+/* ----- Záznam: icon (A) · what happened (B) · time (C) ----------------------------------------------------- */
+:root[data-look="tabulka"] .timeline { display: block; }
+:root[data-look="tabulka"] .timeline > section + section { margin: 0; }
+:root[data-look="tabulka"] .tl-list { display: block; }
+:root[data-look="tabulka"] .tl-list::before { display: none; }
+:root[data-look="tabulka"] .tl-item { display: grid; width: 100%; grid-template-columns: var(--xl-tpl); align-items: center; gap: 0; padding: 0 0 0 var(--xg); border-radius: 0; font-size: 14px; line-height: 1.35; background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .tl-item:hover { background: var(--xl-vl), #f4f8f5; }
+:root[data-look="tabulka"] .tl-ic { grid-column: 1; grid-row: 1; justify-self: center; width: 20px; height: 20px; border: 0; background: none; border-radius: 0; color: #5b5b5b; }
+:root[data-look="tabulka"] .tl-ic.dec { color: var(--green-text); }
+:root[data-look="tabulka"] .tl-text { grid-column: 2 / 4; grid-row: 1; padding: 3px 7px; }
+:root[data-look="tabulka"] .tl-time { grid-column: 4; grid-row: 1; width: auto; padding: 0 7px; font-size: 12.5px; }
+
+/* ----- Stav: a table of what the project reports: name (B) · value (C) · gauge (D) ---------------------------- */
+:root[data-look="tabulka"] [role="tabpanel"] > div[style*="gap"] { gap: 0 !important; }
+:root[data-look="tabulka"] .session-line { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+:root[data-look="tabulka"] .session-line .sdot { width: 14px; height: 14px; }
+:root[data-look="tabulka"] .tiles { display: block; }
+:root[data-look="tabulka"] .tile { display: grid; width: 100%; grid-template-columns: var(--xl-tpl); align-items: center; gap: 0; padding: 0 0 0 var(--xg); text-align: left; background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .tile:hover { background: var(--xl-vl), #f4f8f5; }
+:root[data-look="tabulka"] .tile .tile-head { grid-column: 2; grid-row: 1; padding: 3px 7px; display: flex; gap: 6px; }
+:root[data-look="tabulka"] .tile .kpi-label { font: 400 14px/1.35 var(--xl-cell); color: var(--ink); text-transform: none; letter-spacing: 0; }
+:root[data-look="tabulka"] .tile .tile-more { display: none; }
+:root[data-look="tabulka"] .tile .v { grid-column: 3; grid-row: 1; margin: 0; padding: 3px 7px; font: 600 14px/1.35 var(--xl-cell); }
+:root[data-look="tabulka"] .tile .meter, :root[data-look="tabulka"] .tile .minibars { grid-column: 4; grid-row: 1; margin: 0 7px; }
+:root[data-look="tabulka"] .tile .meter { height: 9px; border-radius: 0; border: 1px solid #a9a9a9; background: #fff; }
+:root[data-look="tabulka"] .tile .meter span { border-radius: 0; background: var(--xl-green-3); }
+:root[data-look="tabulka"] .tile.warn, :root[data-look="tabulka"] .tile.bad { border-color: var(--xl-grid); }
+:root[data-look="tabulka"] .tile.warn { background: var(--xl-vl), linear-gradient(to right, transparent var(--xg), var(--cf-amber) 0, var(--cf-amber) var(--l2), transparent 0), #fff; }
+:root[data-look="tabulka"] .tile.bad { background: var(--xl-vl), linear-gradient(to right, transparent var(--xg), var(--cf-red) 0, var(--cf-red) var(--l2), transparent 0), #fff; }
+:root[data-look="tabulka"] .tile.warn .kpi-label, :root[data-look="tabulka"] .tile.warn .v { color: var(--cf-amber-ink); }
+:root[data-look="tabulka"] .tile.bad .kpi-label, :root[data-look="tabulka"] .tile.bad .v { color: var(--cf-red-ink); }
+:root[data-look="tabulka"] ul.links { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding-top: 2px; padding-bottom: 2px; list-style: none; }
+:root[data-look="tabulka"] ul.links .btn { min-height: 21px; }
+
+/* ----- Plán: one row per area: name (B) · next step (C) · progress (D) · number and trend (E–F) ----------------- */
+:root[data-look="tabulka"] .plan-grid { display: block; }
+:root[data-look="tabulka"] .plan-card { display: grid; width: 100%; grid-template-columns: var(--xl-tpl); align-items: center; gap: 0; padding: 0 0 0 var(--xg); text-align: left; background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .plan-card:hover { border-color: var(--xl-grid); background: var(--xl-vl), #f4f8f5; }
+:root[data-look="tabulka"] .plan-card .pc-head { grid-column: 2; grid-row: 1; padding: 3px 7px; gap: 7px; }
+:root[data-look="tabulka"] .plan-card .pc-name { font: 700 14px/1.35 var(--xl-cell); }
+:root[data-look="tabulka"] .plan-card .tile-more { display: none; }
+:root[data-look="tabulka"] .plan-card .pc-state { grid-column: 2; grid-row: 1; justify-self: end; margin-right: 7px; padding: 0 5px; border-radius: 0; font: 600 12px/18px var(--xl-cell); }
+:root[data-look="tabulka"] .plan-card .pc-state.live { background: var(--cf-green); color: var(--cf-green-ink); }
+:root[data-look="tabulka"] .plan-card .progress { grid-column: 4; grid-row: 1; padding: 3px 7px; gap: 2px; font-size: 12px; }
+:root[data-look="tabulka"] .plan-card .progress .bar { height: 7px; gap: 1px; }
+:root[data-look="tabulka"] .plan-card .progress .bar span { border-radius: 0; }
+:root[data-look="tabulka"] .plan-card .pc-next { grid-column: 3; grid-row: 1; padding: 3px 7px; font-size: 13px; gap: 0 8px; }
+:root[data-look="tabulka"] .plan-card .pc-next-text { -webkit-line-clamp: 1; }
+:root[data-look="tabulka"] .plan-card .maxis { display: none; }
+:root[data-look="tabulka"] .plan-card .pc-metric { grid-column: 5 / -1; grid-row: 1; padding: 0 7px; border: 0; align-items: center; gap: 6px; justify-content: flex-start; }
+:root[data-look="tabulka"] .plan-card .pc-metric .sub { display: none; }
+:root[data-look="tabulka"] .plan-card .pc-metric b { font-size: 14px; }
+:root[data-look="tabulka"] .plan-card .pc-metric svg { height: 20px; width: 70px; }
+
+/* ----- Čísla: the controls in a row, the charts as chart objects on the sheet --------------------------------- */
+:root[data-look="tabulka"] .filters { display: flex; align-items: center; gap: 8px 16px; padding-top: 3px; padding-bottom: 3px; }
+:root[data-look="tabulka"] .filters-l { gap: 8px; }
+:root[data-look="tabulka"] .dgroup { display: flex; align-items: center; margin: 0; font: 700 13px/1.2 var(--xl-cell); color: var(--ink); background: var(--xl-vl-merged), #f2f2f2; }
+:root[data-look="tabulka"] .dtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 10px 12px; padding: 10px 12px 10px calc(var(--xg) + 12px); background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .dtile, :root[data-look="tabulka"] .chart-card, :root[data-look="tabulka"] .kpi, :root[data-look="tabulka"] .panel, :root[data-look="tabulka"] .nb .kp { border-radius: 0; border: 1px solid #bdbdbd; box-shadow: none; background: #fff; }
+:root[data-look="tabulka"] .dtile-label { font: 700 13px/1.3 var(--xl-cell); color: var(--ink); text-align: left; }
+:root[data-look="tabulka"] .dtile-big { font-size: 26px; letter-spacing: 0; }
+:root[data-look="tabulka"] .achip { border-radius: 2px; }
+:root[data-look="tabulka"] .achip[aria-pressed="true"] { background: #e3f1e8; border-color: var(--xl-green); color: var(--accent-text); }
+
+/* ----- Termíny: the month as a block of cells; the day and the list as rows -------------------------------- */
+:root[data-look="tabulka"] .cal-wrap { display: block; }
+:root[data-look="tabulka"] .cal { padding: 6px 12px 10px calc(var(--xg) + 12px); background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .cal-head { max-width: 560px; margin-bottom: 2px; }
+:root[data-look="tabulka"] .cal-head .icon-btn { width: 28px; height: 26px; border-radius: 0; }
+:root[data-look="tabulka"] .cal-month { font: 700 14px/1.2 var(--xl-cell); text-align: left; padding-left: 6px; }
+:root[data-look="tabulka"] .cal-grid { max-width: 560px; gap: 0; border-top: 1px solid #bdbdbd; border-left: 1px solid #bdbdbd; }
+:root[data-look="tabulka"] .cal-dow { padding: 2px 0; background: var(--xl-head); border-right: 1px solid #bdbdbd; border-bottom: 1px solid #bdbdbd; font: 600 11px/16px var(--xl-ui); color: var(--xl-head-ink); }
+:root[data-look="tabulka"] .cal-day { min-height: 34px; padding: 2px; gap: 0; border: 0; border-right: 1px solid #d7d7d7; border-bottom: 1px solid #d7d7d7; border-radius: 0; background: #fff; }
+:root[data-look="tabulka"] .cal-day.out { opacity: 1; color: #767676; background: #f7f7f7; }
+:root[data-look="tabulka"] .cal-day.sel { background: #e3f1e8; box-shadow: inset 0 0 0 2px var(--xl-green); border-color: #d7d7d7; }
+:root[data-look="tabulka"] .cal-day.today .cal-n { background: var(--cf-amber); color: var(--cf-amber-ink); border-radius: 0; }
+:root[data-look="tabulka"] .cal-dayview { border: 0; border-radius: 0; padding: 0; background: none; }
+:root[data-look="tabulka"] .cal-daylist { display: block; }
+:root[data-look="tabulka"] .cal-mails, :root[data-look="tabulka"] .cal-done { display: block; }
+:root[data-look="tabulka"] .cal-mails > li { display: flex; align-items: center; gap: 8px; border-radius: 0; background: var(--xl-vl-merged), #fff; font-size: 13.5px; padding-top: 0; padding-bottom: 0; }
+:root[data-look="tabulka"] .cal-done > li > button { min-height: var(--xrh); padding: 0 7px 0 0; border-radius: 0; background: none; }
+:root[data-look="tabulka"] .cal-list { margin: 0; }
+
+/* ----- Návrhy: the tools in a row, the cards as objects on the sheet ---------------------------------------- */
+:root[data-look="tabulka"] .idea-tools { margin: 0; padding-top: 3px; padding-bottom: 3px; background: var(--xl-vl-merged), #fff; }
+:root[data-look="tabulka"] .isb-bar { padding-top: 2px; padding-bottom: 2px; gap: 1px; }
+@media (pointer: fine) { :root[data-look="tabulka"] .isb-seg { min-height: 22px; padding: 1px 0; } }
+:root[data-look="tabulka"] .isb-in { height: 20px; border-radius: 0 !important; font: 12.5px/1 var(--xl-cell); }
+:root[data-look="tabulka"] .idea-grid { padding: 10px 12px 10px calc(var(--xg) + 12px); gap: 10px; background: var(--xl-vl), #fff; }
+:root[data-look="tabulka"] .idea-card { border-radius: 0; border: 1px solid #bdbdbd; box-shadow: none; }
+:root[data-look="tabulka"] .grp-pick, :root[data-look="tabulka"] .browse-btn { border-radius: 2px; }
+:root[data-look="tabulka"] .matrix { padding: 10px 12px 10px calc(var(--xg) + 12px); background: var(--xl-vl), #fff; }
+
+/* ----- Nastavení, Nový projekt: a form laid on the sheet, one block per row ---------------------------------- */
+:root[data-look="tabulka"] .page-narrow { max-width: none !important; }
+:root[data-look="tabulka"] .page-narrow > .section > :not(h2, ul, details), :root[data-look="tabulka"] .page-narrow > .section > ul > li { padding: 5px 12px 5px calc(var(--xg) + 7px) !important; margin: 0 !important; border: 0; border-bottom: 1px solid var(--xl-grid); background: var(--xl-vl-merged), #fff; border-radius: 0; box-shadow: none; }
+:root[data-look="tabulka"] .page-narrow > .section > ul { margin: 0; padding: 0; display: block; }
+:root[data-look="tabulka"] .page-narrow .panel { border: 0; border-bottom: 1px solid var(--xl-grid); }
+:root[data-look="tabulka"] .page-narrow .flabel, :root[data-look="tabulka"] .page-narrow legend { font: 700 13px/1.3 var(--xl-cell); color: var(--ink); }
+:root[data-look="tabulka"] .field { border-radius: 0; border-color: #b9b9b9; box-shadow: none; font-family: var(--xl-cell); }
+:root[data-look="tabulka"] .field:focus { border-color: var(--xl-green); box-shadow: inset 0 0 0 1px var(--xl-green); }
+@media (pointer: fine) {
+  :root[data-look="tabulka"] select.field, :root[data-look="tabulka"] input.field { min-height: 26px; height: 26px; padding-top: 0; padding-bottom: 0; font-size: 13.5px; }
+  :root[data-look="tabulka"] .seg button { min-height: 24px; padding: 2px 10px; font-size: 12.5px; }
+}
+:root[data-look="tabulka"] .icon-choices { gap: 6px; }
+:root[data-look="tabulka"] .icon-choice, :root[data-look="tabulka"] .icon-choices > * { border-radius: 2px !important; }
+:root[data-look="tabulka"] .page-narrow .sub, :root[data-look="tabulka"] .page-narrow .menu-note { font-size: 12.5px; }
+:root[data-look="tabulka"] .main h2.h2 { margin: 0 !important; }
+:root[data-look="tabulka"] .page-narrow fieldset { border: 0; min-width: 0; }
+:root[data-look="tabulka"] .switch { border-radius: 2px; width: 34px; height: 18px; }
+:root[data-look="tabulka"] .switch::after { width: 14px; height: 14px; top: 2px; left: 2px; border-radius: 1px; box-shadow: none; }
+:root[data-look="tabulka"] .switch:checked { background: var(--xl-green); }
+:root[data-look="tabulka"] .isb-bar .s-open { --st: #e2e2e2; --st-ink: #262626; }
+:root[data-look="tabulka"] .isb-bar .s-done { --st: var(--cf-green); --st-ink: var(--cf-green-ink); }
+:root[data-look="tabulka"] .isb-bar .s-working { --st: var(--cf-amber); --st-ink: var(--cf-amber-ink); }
+:root[data-look="tabulka"] .isb-bar .s-no { --st: var(--cf-red); --st-ink: var(--cf-red-ink); }
+
+/* ============================================================================================================= */
+/* Phone and narrow windows (< 1024 px): a mobile spreadsheet app — a green title bar, the formula bar, columns A   */
+/* and B; at the bottom the sheets: a project's cards inside a project (the bottom bar restyled), the projects       */
+/* elsewhere. The left menu stays the drawer (the title bar's first button). Touch targets 44 px.                  */
+/* ============================================================================================================= */
+@media (max-width: 1023px) {
+  :root[data-look="tabulka"] {
+    --xg: 34px; --xa: 30px; --xd: 0px; --xe: 0px; --xf: 0px; --xh: 0px; --xi: 0px; --xrh: 32px;
+    --xcb: calc(100vw - var(--xg) - var(--xa));
+    --xl-tpl: var(--xa) minmax(0, 1fr) 0 0 0 0 0 0;
+    --xt: calc(48px + 30px + 20px + var(--sa-top));
+    --xb: calc(44px + var(--sa-bottom));
+  }
+  :root[data-look="tabulka"] .topbar, :root[data-look="tabulka"] .phead-wrap { display: none; }
+  :root[data-look="tabulka"] .xl-top { padding-top: var(--sa-top); background: var(--xl-green); }
+  :root[data-look="tabulka"] .xl-title { height: 48px; padding: 0 calc(2px + var(--sa-right)) 0 calc(2px + var(--sa-left)); gap: 4px; }
+  :root[data-look="tabulka"] .xl-burger { display: inline-flex; }
+  :root[data-look="tabulka"] .xl-title > .xl-mark { display: none; }
+  :root[data-look="tabulka"] .xl-ic { width: 44px; height: 44px; }
+  :root[data-look="tabulka"] .xl-doc { padding-left: 0; text-align: left; font-size: 15px; }
+  :root[data-look="tabulka"] .xl-doc-name, :root[data-look="tabulka"] .xl-doc-dash { display: none; }
+  :root[data-look="tabulka"] .xl-doc-sheet { font-weight: 600; opacity: 1; }
+  :root[data-look="tabulka"] .xl-desk, :root[data-look="tabulka"] .xl-tabsrow, :root[data-look="tabulka"] .xl-tools, :root[data-look="tabulka"] .xl-status { display: none !important; }
+  :root[data-look="tabulka"] .xl-fbar { height: 30px; }
+  :root[data-look="tabulka"] .xl-namebox { width: 64px; padding-right: 16px; }
+  :root[data-look="tabulka"] .xl-fx-sum { display: none; }
+  :root[data-look="tabulka"] .xl-fx { border-right: 1px solid #d6d6d6; }
+  :root[data-look="tabulka"] .xl-cols > .xl-col:nth-child(n+4) { display: none; }
+  :root[data-look="tabulka"] .main { padding-top: var(--xt); padding-bottom: var(--xb); display: flex; flex-direction: column; min-height: 100dvh; }
+  :root[data-look="tabulka"] .app { display: block; }
+  :root[data-look="tabulka"] .xl-bottom { padding-bottom: var(--sa-bottom); }
+  :root[data-look="tabulka"] .xl-sheets { height: 44px; }
+  :root[data-look="tabulka"] .xl-arrows { display: none; }
+  :root[data-look="tabulka"] .xl-add { width: 44px; margin: 0; border-right: 1px solid #cfcfcf; }
+  :root[data-look="tabulka"] .xl-sheet { padding: 0 14px; font-size: 14px; }
+  :root[data-look="tabulka"] .xl-sheet-wrap:first-child { border-left: 0; }
+  /* inside a project the cards are the sheets */
+  :root[data-look="tabulka"] .app:has(.bottombar) .xl-bottom { display: none; }
+  :root[data-look="tabulka"] .bottombar { display: flex; gap: 0; padding: 0 var(--sa-right) var(--sa-bottom) var(--sa-left); background: var(--xl-chrome); border-top: 1px solid #cfcfcf; backdrop-filter: none; -webkit-backdrop-filter: none; overflow-x: auto; scrollbar-width: none; }
+  :root[data-look="tabulka"] .bottombar::after { background: var(--xl-chrome); }
+  :root[data-look="tabulka"] .bb-item { flex: none; flex-direction: row; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 0; border-right: 1px solid #cfcfcf; font: 400 14px var(--xl-ui); color: var(--ink); }
+  :root[data-look="tabulka"] .bb-item svg { display: none; }
+  :root[data-look="tabulka"] .bb-item[aria-current="page"] { background: #fff; color: var(--accent-text); font-weight: 600; box-shadow: inset 0 -3px 0 var(--xl-green); }
+  :root[data-look="tabulka"] .bb-badge { position: static; min-width: 18px; height: 17px; padding: 0 5px; border-radius: 9px; font-size: 11.5px; background: #e2e2e2; color: #2b2b2b; box-shadow: none; }
+  :root[data-look="tabulka"] .bb-badge.hot { background: var(--red); color: #fff; }
+
+  /* lines: one column of text, what sat in C… goes under it */
+  :root[data-look="tabulka"] :is(li.row, .ov-row, .next-item, .tl-item, .tile, .plan-card) { min-height: 44px; }
+  :root[data-look="tabulka"] .row-title { padding: 6px 7px 2px; }
+  :root[data-look="tabulka"] li.row .row-sub { grid-column: 2; grid-row: 2; padding: 0 7px 5px; white-space: normal; }
+  :root[data-look="tabulka"] li.row .row-actions { grid-column: 2; grid-row: 3; padding: 0 7px 6px; justify-self: start; }
+  :root[data-look="tabulka"] li.row .row-thumb { grid-column: 2; grid-row: 1; justify-self: end; margin-right: 6px; width: 30px; height: 30px; }
+  :root[data-look="tabulka"] li.row:has(.row-thumb) .row-title { padding-right: 44px; }
+  :root[data-look="tabulka"] li.row .check { width: 30px; height: 44px; }
+  :root[data-look="tabulka"] li.row .check input { width: 18px; height: 18px; }
+  :root[data-look="tabulka"] li.row:has(> .band.red), :root[data-look="tabulka"] li.row:has(> .band.amber), :root[data-look="tabulka"] li.row[data-status="working"] { background-size: auto; }
+  :root[data-look="tabulka"] :is(li.row:has(> .band.red)) { background: linear-gradient(to right, transparent var(--xg), var(--cf-red) 0), #fff; }
+  :root[data-look="tabulka"] :is(li.row:has(> .band.amber)) { background: linear-gradient(to right, transparent var(--xg), var(--cf-amber) 0), #fff; }
+  :root[data-look="tabulka"] li.row[data-status="working"] { background: linear-gradient(to right, transparent var(--xg), var(--cf-green) 0), #fff; }
+  :root[data-look="tabulka"] li.row[data-xl-sel]::after { display: none; }
+  :root[data-look="tabulka"] .ov-row > .ov-txt { flex-wrap: wrap; row-gap: 0; padding: 5px 7px 2px; }
+  :root[data-look="tabulka"] .ov-row > .ov-when { grid-column: 2; grid-row: 2; padding: 0 7px 5px; }
+  :root[data-look="tabulka"] .ov-row > .ov-end { grid-column: 2; grid-row: 3; padding: 0 7px 6px; }
+  :root[data-look="tabulka"] .next-title { padding: 5px 7px 0; }
+  :root[data-look="tabulka"] .next-when { grid-column: 2; grid-row: 2; padding: 0 7px 5px; }
+  :root[data-look="tabulka"] .next-item > :is(.pmark-img, .pmark-mono) { grid-column: 2; grid-row: 1; justify-self: end; margin-right: 7px; }
+  :root[data-look="tabulka"] .pcard-link { grid-column: 1 / 3; grid-template-columns: var(--xa) minmax(0, 1fr) auto auto; min-height: 44px; }
+  :root[data-look="tabulka"] .pcard-dot, :root[data-look="tabulka"] .pcard > .sdot-alert, :root[data-look="tabulka"] .pcard-setup { grid-column: 2; grid-row: 2; padding-bottom: 5px; }
+  :root[data-look="tabulka"] .pcard > .sdot-alert { margin-left: 30px; }
+  :root[data-look="tabulka"] .pcard-metric { grid-column: 2; grid-row: 3; grid-template-columns: auto 120px; }
+  :root[data-look="tabulka"] .tl { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  :root[data-look="tabulka"] .tl-day:nth-child(n+8) { border-top: 1px solid var(--xl-grid); }
+  :root[data-look="tabulka"] .tl-text { padding: 5px 7px 0; }
+  :root[data-look="tabulka"] .tl-time { grid-column: 2; grid-row: 2; padding: 0 7px 5px; }
+  :root[data-look="tabulka"] .tile .v { grid-column: 2; grid-row: 2; padding: 0 7px 3px; }
+  :root[data-look="tabulka"] .tile .meter, :root[data-look="tabulka"] .tile .minibars { grid-column: 2; grid-row: 3; margin: 0 7px 6px; justify-self: start; }
+  :root[data-look="tabulka"] .tile .meter { width: 60%; }
+  :root[data-look="tabulka"] .plan-card .pc-head { padding-top: 6px; }
+  :root[data-look="tabulka"] .plan-card .pc-next { grid-column: 2; grid-row: 2; }
+  :root[data-look="tabulka"] .plan-card .progress { grid-column: 2; grid-row: 3; }
+  :root[data-look="tabulka"] .plan-card .pc-metric { grid-column: 2; grid-row: 4; padding-bottom: 6px; }
+  :root[data-look="tabulka"] .add-todo .field { grid-column: 2; height: 44px; }
+  :root[data-look="tabulka"] .add-todo .ms-btn, :root[data-look="tabulka"] .add-todo .ms-wrap, :root[data-look="tabulka"] .add-todo > :not(.field, .add-btn, label, .err) { grid-column: 2; grid-row: 2; margin: 0 0 6px 7px; }
+  :root[data-look="tabulka"] .add-todo .add-btn { grid-column: 2; grid-row: 1; justify-self: end; width: 44px; height: 44px; }
+  :root[data-look="tabulka"] .add-todo .field { padding-right: 48px; }
+  :root[data-look="tabulka"] [role="tabpanel"] > div > .seg button { min-height: 44px; }
+  :root[data-look="tabulka"] .vs-foot .vs-read { grid-column: 2; margin: 4px 7px; }
+  :root[data-look="tabulka"] .vs-foot .err { grid-column: 2; }
+  :root[data-look="tabulka"] .dtiles, :root[data-look="tabulka"] .idea-grid, :root[data-look="tabulka"] .matrix, :root[data-look="tabulka"] .cal { padding-left: calc(var(--xg) + 8px); padding-right: 8px; }
+
+  /* Zprávy: the author over the text, time and the buttons in the author's line */
+  :root[data-look="tabulka"]:has(.main .msgs) { --xa: 0px; }
+  :root[data-look="tabulka"] .main .msg-row::before { grid-column: 2; grid-row: 1; padding: 6px 7px 0; font-size: 13px; }
+  :root[data-look="tabulka"] .main .bubble { grid-column: 2; grid-row: 2; padding: 2px 7px 6px; }
+  :root[data-look="tabulka"] .main li.msg > .msg-time { grid-column: 2; grid-row: 1; justify-self: start; padding: 7px 7px 0 0; margin: 0 96px 0 64px; z-index: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 160px); }
+  :root[data-look="tabulka"] .main .msg-reply { grid-column: 2; grid-row: 1; justify-self: end; width: 44px; height: 36px; }
+  :root[data-look="tabulka"] .main .msg-ack { grid-column: 2; grid-row: 1; justify-self: end; margin: 7px 50px 0 0; }
+  :root[data-look="tabulka"] .msgs-dock { padding: 6px calc(8px + var(--sa-right)) 6px calc(var(--xg) + 6px); bottom: max(var(--xb), var(--kb, 0px)); }
+  :root[data-look="tabulka"] .msgs > .msgs-dock .msg-compose { flex-wrap: wrap; }
+  :root[data-look="tabulka"] .msgs > .msgs-dock .msg-compose textarea { flex: 1 0 100%; min-height: 44px; }
+  :root[data-look="tabulka"] .msgs > .msgs-dock .msg-compose-end { flex: 1 1 auto; justify-content: flex-end; }
+  :root[data-look="tabulka"] .msg-compose .btn, :root[data-look="tabulka"] .msg-compose .ms-btn, :root[data-look="tabulka"] .msg-pic-btn { min-height: 44px; }
+}
+
+/* ----- the detail: a side panel docked at the right edge, like a spreadsheet's sidebar ------------------------- */
+:root[data-look="tabulka"] dialog.detail-panel { border-radius: 0 !important; box-shadow: -1px 0 0 #b9b9b9, -4px 0 14px rgb(0 0 0 / 0.14); font-family: var(--xl-cell); }
+:root[data-look="tabulka"] dialog.detail-panel::backdrop { background: rgb(0 0 0 / 0.12); }
+:root[data-look="tabulka"] .dp-head { padding: 0 4px 0 12px; min-height: 34px; background: var(--xl-chrome); border-bottom: 1px solid #cfcfcf; font: 12.5px var(--xl-ui); }
+:root[data-look="tabulka"] .dp-head .icon-btn { width: 32px; height: 30px; border-radius: 0; }
+@media (max-width: 1023px) { :root[data-look="tabulka"] .dp-head .icon-btn { width: 44px; height: 44px; } }
+:root[data-look="tabulka"] .dp :is(h2, h3) { letter-spacing: 0; }
+:root[data-look="tabulka"] .dp .msg-compose textarea { min-height: 52px; }
+:root[data-look="tabulka"] .dp .msgs-dock { padding-left: 0; padding-right: 0; background: #fff; border-top: 0; }
+:root[data-look="tabulka"] dialog.sheet { border-radius: 0; }
+
+/* the usage limits' detail, opened from the status bar */
+:root[data-look="tabulka"] .usage-status .usage-detail { background: #fff; color: var(--ink); border: 1px solid #b9b9b9; border-radius: 0; box-shadow: 0 3px 8px rgb(0 0 0 / 0.18); font-family: var(--xl-ui); }
+:root[data-look="tabulka"] .usage-status .usage-detail .usage-bar { width: auto; }
+
+/* contrast fixes */
+:root[data-look="tabulka"] .usage-status { --u-text: #333333; }
+:root[data-look="tabulka"] .usage-status .usage-txt { color: #333333; font-weight: 400; }
+@media (min-width: 1024px) {
+  :root[data-look="tabulka"] .tab .count { background: var(--xl-green-2); color: #fff; }
+  :root[data-look="tabulka"] .tab .count.hot { background: #fff; color: var(--red-text); }
+}
+:root[data-look="tabulka"] .cal-day.out { color: #595959; }
+:root[data-look="tabulka"] .cal-day.out .cal-n { color: #595959; }
+
+/* ----- the login page: a password dialog over an empty sheet (a protected document asks for its password) ------ */
+:root[data-look="tabulka"] .login { background:
+    linear-gradient(to right, var(--xl-head) 40px, var(--xl-head-line) 40px, var(--xl-head-line) 41px, transparent 41px),
+    repeating-linear-gradient(to bottom, transparent 0 24px, var(--xl-grid) 24px 25px),
+    repeating-linear-gradient(to right, transparent 0 96px, var(--xl-grid) 96px 97px),
+    #fff; }
+:root[data-look="tabulka"] .login::before, :root[data-look="tabulka"] .login::after { display: none !important; }
+:root[data-look="tabulka"] .login-card { max-width: 340px; border-radius: 0; padding: 0 16px 16px; border: 1px solid #a9a9a9; box-shadow: 0 4px 16px rgb(0 0 0 / 0.2); font-family: var(--xl-ui); }
+:root[data-look="tabulka"] .login-brand { margin: 0 -16px 14px; height: 30px; padding: 0 10px; background: var(--xl-chrome); border-bottom: 1px solid #d0d0d0; font-size: 0; }
+:root[data-look="tabulka"] .login-brand > * { display: none; }
+:root[data-look="tabulka"] .login .field { height: 28px; min-height: 0; }
+:root[data-look="tabulka"] .login-submit { min-height: 28px; width: auto; justify-self: end; padding: 2px 18px; font-size: 13px; }
+:root[data-look="tabulka"] .page-narrow fieldset > legend { float: left; grid-column: 1 / -1; width: 100%; padding: 0 0 4px; }
