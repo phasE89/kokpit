@@ -8,11 +8,12 @@ your phone or computer. The agent picks up your answer and carries on.
 
 ![Kokpit's overview: what waits on you across projects](docs/img/overview.webp)
 
-Four looks to choose from in Settings — the default Klubovna above, Noční stůl (a desk at night) and Tabulka (the board as a spreadsheet) below, plus the plain Klasický:
+Four looks to choose from in Settings — the default Clubhouse above, Night desk and Spreadsheet (the whole board as
+a spreadsheet) below, plus the plain Classic:
 
-| Noční stůl | Tabulka |
+| Night desk | Spreadsheet |
 |---|---|
-| ![Noční stůl](docs/img/nocni-stul.webp) | ![Tabulka](docs/img/tabulka.webp) |
+| ![The Night desk look](docs/img/nocni-stul.webp) | ![The Spreadsheet look](docs/img/tabulka.webp) |
 
 - **Now** — everything waiting on you across projects, urgent first.
 - **Decisions** — the agent asks, you tap an option (or write your own); it acts only on what you chose.
