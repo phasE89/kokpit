@@ -31,7 +31,7 @@ import { CONNECT_SAY } from "@/lib/folderfile";
 import { useDraft } from "./useDraft";
 import { useReplyTo, type ReplyTo } from "./useReplyTo";
 import { asPreview, replySnippet, type ReplyPreview } from "@/lib/msgreply";
-import { openMine, readLabel, readMark, withSeen } from "@/lib/msgread";
+import { FAST_MS, openMine, readLabel, readMark, waitsFresh, withSeen } from "@/lib/msgread";
 import { t, tk, tn } from "@/lib/i18n";
 
 const POLL_MS = 20_000;
@@ -334,7 +334,7 @@ function useSwipeReply(onReply?: (p: ReplyPreview) => void) {
 function ReadChip({ m }: { m: Item }) {
   const { today } = useBoard();
   const a = useAgent(m.projectId);
-  // mounted when the thumb is due (read and no answer at once): it pops only for a message read while this page was open
+  // mounted when the message is read (gone again when an answer comes at once): it pops only for one read while this page was open
   const [waited] = useState(() => !!m.doneAt && Date.parse(m.doneAt) > PAGE_T0);
   const label = readLabel(m.doneAt, m.createdAt, today, a);
   return <span className={`msg-ack${waited ? " pop" : ""}`} role="img" aria-label={label} title={label}>👍</span>;
@@ -408,7 +408,7 @@ export function MessageList({ list, showRel, notices = [], newFrom = null, onRep
           const m = e.m;
           const mine = m.createdBy === "martin";
           const reply = mine0(m) ? list.find((x) => x.createdBy === "claude" && x.createdAt > m.createdAt) : undefined;
-          const seen = readMark(m, asleep, { replyAt: reply?.createdAt ?? null, now });
+          const seen = readMark(m, asleep, { replyAt: reply?.createdAt ?? null });
           const text = typeof m.body.text === "string" ? m.body.text : m.title;
           const imgs = imagesOf(m);
           const odkaz = m.body.odkaz && typeof m.body.odkaz === "object" ? (m.body.odkaz as { label?: string; href?: string }) : null;
@@ -653,10 +653,12 @@ export function Messages({ p }: { p: ProjectData }) {
     };
     pollNow.current = ask;
     const iv = window.setInterval(() => void ask(), POLL_MS);
+    // he wrote a moment ago and the session has not read it yet: ask every few seconds, so the 👍 comes when it does
+    const quick = window.setInterval(() => { if (waitsFresh(cache.get(pid)?.items ?? [], Date.now())) void ask(); }, FAST_MS);
     const onVis = () => { if (document.visibilityState === "visible") void ask(); };
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("focus", onVis);
-    return () => { window.clearInterval(iv); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onVis); };
+    return () => { window.clearInterval(iv); window.clearInterval(quick); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onVis); };
   }, [pid, put]);
   // the panel's count of unread messages grew (the board refreshed): ask now, the list catches up with the count
   const boardUnread = unreadMsgs(pid);

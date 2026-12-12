@@ -11,19 +11,23 @@ import { t } from "./i18n.ts";
 /** "read" (with the time, if known) · "waiting" for the session · "asleep" = waiting while the session is not running. */
 export type ReadMark = { state: "read"; at: string | null } | { state: "quiet" } | { state: "waiting" } | { state: "asleep" };
 
-/** The 👍 is for a read message whose answer takes a while: none when Claude answered within this time of reading it. */
+/**
+ * The 👍 stays on a read message whose answer took a while: when Claude answered within this time of reading it, the
+ * answer says it all and the thumb goes away (owner 9. 12. 2026).
+ */
 export const THUMB_AFTER_MS = 45_000;
 
-/** Only Martin's messages have one; `answer`: Claude's first message after it and the time now; `asleep` = the project's session is known not to be running (Messages' banner). */
-export function readMark(m: Pick<Item, "createdBy" | "status" | "doneAt">, asleep: boolean, answer?: { replyAt: string | null; now: string }): ReadMark | null {
+/** Only Martin's messages have one; `answer`: Claude's first message after it; `asleep` = the project's session is known not to be running (Messages' banner). */
+export function readMark(m: Pick<Item, "createdBy" | "status" | "doneAt">, asleep: boolean, answer?: { replyAt: string | null }): ReadMark | null {
   if (m.createdBy !== "martin") return null;
   if (m.status !== "open") {
-    // read: "quiet" (no thumb) while an answer may still come at once, and for good when it did (owner 9. 12. 2026)
+    // read: the thumb at once — until 12. 12. 2026 it waited 45 s for an answer that might come, and with the list's
+    // 20 s question the owner saw nothing for a minute ("napíšu zprávu a ty mi dvě minuty neodpovíš ani mi nedáš
+    // palec"). "quiet" (no thumb) only once an answer did come within that time of the reading.
     const read = m.doneAt ? Date.parse(m.doneAt) : NaN;
     if (answer && Number.isFinite(read)) {
       const reply = answer.replyAt ? Date.parse(answer.replyAt) : NaN;
       if (Number.isFinite(reply) && reply - read <= THUMB_AFTER_MS) return { state: "quiet" };
-      if (Date.parse(answer.now) - read < THUMB_AFTER_MS) return { state: "quiet" };
     }
     return { state: "read", at: m.doneAt };
   }
@@ -54,6 +58,23 @@ export function withSeen(items: Item[], seen: { id: string; at: string }[]): Ite
   });
   return changed ? next : items;
 }
+
+/** Right after Martin wrote, the page asks this often for the 👍 … */
+export const FAST_MS = 3_000;
+/** … and for this long after his message (then every 20 s again). */
+export const FAST_FOR_MS = 90_000;
+
+/**
+ * Did Martin write a moment ago and the session has not read it yet? Then the list asks every few seconds: the 👍
+ * comes as soon as the session has read the message, not up to 20 s later (owner 12. 12. 2026: "napíšu zprávu a ty mi
+ * dvě minuty neodpovíš ani mi nedáš palec" — the message had been read within seconds, the page just did not know).
+ */
+export const waitsFresh = (items: Item[], now: number): boolean =>
+  items.some((i) => {
+    if (i.createdBy !== "martin" || i.status !== "open") return false;
+    const age = now - Date.parse(i.createdAt);
+    return age < FAST_FOR_MS && age > -60_000; // a clock a little off still counts; nonsense does not
+  });
 
 /** Ids of Martin's messages in a list that still wait for the session (what the poll asks about; the newest 200). */
 export const openMine = (items: Item[]): string[] =>

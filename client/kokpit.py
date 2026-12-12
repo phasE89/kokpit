@@ -178,6 +178,8 @@ Jazyk výpisů: KOKPIT_LANG=cs|en, jinak `lang` z nastavení, jinak jazyk Kokpit
   kokpit.py [-p P] done KLÍČ "výsledek"        hotovo (rozhodnutí jen po claim)
   kokpit.py [-p P] prubeh ID|KLÍČ ["věta"] [--nazev "Název práce"] [--stav ceka|dela|hotovo|ceka-na-tebe|odlozeno] [--pct 0-100] [--prace 2]
                    [--krok "…"]… [--krok-hotovo "…"]…   jak jde práce na zprávě majitele (id z hlídače) či položce
+  kokpit.py [-p P] prubeh                      které řádky průběhu má projekt v Kokpitu ještě otevřené (zapomenutý říká majiteli
+                                               „dělá se“; `say` a `done` je připomenou, `guard` nenechá skončit po 30 min bez zprávy)
   kokpit.py [-p P] set KLÍČ pole=hodnota …     status, result, priority, due, title, sort, owner, area, grp (null = smazat)
   kokpit.py [-p P] drop KLÍČ                   stáhnout položku (status dropped)
   kokpit.py [-p P] log "text" [OBLAST]         řádek do Záznamu
@@ -269,6 +271,9 @@ Language of the output: KOKPIT_LANG=cs|en, else `lang` of the config, else the K
   kokpit.py [-p P] progress ID|KEY ["sentence"] [--title "Name of the work"] [--state queued|doing|done|waiting-on-you|put-aside]
                    [--pct 0-100] [--work 2] [--step "…"]… [--step-done "…"]…
                                                how the work on the owner's message (id from the watcher) or an item goes
+  kokpit.py [-p P] progress                    which progress lines the project still has open in Kokpit (a forgotten one keeps
+                                               telling the owner "doing"; `say` and `done` remind of them, `guard` does not let
+                                               a session end after 30 min without a report)
   kokpit.py [-p P] set KEY field=value …       status, result, priority, due, title, sort, owner, area, grp (null = clear)
   kokpit.py [-p P] drop KEY                    take an item down (status dropped)
   kokpit.py [-p P] log "text" [AREA]           a line in the Log
@@ -1379,10 +1384,129 @@ def watcher_state(project, now=None):
     return "stopped"
 
 
+# A progress line that says "dělá se" and gets no report keeps telling the owner that something is being done (one
+# stayed for two days, owner 12. 12. 2026: "to se nesmí stávat"). The client notes the project's open lines on this
+# computer; `guard` reminds the session before it ends, `say` and `done` print what is still open in Kokpit.
+PROGRESS_STALE = 30 * 60  # s without a report while a line says "dela": the guides ask for one at least this often
+PROGRESS_FORGET = 14 * 86400  # a note this old is not trusted any more (Kokpit itself still knows the line)
+
+
+def _progress_path(project):
+    return os.path.join(HOME, project + ".progress.state.json")
+
+
+def _progress_lines(project):
+    """This computer's note of the project's open progress lines: {"<item>#<work>": {item, prace, stav, nazev, at}}."""
+    raw = _peek(_progress_path(project)).get("lines")
+    return {k: v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}
+
+
+def _progress_save(project, lines):
+    try:
+        os.makedirs(HOME, mode=0o700, exist_ok=True)
+        tmp = _progress_path(project) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"lines": lines}, f, ensure_ascii=False)
+        os.replace(tmp, _progress_path(project))
+    except Exception:
+        pass  # a note that could not be written never fails a command
+
+
+def progress_note(project, r, now=None):
+    """After a report (the API's answer `r`): an open line is noted, a closed one forgotten."""
+    try:
+        lines = _progress_lines(project)
+        k = f"{r['item']}#{r.get('prace', '1')}"
+        if r.get("stav") in ("ceka", "dela", "ceka-na-tebe"):
+            lines[k] = {"item": str(r["item"]), "prace": str(r.get("prace", "1")), "stav": r["stav"], "nazev": r.get("nazev") or "",
+                        "at": time.time() if now is None else now}
+        else:
+            lines.pop(k, None)
+        _progress_save(project, lines)
+    except Exception:
+        pass
+
+
+def progress_sync(project, rows, now=None):
+    """Kokpit's own list of the open lines replaces the note: a line closed elsewhere is forgotten, one opened
+    elsewhere becomes known."""
+    now = time.time() if now is None else now
+    lines = {}
+    for r in rows if isinstance(rows, list) else []:
+        try:
+            lines[f"{r['item']}#{r['prace']}"] = {"item": str(r["item"]), "prace": str(r["prace"]), "stav": r["stav"], "nazev": r.get("nazev") or "",
+                                                  "at": now - 60 * int(r.get("minutes") or 0)}
+        except Exception:
+            continue
+    _progress_save(project, lines)
+    return lines
+
+
+def progress_forget(project, item):
+    """The item is gone from Kokpit (404): its lines are forgotten, or `guard` would ask for them for ever."""
+    lines = _progress_lines(project)
+    kept = {k: v for k, v in lines.items() if v.get("item") != item}
+    if len(kept) != len(lines):
+        _progress_save(project, kept)
+
+
+def stale_progress(project, now=None):
+    """The noted lines that say "dela" and had no report for PROGRESS_STALE: [(item, work, name, minutes)], the
+    oldest first. Never fails."""
+    now = time.time() if now is None else now
+    out = []
+    try:
+        for v in _progress_lines(project).values():
+            age = now - float(v.get("at", 0))
+            if v.get("stav") == "dela" and PROGRESS_STALE <= age < PROGRESS_FORGET:
+                out.append((str(v.get("item")), str(v.get("prace", "1")), str(v.get("nazev") or ""), int(age // 60)))
+    except Exception:
+        return []
+    return sorted(out, key=lambda x: -x[3])
+
+
+def _ago(minutes):
+    """47 min / 3 h / 2 d — how long a line has had no report."""
+    return f"{minutes} min" if minutes < 120 else f"{minutes // 60} h" if minutes < 48 * 60 else f"{minutes // 1440} d"
+
+
+def _progress_cmd(project, item, work):
+    """The command that reports on a line, in the names of the output's language."""
+    en = lang() == "en"
+    return (f'kokpit.py -p {project} {"progress" if en else "prubeh"} {item} "{"sentence" if en else "věta"}"'
+            + (f' {"--work" if en else "--prace"} {work}' if work != "1" else ""))
+
+
+def progress_remind(cfg, project):
+    """After `say` and `done` (when a session tells the owner something is finished): when this computer's note has
+    a line of the project still being done, asks Kokpit which progress lines are really open, sets the note right and
+    prints them — the ones without a report for half an hour marked (!). Nothing noted: no question, not a word. An
+    older Kokpit without the list, or no network: silent. Never fails the command."""
+    try:
+        if not any(v.get("stav") in ("dela", "ceka") for v in _progress_lines(project).values()):
+            return
+        rows = api(cfg, "GET", "/progress", timeout=8)["progress"]
+        progress_sync(project, rows)
+        mine = [r for r in rows if r.get("stav") in ("dela", "ceka")]
+        if not mine:
+            return
+        en = lang() == "en"
+        print(tr("OTEVŘENÉ ŘÁDKY PRŮBĚHU ({n}) — majitel je vidí jako rozdělané. Skončila ta práce? Uzavři je (--stav hotovo); běží dál? Napiš, jak to vypadá:", n=len(mine)))
+        for r in mine:
+            state = next((k for k, v in STATE_ALIASES.items() if v == r["stav"]), r["stav"]) if en else r["stav"]
+            name = (f"“{r['nazev']}”" if en else f"„{r['nazev']}“") if r.get("nazev") else str(r.get("veta") or "")[:60]
+            late = int(r.get("minutes") or 0) * 60 >= PROGRESS_STALE and r["stav"] == "dela"
+            print(f"  {name} — {state}, " + tr("bez zprávy {ago}", ago=_ago(int(r.get("minutes") or 0))) + (" (!)" if late else "")
+                  + f": {_progress_cmd(project, r['item'], str(r['prace']))}")
+    except Exception:
+        return
+
+
 def guard(argv):
     """`kokpit.py [-p P] guard` — for a Stop hook of Claude Code: exit 2 with a reminder when this session ran a
-    watcher and none runs now (the owner's messages would wait unread), else exit 0 without a word. It never talks
-    to the network and never fails a session that is not connected."""
+    watcher and none runs now (the owner's messages would wait unread), or when a progress line of the project says
+    "dělá se" and had no report for half an hour (the owner would go on reading that it is being done); else exit 0
+    without a word. It never talks to the network and never fails a session that is not connected."""
     try:
         if not sys.stdin.isatty():
             import select
@@ -1418,10 +1542,19 @@ def guard(argv):
                 project = files[0] if len(files) == 1 else None
         except Exception:
             project = None
-    if not project or watcher_state(project) != "stopped":
+    if not project:
         return 0
-    print(tr("HLÍDAČ KOKPITU NEBĚŽÍ ({project}): majitelovy zprávy by zůstaly nepřečtené. Než skončíš, pusť ho znovu "
-             "na pozadí: kokpit.py -p {project} watch", project=project), file=sys.stderr)
+    notes = []
+    if watcher_state(project) == "stopped":
+        notes.append(tr("HLÍDAČ KOKPITU NEBĚŽÍ ({project}): majitelovy zprávy by zůstaly nepřečtené. Než skončíš, pusť ho znovu "
+                        "na pozadí: kokpit.py -p {project} watch", project=project))
+    for item, work, name, minutes in stale_progress(project):
+        notes.append(tr("ŘÁDEK PRŮBĚHU BEZ ZPRÁVY ({project}): „{name}“ říká majiteli „dělá se“ už {ago}. Než skončíš, napiš, jak to "
+                        "vypadá, nebo ho uzavři (--stav hotovo | odlozeno | ceka-na-tebe): {cmd}",
+                        project=project, name=name or item, ago=_ago(minutes), cmd=_progress_cmd(project, item, work)))
+    if not notes:
+        return 0
+    print("\n".join(notes), file=sys.stderr)
     return 2
 
 
@@ -2673,9 +2806,18 @@ def main():
                 print(f"{r['kind']:9} {r['status']:9} {str(r['key'] or '-'):28} {str(r['owner'] or ''):7} {str(r['area'] or ''):4} "
                       f"p{r['priority']} {str(r['due'] or ''):10} {r['title'][:70]}"
                       + (f"  [model: {model_of(r)}]" if model_of(r) else "") + (f"  [effort: {effort_of(r)}]" if effort_of(r) else ""))
+        elif cmd == "prubeh" and not a:
+            # without arguments: what this project's sessions still have open in Kokpit (and the note for `guard` is set right)
+            rows = api(cfg, "GET", "/progress")["progress"]
+            progress_sync(project, rows)
+            en = lang() == "en"
+            for r in rows:
+                state = next((k for k, v in STATE_ALIASES.items() if v == r["stav"]), r["stav"]) if en else r["stav"]
+                print(f"{state:14} {_ago(int(r.get('minutes') or 0)):>7}  {str(r['item']):36} " + (f"[{r['prace']}] " if str(r["prace"]) != "1" else "")
+                      + ((f"“{r['nazev']}” " if en else f"„{r['nazev']}“ ") if r.get("nazev") else "") + f"— {r['veta']}")
+            if not rows:
+                print(tr("Žádný řádek průběhu není otevřený."))
         elif cmd == "prubeh":
-            if not a:
-                die(tr('kokpit.py prubeh ID_ZPRÁVY|KLÍČ ["věta"] [--nazev "Název práce"] [--stav dela] [--pct 40] [--prace 2] [--krok "…"] [--krok-hotovo "…"]'))
             body, i = {"item": a[0]}, 1
             if i < len(a) and not a[i].startswith("--"):
                 body["veta"] = a[i]; i += 1
@@ -2698,7 +2840,13 @@ def main():
                 else:
                     die(tr("neznámý přepínač {flag}", flag=flag))
                 i += 2
-            r = api(cfg, "POST", "/progress", body)["progress"]
+            try:
+                r = api(cfg, "POST", "/progress", body)["progress"]
+            except KokpitError as e:
+                if e.status == 404:
+                    progress_forget(project, a[0])
+                raise
+            progress_note(project, r)
             kroky = r.get("kroky") or []
             en = lang() == "en"
             state = next((k for k, v in STATE_ALIASES.items() if v == r["stav"]), r["stav"]) if en else r["stav"]
@@ -2734,6 +2882,7 @@ def main():
                 die(tr('kokpit.py done KLÍČ "výsledek"'))
             api(cfg, "POST", f"/items/{q(a[0])}/done", {"result": a[1]})
             print(tr("hotovo {key}", key=a[0]))
+            progress_remind(cfg, project)
             usage_fresh(cfg)
         elif cmd == "set":
             fields = {}
@@ -2804,6 +2953,7 @@ def main():
                 msg["obrazky"] = [{"popis": "", "asset": upload(cfg, f)["asset"]} for f in imgs]
             r = api(cfg, "POST", "/messages", msg)
             print(tr("odesláno ({at})", at=r["created_at"]))
+            progress_remind(cfg, project)
             usage_fresh(cfg)
         elif cmd == "asset":
             if len(a) != 1:
@@ -2951,6 +3101,14 @@ EN = {
     "Který projekt? Použij -p PROJEKT nebo KOKPIT_PROJECT (soubory v ~/.kokpit/: {files})":
         "Which project? Use -p PROJECT or KOKPIT_PROJECT (files in ~/.kokpit/: {files})",
     "žádné": "none",
+    "Žádný řádek průběhu není otevřený.": "No progress line is open.",
+    "bez zprávy {ago}": "no report for {ago}",
+    "OTEVŘENÉ ŘÁDKY PRŮBĚHU ({n}) — majitel je vidí jako rozdělané. Skončila ta práce? Uzavři je (--stav hotovo); běží dál? Napiš, jak to vypadá:":
+        "OPEN PROGRESS LINES ({n}) — the owner sees them as unfinished. Is that work over? Close them (--state done); still going? Say how it stands:",
+    "ŘÁDEK PRŮBĚHU BEZ ZPRÁVY ({project}): „{name}“ říká majiteli „dělá se“ už {ago}. Než skončíš, napiš, jak to "
+    "vypadá, nebo ho uzavři (--stav hotovo | odlozeno | ceka-na-tebe): {cmd}":
+        "A PROGRESS LINE WITHOUT A REPORT ({project}): “{name}” has been telling the owner “doing” for {ago}. Before you end, say how "
+        "it stands, or close it (--state done | put-aside | waiting-on-you): {cmd}",
     "Tahle složka není připojená: projekt {project} se připojil ve složce {folder}.\n"
     "Patří k němu i tahle složka? Přidej -p {project}. Je to jiný projekt? Připojuje se jen na slovo majitele: kokpit.py connect URL":
         "This folder is not connected: the project {project} was connected in the folder {folder}.\n"
@@ -3103,8 +3261,6 @@ EN = {
     "Je-li to Kokpit majitele (ověř u něj, nerozhoduj sám): kokpit.py trust {url}":
         "The folder has {file} for {url}, and this computer does not trust that Kokpit yet.\n"
         "If it is the owner's Kokpit (ask the owner, do not decide yourself): kokpit.py trust {url}",
-    'kokpit.py prubeh ID_ZPRÁVY|KLÍČ ["věta"] [--nazev "Název práce"] [--stav dela] [--pct 40] [--prace 2] [--krok "…"] [--krok-hotovo "…"]':
-        'kokpit.py progress MESSAGE_ID|KEY ["sentence"] [--title "Name of the work"] [--state doing] [--pct 40] [--work 2] [--step "…"] [--step-done "…"]',
     "{flag}: chybí hodnota": "{flag}: missing value",
     "neznámý přepínač {flag}": "unknown flag {flag}",
     "průběh [{work}]": "progress [{work}]",

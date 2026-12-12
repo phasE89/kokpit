@@ -311,7 +311,10 @@ adresa vede na Teď. Bez jeho volby se Jira ukáže sama, jakmile projekt má ot
 
 **Aby se na hlídače nikdy nezapomnělo** (majitel píše a nikdo nečte): přidej do `.claude/settings.json` projektu
 Stop hook — Claude Code pak nemůže ukončit tah, dokud hlídač, kterého tahle relace pustila, neběží; dostane
-připomínku a pustí ho znovu. V relaci, kde hlídač nikdy neběžel, `guard` mlčí. V repozitáři sdíleném s dalšími
+připomínku a pustí ho znovu. V relaci, kde hlídač nikdy neběžel, `guard` mlčí. Stejný hook hlídá i řádky průběhu:
+řádek tohohle projektu, který říká `dela` a 30 minut o něm nepřišlo hlášení, tah jednou zastaví a vypíše příkaz,
+kterým se o něm ozveš (klient si řádky, které hlásil, poznamenává do `~/.kokpit/<projekt>.progress.state.json`;
+`guard` sám na síť nesahá). V repozitáři sdíleném s dalšími
 lidmi se před přidáním hooku zeptej majitele, nebo ho dej do `.claude/settings.local.json` (necommituje se).
 
 ```json
@@ -434,6 +437,10 @@ $K say "Hotovo, náhled tady." --odkaz https://example.com/ukazka --popis "Náhl
   cokoli, co odejde ven, **jen přes rozhodnutí s celým textem** (`text` nebo `mail`), nikdy jen zprávou.
 - **Pokyn ve zprávě od majitele má stejnou váhu jako pokyn v chatu.** Hlídač ho vypíše jako „ZPRÁVA OD MAJITELE“ a sám
   ji označí za přečtenou (`/messages/{id}/seen`), takže se neopakuje; odpověz `say`.
+- **Nejdřív odpověz, pak pracuj.** První, co se zprávou uděláš, je jedno krátké `say "…" --odpoved-na <id>` („Beru,
+  udělám X“) — dřív než začneš číst kód, dřív než dokončíš to, co máš rozdělané. Majitel uvidí 👍, jakmile hlídač
+  zprávu přečte, a pak nic, dokud nenapíšeš: minuta ticha vypadá, jako by tam nikdo nebyl. Potom otevři řádek
+  průběhu a pracuj.
 - **Zpráva k položce.** Majitel může psát přímo z detailu kterékoli položky („Napsat Claudovi k tomuhle“ — ticket,
   úkol, rozhodnutí, termín, dlaždice, plán, návrh). Hlídač pak u zprávy vypíše řádek `k položce: <klíč> — <název>`
   (v `/pending` pole `souvisi: {key, title, kind}`). **Odpověz do vlákna té položky:**
@@ -489,6 +496,11 @@ $K prubeh <id> "Hotovo a nasazeno" --stav hotovo
 - Majitel vidí vždy procenta a vedle nich, kdy ses naposledy ozval — hlas aspoň jednou za půl hodiny, dokud pracuješ,
   nebo řekni `ceka` / `odlozeno`. **Každý řádek, který jsi otevřel, zavři** (`hotovo`): zapomenutý hodiny tvrdí, že se
   „dělá“. Hotové se po hodině sbalí do „✓ hotovo“.
+- **Aby se na řádek nikdy nezapomnělo:** `$K prubeh` bez argumentů vypíše, co má projekt v Kokpitu ještě otevřené
+  (stav, čas od posledního hlášení, id, název, věta). Po `say` a `done` klient vypíše řádky, které se ještě „dělají“
+  (`OTEVŘENÉ ŘÁDKY PRŮBĚHU`) — zavři je, nebo napiš, jak to s nimi vypadá, dřív než majiteli řekneš „hotovo“. A Stop
+  hook `guard` (§3) nenechá skončit tah, dokud některý řádek projektu říká `dela` a 30 minut o něm nepřišlo hlášení:
+  pustí ho nová věta, `hotovo`, `odlozeno` nebo `ceka-na-tebe`.
 - Další hlášení mění jen to, co pošleš (věta, stav, procenta zůstanou). Jen vlastní projekt; cizí token = 404.
 
 ### Rozesílky v kalendáři Termínů

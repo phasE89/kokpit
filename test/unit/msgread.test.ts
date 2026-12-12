@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openMine, readLabel, readMark, withSeen } from "../../src/lib/msgread.ts";
+import { FAST_FOR_MS, FAST_MS, openMine, readLabel, readMark, waitsFresh, withSeen } from "../../src/lib/msgread.ts";
 import type { Item } from "../../src/lib/model.ts";
 import { CLAUDE, agentVars } from "../../src/lib/agent.ts";
 
@@ -38,14 +38,28 @@ test("the poll's answer marks waiting ones read; nothing new = the same array; t
   assert.deepEqual(openMine(next), ["a"]);
 });
 
-test("thumb only when the answer takes a while", () => {
+test("the thumb comes as soon as the message is read; an answer at once takes its place, a later one leaves it", () => {
   const m = msg("a", "martin", "done", "2026-12-09T11:51:00Z");
-  // just read, no answer yet: nothing so far
-  assert.deepEqual(readMark(m, false, { replyAt: null, now: "2026-12-09T11:51:20Z" }), { state: "quiet" });
-  // 45 s without an answer: the thumb
-  assert.deepEqual(readMark(m, false, { replyAt: null, now: "2026-12-09T11:51:45Z" }), { state: "read", at: "2026-12-09T11:51:00Z" });
-  // answered at once: never a thumb
-  assert.deepEqual(readMark(m, false, { replyAt: "2026-12-09T11:51:30Z", now: "2026-12-09T13:00:00Z" }), { state: "quiet" });
+  // just read, no answer yet: the thumb, at once (it used to wait 45 s — the owner saw nothing for a minute)
+  assert.deepEqual(readMark(m, false, { replyAt: null }), { state: "read", at: "2026-12-09T11:51:00Z" });
+  // answered within 45 s of the reading: the answer says it, no thumb
+  assert.deepEqual(readMark(m, false, { replyAt: "2026-12-09T11:51:30Z" }), { state: "quiet" });
+  assert.deepEqual(readMark(m, false, { replyAt: "2026-12-09T11:51:45Z" }), { state: "quiet" });
   // answered later: the thumb stays
-  assert.deepEqual(readMark(m, false, { replyAt: "2026-12-09T11:55:00Z", now: "2026-12-09T13:00:00Z" }), { state: "read", at: "2026-12-09T11:51:00Z" });
+  assert.deepEqual(readMark(m, false, { replyAt: "2026-12-09T11:51:46Z" }), { state: "read", at: "2026-12-09T11:51:00Z" });
+  assert.deepEqual(readMark(m, false, { replyAt: "2026-12-09T11:55:00Z" }), { state: "read", at: "2026-12-09T11:51:00Z" });
+});
+
+test("quick asking for the 👍: only while a message of Martin's written a moment ago still waits", () => {
+  const at = Date.parse("2026-12-09T11:40:00Z");
+  const mine = msg("a", "martin", "open");
+  assert.equal(waitsFresh([mine], at + 2_000), true);
+  assert.equal(waitsFresh([mine], at + FAST_FOR_MS - 1), true);
+  assert.equal(waitsFresh([mine], at + FAST_FOR_MS), false); // long unread: the slow question is enough
+  assert.equal(waitsFresh([mine], at - 5_000), true); // the server's clock a little ahead of this one
+  assert.equal(waitsFresh([mine], at - 3_600_000), false);
+  assert.equal(waitsFresh([msg("a", "martin", "done", "2026-12-09T11:40:05Z")], at + 6_000), false); // read: the thumb is there
+  assert.equal(waitsFresh([msg("c", "claude", "open")], at + 2_000), false);
+  assert.equal(waitsFresh([], at), false);
+  assert.ok(FAST_MS <= 5_000 && FAST_FOR_MS <= 120_000); // a few questions a minute for a short while, never a flood
 });

@@ -210,6 +210,13 @@ rozliší víc prací u jedné zprávy (nejvýš 8). `stav`: `ceka | dela | hoto
 `krok` / `krok_hotovo` název nebo pole názvů — přidá / odškrtne. Další hlášení mění jen poslaná pole. Odpověď
 `{progress: {item, prace, stav, veta, pct, kroky, updated_at}}`; špatný vstup 400 `invalid_progress`. Bez pushe.
 Stránka ho čte s 15s dotazem na nastavení práce (`workSettingsAction` → `progress`). Klient `kokpit.py prubeh`.
+
+`GET /progress` (12. 12. 2026) → `{progress: [{item, key, kind, prace, stav, nazev, veta, pct, updated_at, minutes}]}`:
+řádky projektu, které jsou ještě otevřené (`ceka`, `dela`, `ceka-na-tebe`), nejdéle neohlášený první; `minutes` = minut
+od posledního hlášení. Jen vlastní projekt. Slouží relaci, aby zavřela, co zapomněla (zapomenutý řádek dva dny tvrdil
+„dělá se“): `kokpit.py prubeh` bez argumentů ho vypíše, po `say` a `done` klient připomene řádky, které se ještě
+dělají, a Stop hook `guard` nenechá skončit tah s řádkem `dela` bez hlášení déle než 30 minut (z poznámky klienta
+v `~/.kokpit/<projekt>.progress.state.json`, bez sítě).
 `ceka-na-tebe` se zavírá samo (→ `hotovo`, věta, kroky a název zůstanou): když majitel napíše v projektu zprávu
 (všechny takové řádky projektu), nebo odpoví na rozhodnutí či návrh (jen řádky té položky); ručně tlačítkem
 „Vyřízeno“ v panelu (`closeWaitingAction`, jen z `ceka-na-tebe`). Relace může čekání ohlásit znovu.

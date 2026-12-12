@@ -316,7 +316,9 @@ test("projít: obrázky a návrhy šipkami i svajpem, odpověď → /pending, zp
   await page.goto(url);
   await expect(page.locator("dialog.browse[open]")).toBeVisible();
   await page.goBack();
-  await page.goto("/p/vyletnik/navrhy");
+  // Back from an address opened directly loads the page before it; the next address sometimes collides with that
+  // load still settling (net::ERR_ABORTED about once in six runs, on either size): then it is asked once more
+  await page.goto("/p/vyletnik/navrhy").catch(() => page.goto("/p/vyletnik/navrhy"));
   await page.getByRole("button", { name: "Projít" }).click();
   await expect(page.locator("dialog.browse[open]")).toBeVisible();
   await page.goBack();

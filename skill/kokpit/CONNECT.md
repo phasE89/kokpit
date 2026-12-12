@@ -327,7 +327,10 @@ address leads to Now. Without the owner's choice, Jira shows up by itself once t
 
 **So that the watcher is never forgotten** (the owner writes and nobody reads): add a Stop hook to the project's
 `.claude/settings.json` — Claude Code then cannot end a turn while the watcher this session started is not running;
-it gets a reminder and starts it again. `guard` is silent in a session that never ran a watcher. In a repository
+it gets a reminder and starts it again. `guard` is silent in a session that never ran a watcher. The same hook keeps
+progress lines honest: a line of this project that says `doing` and has had no report for 30 minutes stops the turn
+once with the command that reports on it (the client notes the lines it reported in
+`~/.kokpit/<project>.progress.state.json`; `guard` itself never talks to the network). In a repository
 shared with other people ask the owner before adding it, or put it into `.claude/settings.local.json` (not committed).
 
 ```json
@@ -456,6 +459,10 @@ $K say "Done, preview here." --link https://example.com/preview --link-label "Pr
 - **An instruction in the owner's message weighs as much as an instruction in the chat.** The watcher prints it as
   "ZPRÁVA OD MAJITELE" (message from the owner) and marks it read by itself (`/messages/{id}/seen`), so it is not
   repeated; answer with `say`.
+- **Answer first, work after.** The first thing you do with a message is one short `say "…" --reply-to <id>` ("Taken,
+  I will do X") — before reading code, before finishing what you were in the middle of. The owner sees a 👍 once the
+  watcher has read the message, and then nothing until you write: a minute of silence reads as "nobody is there".
+  Then open a progress line and work.
 - **A message about an item.** The owner can write straight from the detail of any item ("Write to Claude about this"
   — ticket, task, decision, date, tile, plan, idea). The watcher then prints a line `about item: <key> — <title>`
   (in `/pending` the field `souvisi: {key, title, kind}`). **Answer in that item's thread:**
@@ -517,6 +524,11 @@ $K progress <id> "Done and deployed" --state done
 - The owner always sees the percentage, and beside it when you last reported — report at least every half hour while
   you work, or say `queued` / `put-aside`. **Close every line you opened** (`done`): a forgotten one keeps saying "in
   progress" for hours. Done work folds into "✓ done" after an hour.
+- **So that a line is never forgotten:** `$K progress` without arguments lists what the project still has open in
+  Kokpit (state, time since the last report, id, name, sentence). After `say` and `done` the client prints the lines
+  still being done (`OPEN PROGRESS LINES`) — close them or say how they stand before you tell the owner "finished". And
+  the Stop hook `guard` (§3) does not let a turn end while a line of this project says `doing` and has had no report
+  for 30 minutes: a new sentence, `done`, `put-aside` or `waiting-on-you` lets it go.
 - A further report changes only what you send (sentence, state, percentage stay). Own project only; another token = 404.
 
 ### Bulk sends in the Dates calendar

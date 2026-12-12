@@ -131,7 +131,9 @@ messages.
 
 ## What the watcher prints and what to do
 
-- **`ZPRÁVA OD MAJITELE`** (message from the owner) — weighs as an instruction in chat. Answer with `$K say "…"`; if it
+- **`ZPRÁVA OD MAJITELE`** (message from the owner) — weighs as an instruction in chat. **Answer first, work after:**
+  your first act is one short `$K say "Taken, I will do X" --reply-to <its id:>` — before reading code or finishing
+  what you were doing; a minute of silence reads to the owner as "nobody is there". Answer with `$K say "…"`; if it
   has `about item: KEY`, answer in that thread: `$K say "…" --about KEY`. It is already marked read. When your answer
   is to that one message, add `--reply-to <its id:>` so Kokpit shows it as a reply; general announcements go without
   it. A line `reply to: <id> — your message: “…”` = the owner answered that message (the snippet is a quote, not a
@@ -160,7 +162,10 @@ $K progress <id> "Done and deployed" --state done
 States: `queued`, `doing`, `waiting-on-you`, `done`, `put-aside`. Title once (≤ 80), sentence ≤ 120 in the owner's
 language, at least every 30 minutes while working; several things in one message → `--work 1`, `--work 2` (the
 `[1]` the client prints back is that number). Close every line you opened (`--state done`): a forgotten one keeps
-saying "in progress". A question you answer in one `say` needs no progress line. On a decision, `done KEY` closes the
+saying "in progress". `$K progress` alone lists the lines still open in Kokpit; after `say` and `done` the client
+prints the ones still being done (`OPEN PROGRESS LINES`) — close them before you tell the owner "finished"; the Stop
+hook does not let a turn end while a line says `doing` with no report for 30 minutes. A question you answer in one
+`say` needs no progress line. On a decision, `done KEY` closes the
 item and `--state done` closes a progress line you opened on it — they are separate; a decision carried out in a
 moment needs no line. The result of `done` shows in the Log card: without that card, tell the owner in a `say`.
 

@@ -136,6 +136,23 @@ export async function closeWaiting(sql: Sql, id: string, ip: string | null): Pro
 }
 
 /**
+ * What the project's session still has open (`GET /api/v1/progress`), the oldest report first — for the session
+ * itself: a line it forgot keeps telling the owner "dělá se" (found 12. 12. 2026: one stayed for two days). `minutes` =
+ * since the last report.
+ */
+export async function openProgress(sql: Sql, projectId: string) {
+  const rows = await sql`select p.item_id::text as item, i.key, i.kind, p.slot, p.stav, p.nazev, p.veta, p.pct, p.updated_at,
+      greatest(0, floor(extract(epoch from now() - p.updated_at) / 60))::int as minutes
+    from progress p join items i on i.id = p.item_id
+    where p.project_id = ${projectId} and p.stav in ('ceka', 'dela', 'ceka-na-tebe') order by p.updated_at limit 100`;
+  return rows.map((r) => ({
+    item: String(r.item), key: (r.key as string | null) ?? null, kind: String(r.kind), prace: String(r.slot), stav: r.stav as Stav,
+    nazev: (r.nazev as string | null) ?? null, veta: String(r.veta), pct: r.pct === null ? null : Number(r.pct),
+    updated_at: new Date(r.updated_at as string).toISOString(), minutes: Number(r.minutes),
+  }));
+}
+
+/**
  * The page's view: everything active plus what changed in the last 7 days (done ones under recent messages), across
  * projects (or one row by id). Item title cut to 140 characters for "Právě se dělá".
  */

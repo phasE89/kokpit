@@ -136,3 +136,28 @@ test("Vyřízeno closes one row by hand, only from waiting; done again is a no-o
   await assert.rejects(closeWaiting(sql, "neni", null), status(404));
   await assert.rejects(closeWaiting(sql, "00000000-0000-4000-8000-000000000000", null), status(404));
 });
+
+test("GET lists what the session still has open — its own project's only, the oldest report first", async () => {
+  const get = async (tok: string) => {
+    const r = await fetch(`${BASE}/api/v1/progress`, { headers: { "x-real-ip": `10.83.1.${++n % 250}`, authorization: `Bearer ${tok}` } });
+    return { status: r.status, json: (await r.json()) as { progress: { item: string; key: string | null; prace: string; stav: string; nazev: string | null; minutes: number }[] } };
+  };
+  await sql`delete from progress`;
+  assert.deepEqual((await get(A)).json.progress, []);
+  assert.equal((await post(A, { item: msgId, veta: "Dělám A", nazev: "Tři věci", stav: "dela" })).status, 200);
+  assert.equal((await post(A, { item: msgId, prace: "2", veta: "B čeká ve frontě", stav: "ceka" })).status, 200);
+  assert.equal((await post(A, { item: "u-1", veta: "Úkol čeká na tebe", stav: "ceka-na-tebe" })).status, 200);
+  // one of them has had no report for 47 minutes
+  await sql`update progress set updated_at = now() - interval '47 minutes' where item_id = ${msgId} and slot = '1'`;
+  const open = (await get(A)).json.progress;
+  assert.deepEqual(open.map((p) => [p.item === msgId ? "msg" : p.key, p.prace, p.stav]), [["msg", "1", "dela"], ["msg", "2", "ceka"], ["u-1", "1", "ceka-na-tebe"]]);
+  assert.equal(open[0].minutes, 47);
+  assert.equal(open[0].nazev, "Tři věci");
+  // closed and put-aside lines are not open; the other project sees none of them
+  assert.equal((await post(A, { item: msgId, stav: "hotovo" })).status, 200);
+  assert.equal((await post(A, { item: msgId, prace: "2", stav: "odlozeno" })).status, 200);
+  assert.deepEqual((await get(A)).json.progress.map((p) => p.key), ["u-1"]);
+  assert.deepEqual((await get(B)).json.progress, []);
+  assert.equal((await fetch(`${BASE}/api/v1/progress`)).status, 401);
+  await sql`delete from progress`;
+});

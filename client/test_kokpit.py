@@ -1094,6 +1094,162 @@ class ClientTest(unittest.TestCase):
                 self.assertFalse(w.lower() in text.lower(), f"{os.path.basename(path)}: {w}")
             self.assertIsNone(re.search(r"\bMartin", text), f"{os.path.basename(path)}: the owner's name")
 
+    # --- a forgotten progress line ("dělá se" for two days, owner 12. 12. 2026) ---
+
+    def _cli(self, argv, fake, env=None, rc=(0, None)):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), mock.patch.object(kokpit, "api", fake), \
+                mock.patch.object(kokpit, "usage_fresh", lambda cfg: None), \
+                mock.patch.object(kokpit, "load_config", lambda p: ("https://x.cz", "kk_x")), mock.patch.dict(os.environ, env or {}), \
+                mock.patch.object(sys, "argv", ["kokpit.py", "-p", "p"] + argv):
+            kokpit.LANG = None
+            self.assertIn(kokpit.main(), rc)
+        kokpit.LANG = None
+        return out.getvalue()
+
+    def test_prubeh_notes_the_open_line_and_guard_reminds_after_half_an_hour(self):
+        state = {"stav": "dela"}
+
+        def fake(cfg, m, p, body=None, timeout=30):
+            return {"progress": {"item": "11111111-aaaa", "prace": (body or {}).get("prace", "1"), "stav": (body or {}).get("stav", state["stav"]),
+                                 "veta": "x", "pct": None, "nazev": "Oprava ročníků", "kroky": []}}
+        self._cli(["prubeh", "11111111-aaaa", "Začínám", "--nazev", "Oprava ročníků", "--stav", "dela"], fake)
+        self.assertEqual(self._guard(), (0, ""))  # a fresh report: nothing to remind
+        self.assertEqual(kokpit.stale_progress("p", now=time.time() + kokpit.PROGRESS_STALE - 60), [])
+        late = kokpit.stale_progress("p", now=time.time() + kokpit.PROGRESS_STALE + 120)
+        self.assertEqual([(x[0], x[1], x[2]) for x in late], [("11111111-aaaa", "1", "Oprava ročníků")])
+        # half an hour without a report: the Stop hook does not let the session end without a word
+        lines = kokpit._progress_lines("p")
+        lines["11111111-aaaa#1"]["at"] = time.time() - kokpit.PROGRESS_STALE - 17 * 60
+        kokpit._progress_save("p", lines)
+        code, err = self._guard()
+        self.assertEqual(code, 2)
+        self.assertIn("ŘÁDEK PRŮBĚHU BEZ ZPRÁVY (p): „Oprava ročníků“", err)
+        self.assertIn("47 min", err)
+        self.assertIn('kokpit.py -p p prubeh 11111111-aaaa "věta"', err)
+        self.assertNotIn("HLÍDAČ", err)
+        # a new report is enough; so is closing the line, putting it aside or handing it to the owner
+        self._cli(["prubeh", "11111111-aaaa", "Ještě běží testy"], fake)
+        self.assertEqual(self._guard(), (0, ""))
+        for end in ("hotovo", "odlozeno", "ceka-na-tebe"):
+            lines = {"11111111-aaaa#1": {"item": "11111111-aaaa", "prace": "1", "stav": "dela", "nazev": "", "at": time.time() - 3 * 3600}}
+            kokpit._progress_save("p", lines)
+            self.assertEqual(self._guard()[0], 2)
+            self._cli(["prubeh", "11111111-aaaa", "--stav", end], fake)
+            self.assertEqual(self._guard(), (0, ""), end)
+        self.assertEqual(kokpit._progress_lines("p").get("11111111-aaaa#1", {}).get("stav"), "ceka-na-tebe")  # known, not nagged about
+        # a second piece of work on the same message is its own line; the reminder says which
+        kokpit._progress_save("p", {"11111111-aaaa#2": {"item": "11111111-aaaa", "prace": "2", "stav": "dela", "nazev": "", "at": time.time() - 3 * 3600}})
+        code, err = self._guard()
+        self.assertEqual(code, 2)
+        self.assertIn("--prace 2", err)
+        self.assertIn("3 h", err)
+        # a note from weeks ago is not trusted; a broken note never fails the hook; the note is no project
+        kokpit._progress_save("p", {"x#1": {"item": "x", "prace": "1", "stav": "dela", "nazev": "", "at": time.time() - kokpit.PROGRESS_FORGET - 5}})
+        self.assertEqual(self._guard(), (0, ""))
+        with open(kokpit._progress_path("p"), "w", encoding="utf-8") as f:
+            f.write("{nonsense")
+        self.assertEqual(self._guard(), (0, ""))
+        self.assertNotIn("p.progress.state", kokpit.config_names())
+        self.assertNotIn("p.progress", kokpit.config_names())
+
+    def test_guard_says_both_the_stopped_watcher_and_the_stale_line(self):
+        with open(kokpit._watch_mark_path("p"), "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "at": time.time() - kokpit.WATCH_FRESH - 5}, f)
+        kokpit._progress_save("p", {"k#1": {"item": "k", "prace": "1", "stav": "dela", "nazev": "Nasazení", "at": time.time() - 2 * 86400 - 60}})
+        code, err = self._guard()
+        self.assertEqual(code, 2)
+        self.assertIn("HLÍDAČ KOKPITU NEBĚŽÍ", err)
+        self.assertIn("„Nasazení“ říká majiteli „dělá se“ už 2 d", err)
+        with mock.patch.dict(os.environ, {"KOKPIT_LANG": "en"}):
+            kokpit.LANG = None
+            code, err = self._guard()
+        kokpit.LANG = None
+        self.assertEqual(code, 2)
+        self.assertIn("A PROGRESS LINE WITHOUT A REPORT (p): “Nasazení” has been telling the owner “doing” for 2 d", err)
+        self.assertIn('kokpit.py -p p progress k "sentence"', err)
+        self.assertIn("--state done | put-aside | waiting-on-you", err)
+
+    def test_an_item_gone_from_kokpit_is_forgotten(self):
+        kokpit._progress_save("p", {"gone#1": {"item": "gone", "prace": "1", "stav": "dela", "nazev": "", "at": time.time() - 3600},
+                                    "kept#1": {"item": "kept", "prace": "1", "stav": "dela", "nazev": "", "at": time.time()}})
+
+        def fake(cfg, m, p, body=None, timeout=30):
+            raise kokpit.KokpitError(404, "not_found", "Položka nenalezena")
+        self._cli(["prubeh", "gone", "Hotovo", "--stav", "hotovo"], fake, rc=(4,))
+        self.assertEqual(list(kokpit._progress_lines("p")), ["kept#1"])
+
+    def test_prubeh_without_arguments_lists_what_is_open_and_sets_the_note_right(self):
+        rows = [{"item": "aaaa", "key": None, "kind": "msg", "prace": "1", "stav": "dela", "nazev": "Oprava ročníků", "veta": "Pouštím testy", "pct": 40, "updated_at": "x", "minutes": 47},
+                {"item": "bbbb", "key": "u-1", "kind": "todo", "prace": "2", "stav": "ceka-na-tebe", "nazev": None, "veta": "Čekám na heslo", "pct": None, "updated_at": "x", "minutes": 2900}]
+        asked = []
+
+        def fake(cfg, m, p, body=None, timeout=30):
+            asked.append((m, p))
+            return {"progress": rows}
+        kokpit._progress_save("p", {"old#1": {"item": "old", "prace": "1", "stav": "dela", "nazev": "", "at": time.time() - 9000}})
+        out = self._cli(["prubeh"], fake)
+        self.assertEqual(asked, [("GET", "/progress")])
+        self.assertIn("dela", out.split("\n")[0])
+        self.assertIn("47 min", out.split("\n")[0])
+        self.assertIn("„Oprava ročníků“ — Pouštím testy", out.split("\n")[0])
+        self.assertIn("[2] — Čekám na heslo", out.split("\n")[1])
+        self.assertIn("2 d", out.split("\n")[1])
+        # the note now says what Kokpit says: the line closed elsewhere is gone, the stale one is known with its age
+        self.assertEqual(sorted(kokpit._progress_lines("p")), ["aaaa#1", "bbbb#2"])
+        self.assertEqual([(x[0], x[3]) for x in kokpit.stale_progress("p")], [("aaaa", 47)])
+        en = self._cli(["progress"], fake, {"KOKPIT_LANG": "en"})
+        self.assertIn("doing", en.split("\n")[0])
+        self.assertIn("waiting-on-you", en.split("\n")[1])
+        self.assertIn("“Oprava ročníků”", en)
+        rows.clear()
+        self.assertEqual(self._cli(["prubeh"], fake).strip(), "Žádný řádek průběhu není otevřený.")
+        self.assertEqual(self._cli(["progress"], fake, {"KOKPIT_LANG": "en"}).strip(), "No progress line is open.")
+        self.assertEqual(kokpit._progress_lines("p"), {})
+
+    def test_say_and_done_remind_of_lines_still_open(self):
+        rows = [{"item": "aaaa", "key": None, "kind": "msg", "prace": "1", "stav": "dela", "nazev": "Oprava ročníků", "veta": "Pouštím testy", "pct": 40, "updated_at": "x", "minutes": 47},
+                {"item": "cccc", "key": None, "kind": "msg", "prace": "1", "stav": "dela", "nazev": None, "veta": "Čtu kód", "pct": None, "updated_at": "x", "minutes": 3},
+                {"item": "bbbb", "key": "u-1", "kind": "todo", "prace": "1", "stav": "ceka-na-tebe", "nazev": None, "veta": "Čekám na tebe", "pct": None, "updated_at": "x", "minutes": 500}]
+
+        def fake(cfg, m, p, body=None, timeout=30):
+            if (m, p) == ("GET", "/progress"):
+                return {"progress": rows}
+            asked.append((m, p))
+            return {"created_at": "2026-12-12T16:00:00Z", "ok": True}
+        asked = []
+        # nothing noted on this computer: `say` asks nothing more and says nothing more
+        self.assertEqual(self._cli(["say", "Hotovo."], fake).strip(), "odesláno (2026-12-12T16:00:00Z)")
+        self.assertEqual(asked, [("POST", "/messages")])
+        # a line of this project is noted as being done: Kokpit is asked what is really open
+        kokpit._progress_save("p", {"aaaa#1": {"item": "aaaa", "prace": "1", "stav": "dela", "nazev": "", "at": time.time()}})
+        out = self._cli(["say", "Hotovo, nasazeno."], fake)
+        self.assertIn("odesláno (2026-12-12T16:00:00Z)", out.split("\n")[0])
+        self.assertIn("OTEVŘENÉ ŘÁDKY PRŮBĚHU (2)", out)  # what waits on the owner is not the session's to close
+        self.assertIn('„Oprava ročníků“ — dela, bez zprávy 47 min (!): kokpit.py -p p prubeh aaaa "věta"', out)
+        self.assertIn('Čtu kód — dela, bez zprávy 3 min: kokpit.py -p p prubeh cccc "věta"', out)
+        self.assertNotIn("bbbb", out)
+        self.assertEqual(sorted(kokpit._progress_lines("p")), ["aaaa#1", "bbbb#1", "cccc#1"])
+        out = self._cli(["done", "u-1", "Nasazeno"], fake)
+        self.assertIn("hotovo u-1", out)
+        self.assertIn("OTEVŘENÉ ŘÁDKY PRŮBĚHU (2)", out)
+        en = self._cli(["say", "Done."], fake, {"KOKPIT_LANG": "en"})
+        self.assertIn("OPEN PROGRESS LINES (2)", en)
+        self.assertIn('“Oprava ročníků” — doing, no report for 47 min (!): kokpit.py -p p progress aaaa "sentence"', en)
+        # Kokpit says nothing is open any more (closed from another session): not a word, and the note is set right
+        rows.clear()
+        self.assertEqual(self._cli(["say", "Hotovo."], fake).strip(), "odesláno (2026-12-12T16:00:00Z)")
+        self.assertEqual(kokpit._progress_lines("p"), {})
+
+    def test_an_older_kokpit_without_the_list_changes_nothing(self):
+        def fake(cfg, m, p, body=None, timeout=30):
+            if (m, p) == ("GET", "/progress"):
+                raise kokpit.KokpitError(405, "method", "Method Not Allowed")
+            return {"created_at": "2026-12-12T16:00:00Z"}
+        kokpit._progress_save("p", {"aaaa#1": {"item": "aaaa", "prace": "1", "stav": "dela", "nazev": "", "at": time.time()}})
+        self.assertEqual(self._cli(["say", "Hotovo."], fake).strip(), "odesláno (2026-12-12T16:00:00Z)")
+        self.assertEqual(list(kokpit._progress_lines("p")), ["aaaa#1"])  # the note of its own reports stays
+
     def _guard(self, argv=("-p", "p", "guard")):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), mock.patch.object(sys, "stdin", io.StringIO("")):

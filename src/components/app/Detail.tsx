@@ -32,6 +32,7 @@ import { safeHref, safeHttps } from "@/lib/safe";
 import { STAV_LABEL, priorityTone } from "@/lib/tickets";
 import { weekStrip, type Pasma, type Week } from "@/lib/pasma";
 import { getLang, t, tk } from "@/lib/i18n";
+import { FAST_MS, waitsFresh } from "@/lib/msgread";
 
 export function DetailHost() {
   const { detail, closeDetail } = useBoard();
@@ -108,7 +109,9 @@ function ItemThread({ p, it, ask = false }: { p: ProjectData; it: Item; ask?: bo
   const atEnd = useInSight(end);
   const atEndRef = useRef(true);
   const known = useRef<Set<string> | null>(null);
+  const listRef = useRef<Item[]>([]);
   useEffect(() => { atEndRef.current = atEnd; });
+  useEffect(() => { listRef.current = list ?? []; }, [list]);
   useEffect(() => {
     let off = false;
     const load = async () => {
@@ -124,7 +127,9 @@ function ItemThread({ p, it, ask = false }: { p: ProjectData; it: Item; ask?: bo
     };
     void load();
     const t = window.setInterval(() => void load(), 20_000);
-    return () => { off = true; window.clearInterval(t); };
+    // he wrote here a moment ago and the session has not read it yet: ask every few seconds for the 👍 (as in Zprávy)
+    const quick = window.setInterval(() => { if (waitsFresh(listRef.current, Date.now())) void load(); }, FAST_MS);
+    return () => { off = true; window.clearInterval(t); window.clearInterval(quick); };
   }, [pid, key]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reacts to the end coming into sight (an observer)

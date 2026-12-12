@@ -193,7 +193,9 @@ plochy, zákazy), `typeset.md`. Vynecháno: landing-page (nabídka, konverze, CT
 
 - Bubliny jako v běžném chatu: Claude vlevo (karta s rámečkem), Martin vpravo (akcent), dny jako oddělovač, čas malý
   pod bublinou. Pod Martinovou zprávou „odesláno · čeká na Clauda“ (relace neběží: „odesláno · Claude teď neběží“),
-  jakmile ji relace převezme, sedne na spodní hranu bubliny (ke středu) čip 👍 jako reakce v chatu (jen když Claude do 45 s od přečtení neodpoví — odpověď hned je sama potvrzením, palec by byl navíc) — „Claude přečetl
+  jakmile ji relace převezme, sedne na spodní hranu bubliny (ke středu) čip 👍 jako reakce v chatu — hned po přečtení (dokud čerstvá zpráva čeká, ptá se seznam každé 3 s místo 20 s, nejdéle
+  90 s; do 12. 12. 2026 palec čekal 45 s a majitel minutu neviděl nic); odpoví-li Claude do 45 s od přečtení, palec zase
+  zmizí — odpověď je sama potvrzením — „Claude přečetl
   12:51“ pro čtečku a při najetí, při příchodu naživo malé „pop“ (ne při omezeném pohybu), nic pod ním neposune. Obrázky jako miniatury (klepnutí = celá
   obrazovka jako u návrhů), odkaz, „↗ položka“ otevře detail související položky. Rychlé odpovědi jako čipy jen pod
   Claudovou poslední zprávou. Pole na psaní pod zprávami (na počítači Enter odešle, Shift+Enter nový řádek).

@@ -319,10 +319,9 @@ test("zprávy: přečteno = 👍 na bublině — předtím „odesláno · ček�
     const firstBefore = (await first.boundingBox())!;
     expect((await request.post(`/api/v1/messages/${id}/seen`, { headers: auth })).status()).toBe(200);
     const chip = first.locator(".msg-ack");
-    // read, but the thumb waits 45 s for an answer that may come at once (owner 9. 12. 2026): nothing yet, no "odesláno"
-    await expect(first.locator(".msg-time")).toHaveText(/^\d{1,2}:\d{2}$/, { timeout: 35_000 });
-    await expect(chip).toHaveCount(0);
-    await expect(chip).toBeVisible({ timeout: 100_000 });
+    // read: the thumb comes with the list's next question (20 s for a message written a while ago), no "odesláno" any more
+    await expect(chip).toBeVisible({ timeout: 35_000 });
+    await expect(first.locator(".msg-time")).toHaveText(/^\d{1,2}:\d{2}$/);
     await expect(chip).toHaveText("👍");
     await expect(chip).toHaveAttribute("aria-label", /^Claude přečetl \d{1,2}:\d{2}$/);
     await expect(chip).toHaveAttribute("title", /^Claude přečetl \d{1,2}:\d{2}$/);
@@ -380,7 +379,26 @@ test("zprávy: přečteno = 👍 na bublině — předtím „odesláno · ček�
       await page.screenshot({ path: `${SHOTS}/palec-${view}.png` });
       await first.screenshot({ path: `${SHOTS}/palec-${view}-detail.png` });
     }
+
+    // written just now: while it waits the list asks every 3 s, so the thumb comes within seconds of the reading
+    // (owner 12. 12. 2026: "napíšu zprávu a ty mi dvě minuty neodpovíš ani mi nedáš palec" — it used to take a minute)
+    await field.fill("Palec hned?");
+    await page.getByRole("button", { name: "Odeslat" }).click();
+    const third = page.locator("li.msg.me", { hasText: "Palec hned?" });
+    await expect(third.locator(".msg-time")).toContainText("odesláno");
+    await expect(third.locator(".msg-ack")).toHaveCount(0);
+    const pend3 = (await (await request.get("/api/v1/pending", { headers: auth })).json()).pending as { type: string; id: string; text?: string }[];
+    expect((await request.post(`/api/v1/messages/${pend3.find((p) => p.type === "msg" && p.text === "Palec hned?")!.id}/seen`, { headers: auth })).status()).toBe(200);
+    await expect(third.locator(".msg-ack")).toBeVisible({ timeout: 8_000 });
+    await expect(third.locator(".msg-ack")).toHaveClass(/pop/); // it came while he was looking
+    await expect(third.locator(".msg-time")).toHaveText(/^\d{1,2}:\d{2}$/);
+    // Claude answers within 45 s of the reading: the answer takes the thumb's place (owner 9. 12. 2026)
+    expect((await request.post("/api/v1/messages", { headers: auth, data: { text: "Beru, dělám na tom." } })).ok()).toBe(true);
+    await expect(page.locator("li.msg", { hasText: "Beru, dělám na tom." })).toBeVisible({ timeout: 30_000 });
+    await expect(third.locator(".msg-ack")).toHaveCount(0);
+    await noOverflow(page, "palec hned");
   } finally {
+    await sql`delete from items where kind = 'msg' and created_by = 'claude' and body->>'text' = 'Beru, dělám na tom.'`;
     await sql`delete from items where kind = 'msg' and created_by = 'martin' and title in ('Snímek', 'Ok')`;
     await sql.end();
   }

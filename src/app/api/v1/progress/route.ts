@@ -1,5 +1,5 @@
 import { api, body, json } from "@/lib/api";
-import { reportProgress } from "@/lib/data/progress";
+import { openProgress, reportProgress } from "@/lib/data/progress";
 
 export const dynamic = "force-dynamic";
 
@@ -12,3 +12,9 @@ export const POST = api(async (req, { sql, project }) => {
   const p = await reportProgress(sql, project.id, await body(req));
   return json({ progress: { item: p.itemId, prace: p.slot, nazev: p.named ? p.nazev : null, stav: p.stav, veta: p.veta, pct: p.pct, kroky: p.kroky, updated_at: p.updatedAt } });
 });
+
+/**
+ * GET /api/v1/progress → {progress: [{item, key, kind, prace, stav, nazev, veta, pct, updated_at, minutes}]} — the lines
+ * of this project that are still open (queued, doing, waiting on the owner), for the session to close what it forgot.
+ */
+export const GET = api(async (_req, { sql, project }) => json({ progress: await openProgress(sql, project.id) }));
