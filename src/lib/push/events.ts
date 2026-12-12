@@ -1,13 +1,14 @@
 /**
  * Which writes of a session become a push notification, its wording and the 2-minute brake — pure functions
- * (docs/upozorneni.md). Only what waits on Martin: a decision that is new or open again, a message from Claude that
- * offers answers, an item that turned urgent (priority 2). Never the content of the item — only the project and the kind.
+ * (docs/upozorneni.md). What waits on Martin: a decision that is new or open again, a message from Claude that
+ * offers answers, an item that turned urgent (priority 2). And a plain message from the session ("msg"), which Martin
+ * can switch off (settings.push_messages, migration 029). Never the content of the item — only the project and the kind.
  */
 import type { ItemKind, ItemStatus, Owner } from "../model.ts";
 import { t, tn } from "../i18n.ts";
 import { agentOf, agentVars } from "../agent.ts";
 
-export type PushKind = "decision" | "ask" | "urgent" | "limit" | "permit";
+export type PushKind = "decision" | "ask" | "msg" | "urgent" | "limit" | "permit";
 /** `title` only for "limit" (Kokpit words it: "Limit Claude vyčerpán · obnoví se v 18:00"). */
 export type PushEvent = { kind: PushKind; itemId: string; urgent?: boolean; title?: string };
 
@@ -38,9 +39,9 @@ export function eventOfChange(c: ItemChange): PushEvent | null {
   return null;
 }
 
-/** A message from the session: only one that offers answers asks Martin something. */
-export function eventOfMessage(id: string, body: { odpovedi?: unknown }): PushEvent | null {
-  return Array.isArray(body.odpovedi) && body.odpovedi.length > 0 ? { kind: "ask", itemId: id } : null;
+/** A message from the session: one that offers answers asks Martin something; any other is "msg" (sent when he wants them). */
+export function eventOfMessage(id: string, body: { odpovedi?: unknown }): PushEvent {
+  return { kind: Array.isArray(body.odpovedi) && body.odpovedi.length > 0 ? "ask" : "msg", itemId: id };
 }
 
 /** „2 nové věci“, „5 nových věcí“. */
@@ -55,6 +56,7 @@ export function notification(project: { name: string; slug: string; agent?: stri
   if (total === 1 && events.length === 1) {
     const e = events[0];
     if (e.kind === "ask") return { title: t("{project}: {agent} se ptá", { ...a, project: project.name }), url: `${base}/zpravy` };
+    if (e.kind === "msg") return { title: t("{project}: zpráva od {agent2}", { ...a, project: project.name }), url: `${base}/zpravy` };
     if (e.kind === "limit") return { title: e.title ?? t("Limit Claude vyčerpán"), url: `${base}/zpravy` };
     // a permission prompt of Claude Code: never the command or any part of it — the card on the page shows it
     if (e.kind === "permit") return { title: t("{project}: {agent} čeká na povolení", { ...a, project: project.name }), url: base };

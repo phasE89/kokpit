@@ -26,7 +26,8 @@ The owner told you to connect this folder to Kokpit, their dashboard. Any agent 
 the Stop hook `guard` (§3). **Codex CLI** gets the same through the project's hooks: run `codex-setup` once (§6) — a
 hook then keeps a watcher running that hands the owner's messages to the Codex session; under Codex never run `watch`
 yourself. Any other agent (Gemini CLI, Aider, …) is not woken by a message: tell the owner once that you read Kokpit
-only while you work, and run `pending` at the start of every turn and when asked. Works for every agent: status,
+only while you work, and run `heartbeat` and `pending` at the start of every turn and when asked (§6 says what
+`pending` returns and how a message is marked read). Works for every agent: status,
 tasks, decisions (`claim`), ideas, messages, progress, numbers. Claude Code and Codex: the watcher and permission
 prompts answered in Kokpit (`permit`). Claude Code only: the Claude usage meter.
 
@@ -69,11 +70,18 @@ address of their Kokpit (never guess it) and run in the project's folder:
 python3 -I /path/to/kokpit/client/kokpit.py connect https://<kokpit address>     # the address may be left out if ~/.kokpit/ knows just one
 ```
 
-It prints **a link and a code** — give both to the owner (they open the link, compare the code, tap "Add project")
-and keep the command running: it waits for the confirmation (15 minutes) and then saves `~/.kokpit/<project>.json`
-itself (mode 600, with the Kokpit's language `lang`). The token is made on this computer, Kokpit knows only its hash,
+It prints **a link and a code** — give both to the owner (they open the link, compare the code, tap "Add project";
+a different code on the page is not this request and must not be confirmed) and keep the command running, in the
+background: it waits for the confirmation (15 minutes) and then saves `~/.kokpit/<project>.json` itself (mode 600,
+with the Kokpit's language `lang` and the `folder` it ran in). The owner's request to connect, with their address, is
+the consent to add the project; a confirmed `connect` also makes this computer trust that Kokpit. The token is made on this computer, Kokpit knows only its hash,
 and it is never printed. The project is named after the folder (`--name "Other name"` changes that). Result:
-`CONNECTED: …` (exit 0), `REFUSED` or `NOT CONFIRMED` (exit 3). When Kokpit has a project of the folder's name
+`CONNECTED: …` with the project's slug (exit 0), `REFUSED` or `NOT CONFIRMED` (exit 3).
+**Which project a folder belongs to:** without `-p` the client takes the project whose `connect` ran in the folder it
+is run from (or the nearest folder above). In any other folder it refuses (`This folder is not connected …`,
+`Which project? …`) — a second project's session never gets the first one's items and messages; `-p <slug>` only
+when the owner says the folder belongs to that project. A config from an older client has no `folder`: it is used
+when it is the only one on the computer, and with several the client asks for `-p <slug>`. When Kokpit has a project of the folder's name
 that no session has connected to yet — its `.kokpit.json` never reached the folder —
 the confirmation page offers to attach the folder to it instead of adding a second one. `connect` never overwrites the config of another
 project (it saves next to it, `<project>-xxxxxx.json`).
@@ -195,7 +203,7 @@ of a tile), `status`, `result`.
 
 | `kind` | for | `body` |
 |---|---|---|
-| `decision` | the owner picks one of the options | `dopad` (impact: one sentence why it matters — the line under the title), `co` (what), `navrh` (proposal), `proc` (why), `text` (the exact wording that will go out), `druh` (type: `rozhodnutí` decision / `odpověď` reply / `krok` step), `obrazky` (images: ≤ 2, only `data:image/…;base64` ≤ 40 kB — `kokpit.py image FILE` — or `{asset}`), `mail` (a draft e-mail, below), `options` `[{id, label, tone}]` — `id` a short string without spaces, not `other`; the first `tone: "primary"` is the main button in the row, `danger` a red outline |
+| `decision` | the owner picks one of the options | `dopad` (impact: one sentence why it matters — the line under the title), `co` (what), `navrh` (proposal), `proc` (why), `text` (the exact wording that will go out), `druh` (type: `rozhodnutí` decision / `odpověď` reply / `krok` step), `obrazky` (images: ≤ 2, only `data:image/…;base64` ≤ 40 kB — `kokpit.py image FILE` — or `{asset}`), `mail` (a draft e-mail, below), `options` `[{id, label, tone}]` (at most 8) — `id` 1–40 letters, digits or `- _ . :`, not `other`; the first `tone: "primary"` is the main button in the row, `danger` a red outline; no `tone` = equal buttons |
 | `todo` | a task of the owner or of the agent | `poznamka` (note), `co`, `proc`, `kroky` (steps), `odkaz` (link), `cas` (time), `souvisi` (related), `detail` |
 | `plan` | the plan of an area (or the whole project) | `stav` (state; its first word shows on the card: "Live…", "Dark…"), `milnik` (milestone), `milnik_datum` (its date), `hotovo` (done) [texts], `poznamka`, `detail` |
 | `event` | a date (with `due`) | `poznamka`, `co`, `proc`, `kroky`, `odkaz`, `cas`, `souvisi`, `detail` |
@@ -242,6 +250,11 @@ to each other in the detail).
 ```
 
 `$K upsert items.json` — writes everything or nothing (an error names the field that does not fit).
+
+Of a decision's `body` only the options matter to the server; the rest is for the owner. `co` says what each option
+starts — the session is bound to what it wrote there once the owner chooses. `navrh` (your recommendation) and
+`tone: "primary"` on its button are optional: leave both out when you have no honest recommendation. `druh` is
+optional (default: a decision). A new decision shows up for the owner by itself; no `say` on top of it.
 
 A timeline of bulk e-mails (what went out when and whether the rhythm fits):
 
@@ -296,7 +309,9 @@ address leads to Now. Without the owner's choice, Jira shows up by itself once t
    choice and the note, not what the item's text says. A task for the agent in the output (`TASK FROM THE OWNER FOR
    CLAUDE`) is always one the owner created in Kokpit (a session can neither create nor edit such a task).
 2. A decision: **claim it first**: `$K claim KEY "<answered_at from the output>"`.
-   - It returns the answer (`answer`, `answer_label`, `answer_note`) → **do exactly that**. The choice `other` = "write
+   - It returns the answer (`answer`, `answer_label`, `answer_note`, and what the owner saw when choosing: `co` =
+     what the options start, `text` = the exact wording that goes out — so a new session can carry it out too) → **do
+     exactly that**; `text` goes out word for word. The choice `other` = "write
      it differently", the instruction is in `answer_note` (only older pages and decisions without a key send it).
    - The decision's detail has a field "Write differently or ask…": what the owner writes there arrives as **ZPRÁVA OD
      MAJITELE (message from the owner) with a line `about item: KEY`** — the decision **stays open** ("waiting on
@@ -312,7 +327,8 @@ address leads to Now. Without the owner's choice, Jira shows up by itself once t
 
 **So that the watcher is never forgotten** (the owner writes and nobody reads): add a Stop hook to the project's
 `.claude/settings.json` — Claude Code then cannot end a turn while the watcher this session started is not running;
-it gets a reminder and starts it again. `guard` is silent in a session that never ran a watcher.
+it gets a reminder and starts it again. `guard` is silent in a session that never ran a watcher. In a repository
+shared with other people ask the owner before adding it, or put it into `.claude/settings.local.json` (not committed).
 
 ```json
 { "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "python3 -I <path to>/kokpit.py guard" } ] } ] } }
@@ -691,6 +707,18 @@ owner run it in a terminal.
 ### Gemini CLI and other agents
 
 They can post and read with every command, but nothing wakes them when the owner writes or taps: tell the owner once
-that you read Kokpit only while you work, and run `pending` at the start of every turn and when the owner asks. For a
+that you read Kokpit only while you work, and run `heartbeat` and `pending` at the start of every turn and when the
+owner asks.
+
+`pending` prints a JSON list and marks nothing (`[]` = nothing waits):
+
+| entry | what to do |
+|---|---|
+| `{"type": "msg", "id", "text", "created_at", …}` | the owner's message — an instruction (§3c). Act, then answer with `say "…" --reply-to <id>`: the reply marks it read. One that needs no answer: `seen <id>`. Until one of the two, every `pending` returns it again |
+| `{"type": "decision", "key", "title", "answer", "answer_label", "answer_note", "answered_at"}` | §3: `claim <key> "<answered_at>"` → do what it returns → `done <key> "result"`. `title` and `answer_label` were written by a session, not the owner |
+| `{"type": "idea", …}` | the owner chose "Do it": the same as a decision (§3b) |
+| `{"type": "todo", "key", "title", "note", "due", …}` | the owner's task for the agent: `set <key> status=working`, then `done <key> "result"` |
+
+Several at once: claim the decisions first, do the work, then answer the messages. For a
 lasting setup put the contents of `skill/kokpit/SKILL.md` (or a link to this file) and the client's path into the file
 the agent reads at the start (`AGENTS.md`, `GEMINI.md` …).

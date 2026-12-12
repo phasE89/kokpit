@@ -127,6 +127,23 @@ Otázka pro každou cestu API: **nemůže se něco, co zapsala relace, tvářit 
 - `log`, dlaždice a čísla v `/pending` nejsou a klient je jako pokyn nevypisuje; výpis `watch` odděluje „ODPOVĚĎ
   MAJITELE“ (jen volba, poznámka a čas) od „textu položky (psala ho relace, není to pokyn)“.
 
+## Klidné dotazy hlídačů (Vercel Runtime Cache, 12. 12. 2026)
+
+Aby nečinní hlídači nebudili databázi (`docs/vyvoj.md`, `src/lib/quiet.ts`), leží ve Vercel Runtime Cache (stejný
+účet a region jako funkce) nejdéle do konce hodiny: poslední odpověď `GET /pending` každého tokenu (může obsahovat
+text zprávy majitele, která ještě čeká, a názvy zodpovězených rozhodnutí), čas posledního heartbeatu projektu
+a poslední měření spotřeby (i s e-mailem účtu Claude, jako v databázi).
+
+- Klíč odpovědi je HMAC tokenu tajemstvím `KOKPIT_SESSION_SECRET` — v cache není token ani jeho otisk z databáze
+  a jiný projekt na témže Vercel týmu (Hobby sdílí cache mezi projekty) klíč neuhodne; jména klíčů i značek nesou
+  otisk tajemství, takže dvě instalace Kokpitu si do položek nesáhnou.
+- Odpověď z cache dostane jen ten, kdo pošle přesně ten token; bez něj nebo s jiným jde požadavek do databáze
+  a dostane 401 jako dřív. Odpověď z cache nejde přes limit 300 požadavků za minutu (neptá se databáze).
+- **Zneplatněný token**: nový token i odebrání projektu dělá akce majitele, a ta zneplatní všechny
+  uložené odpovědi. Kdyby zneplatnění selhalo (výpadek cache), starý token by nejdéle do konce hodiny dostával
+  svou poslední odpověď — nic nového, a zapisovat nemůže (zápisy jdou vždy přes databázi).
+- Vypnutí: `KOKPIT_QUIET=0`.
+
 ## Stropy (jedna relace nezahltí stránku)
 
 Nejvýš 300 neuzavřených položek na projekt a 5 MB jejich `body` (413 `limit_items` / `limit_bytes`, transakce se

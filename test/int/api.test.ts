@@ -102,6 +102,31 @@ test("validation: 400 with field paths and nothing written", async () => {
   assert.equal((await call("PUT", "/items", A.token, [{ key: "nt", kind: "todo", title: "bez vlastníka" }])).status, 409);
 });
 
+test("claim gives back what the owner approved: what the options start and the exact wording", async () => {
+  const body = {
+    dopad: "Zákazník čeká na odpověď.", co: "Pošli = odešlu e-mail níže zákazníkovi. Nech být = nic neodejde.",
+    text: "Dobrý den,\nobjednávku odešleme v pondělí.\nS pozdravem", options: [{ id: "posli", label: "Pošli" }, { id: "nech", label: "Nech být" }],
+  };
+  assert.equal((await call("PUT", "/items", A.token, [{ key: "d-text", kind: "decision", title: "Odpověď zákazníkovi", body }])).status, 200);
+  const r = await row(A.id, "d-text");
+  const seen = (await sql`select updated_at from items where id = ${r.id}`)[0].updated_at as string;
+  await answerDecision(sql, r.id, "posli", null, seen, null);
+  const p = (await call("GET", "/pending", A.token)).json.pending.find((x: { key: string }) => x.key === "d-text");
+  // a session that never saw the decision being written (a new one) has all it needs in the claim
+  const c = await call("POST", "/items/d-text/claim", A.token, { answered_at: p.answered_at });
+  assert.equal(c.status, 200);
+  assert.deepEqual([c.json.answer, c.json.answer_label, c.json.co, c.json.text], ["posli", "Pošli", body.co, body.text]);
+  // a decision without them has no such keys; an idea never
+  await call("PUT", "/items", A.token, [decision("d-bez")]);
+  const r2 = await row(A.id, "d-bez");
+  await answerDecision(sql, r2.id, "ano", null, (await sql`select updated_at from items where id = ${r2.id}`)[0].updated_at as string, null);
+  const p2 = (await call("GET", "/pending", A.token)).json.pending.find((x: { key: string }) => x.key === "d-bez");
+  const c2 = await call("POST", "/items/d-bez/claim", A.token, { answered_at: p2.answered_at });
+  assert.equal(c2.status, 200);
+  assert.ok(!("co" in c2.json) && !("text" in c2.json));
+  for (const k of ["d-text", "d-bez"]) assert.equal((await call("POST", `/items/${k}/done`, A.token, { result: "hotovo" })).status, 200);
+});
+
 test("decision flow: answer, stale page, claim races, done only from working", async () => {
   await call("PUT", "/items", A.token, [decision("d1")]);
   const r1 = await row(A.id, "d1");

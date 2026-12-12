@@ -3,11 +3,12 @@
  * after the response). Keys from the environment: KOKPIT_VAPID_PUBLIC, KOKPIT_VAPID_PRIVATE (never leaves the server),
  * KOKPIT_VAPID_SUBJECT (optional). Without them nothing is sent. The payload is only {title, url, tag} — no content
  * of the item. A device that has Kokpit visible right now gets nothing; a gone subscription (404/410) is deleted.
+ * What the 2-minute brake held back goes out when the window ends (`flushHeld`, called by `pushAfter` after a wait).
  */
 import webpush from "web-push";
 import type { Sql } from "../db.ts";
 import type { Project } from "../model.ts";
-import { brake, notification, type PushEvent } from "./events.ts";
+import { BRAKE_MS, brake, notification, type PushEvent } from "./events.ts";
 
 /** The push contact (a URL of this Kokpit): KOKPIT_VAPID_SUBJECT, else the production address Vercel gives the build. */
 const subjectOf = (host: string | undefined) => (host?.trim() ? `https://${host.trim().replace(/^https?:\/\//, "")}` : "mailto:kokpit@example.com");
@@ -33,17 +34,23 @@ export function endpointOk(endpoint: string): boolean {
 
 type Sub = { id: string; endpoint: string; p256dh: string; auth: string };
 
-/** One device: the brake (row-locked), then the request. Returns what happened, for tests and logs. */
-async function toDevice(sql: Sql, project: Project, sub: Sub, events: PushEvent[], keys: NonNullable<ReturnType<typeof vapid>>): Promise<"sent" | "held" | "gone" | "failed"> {
+/**
+ * One device: the brake (row-locked), then the request. Returns what happened, for tests and logs. `flush` = nothing
+ * new, only what the brake held back earlier (`events` then only word a single held thing); "none" = nothing was held.
+ */
+async function toDevice(sql: Sql, project: Project, sub: Sub, events: PushEvent[], keys: NonNullable<ReturnType<typeof vapid>>, flush = false): Promise<"sent" | "held" | "gone" | "failed" | "none"> {
   const decision = await sql.begin(async (tx) => {
     const [row] = await tx`select extract(epoch from last_at) * 1000 as last_ms, held from push_throttle
       where subscription_id = ${sub.id} and project_id = ${project.id} for update`;
-    const b = brake(row ? { lastAt: Number(row.last_ms), held: Number(row.held) } : null, Date.now(), events.length);
+    const state = row ? { lastAt: Number(row.last_ms), held: Number(row.held) } : null;
+    if (flush && !(state && state.held > 0)) return null;
+    const b = brake(state, Date.now(), flush ? 0 : events.length);
     await tx`insert into push_throttle (subscription_id, project_id, last_at, held)
       values (${sub.id}, ${project.id}, to_timestamp(${b.next.lastAt / 1000}), ${b.next.held})
       on conflict (subscription_id, project_id) do update set last_at = excluded.last_at, held = excluded.held`;
     return b;
   });
+  if (!decision) return "none";
   if (!decision.send) return "held";
   const n = notification(project, events, decision.total);
   const req = webpush.generateRequestDetails(
@@ -66,18 +73,37 @@ async function toDevice(sql: Sql, project: Project, sub: Sub, events: PushEvent[
   }
 }
 
-/** Sends the events of one write of `project` to every device that wants them. */
-export async function sendPush(sql: Sql, project: Project, events: PushEvent[]): Promise<Record<string, string>> {
+/**
+ * Sends the events of one write of `project` to every device that wants them. `flush` = nothing new happened: only
+ * what the brake held back goes out (to a device that has Kokpit visible by now it is dropped — Martin is looking).
+ */
+export async function sendPush(sql: Sql, project: Project, events: PushEvent[], flush = false): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const keys = vapid();
   if (!keys || !events.length) return out;
-  const [p] = await sql`select push, archived_at from projects where id = ${project.id}`;
+  const [p] = await sql`select push, archived_at, (select push_messages from settings where id = 1) as messages from projects where id = ${project.id}`;
   if (!p || !p.push || p.archived_at) return out;
+  // plain messages only when Martin wants them (migration 029)
+  const wanted = p.messages === false ? events.filter((e) => e.kind !== "msg") : events;
+  if (!wanted.length) return out;
   const subs = await sql`select id::text, endpoint, p256dh, auth, coalesce(visible_until > now(), false) as visible from push_subscriptions`;
   await Promise.all(subs.map(async (s) => {
-    if (s.visible) { out[String(s.id)] = "visible"; return; }
+    if (s.visible) {
+      if (flush) await sql`update push_throttle set held = 0 where subscription_id = ${String(s.id)} and project_id = ${project.id}`;
+      out[String(s.id)] = "visible";
+      return;
+    }
     if (!endpointOk(String(s.endpoint))) { out[String(s.id)] = "bad-endpoint"; return; }
-    out[String(s.id)] = await toDevice(sql, project, { id: String(s.id), endpoint: String(s.endpoint), p256dh: String(s.p256dh), auth: String(s.auth) }, events, keys);
+    out[String(s.id)] = await toDevice(sql, project, { id: String(s.id), endpoint: String(s.endpoint), p256dh: String(s.p256dh), auth: String(s.auth) }, wanted, keys, flush);
   }));
   return out;
+}
+
+/** What the brake held back for a device whose window is over goes out now; `last` = the events of the write that waited for it. */
+export const flushHeld = (sql: Sql, project: Project, last: PushEvent[]) => sendPush(sql, project, last, true);
+
+/** Milliseconds until the brake's window of this project ends on every device that has something held back (0 = none). */
+export async function heldWait(sql: Sql, projectId: string): Promise<number> {
+  const [r] = await sql`select extract(epoch from max(last_at) - now()) * 1000 as ms from push_throttle where project_id = ${projectId} and held > 0`;
+  return r?.ms === null || r?.ms === undefined ? 0 : Math.max(0, Number(r.ms) + BRAKE_MS);
 }

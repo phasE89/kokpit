@@ -96,6 +96,11 @@ export async function setLimitWarn(sql: Sql, on: boolean): Promise<void> {
   await sql`update settings set limit_warn = ${on} where id = 1`;
 }
 
+/** Push for a plain message from a session too (migration 029); off = only what waits on Martin. */
+export async function setPushMessages(sql: Sql, on: boolean): Promise<void> {
+  await sql`update settings set push_messages = ${on} where id = 1`;
+}
+
 export async function getLimitWarn(sql: Sql): Promise<boolean> {
   const [s] = await sql`select limit_warn from settings where id = 1`;
   return !!s?.limit_warn;

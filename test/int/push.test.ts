@@ -11,6 +11,9 @@ import { createRequire } from "node:module";
 import { getSql } from "../../src/lib/db.ts";
 import { createProject } from "../../src/lib/data/projects.ts";
 import { setProjectPush } from "../../src/lib/data/push.ts";
+import { setPushMessages } from "../../src/lib/data/limits.ts";
+import { loadDashboard } from "../../src/lib/data/load.ts";
+import { flushHeld, heldWait } from "../../src/lib/push/send.ts";
 import { COOKIE, signSession } from "../../src/lib/auth/session.ts";
 
 const ece = createRequire(import.meta.url)("http_ece") as { decrypt: (b: Buffer, p: Record<string, unknown>) => Buffer };
@@ -118,9 +121,14 @@ test("only what waits on Martin", async () => {
     { key: "log-1", kind: "log", title: "Záznam" },
     { key: "u-ok", kind: "todo", owner: "martin", title: "Obyčejný úkol" },
   ]);
+  await quiet();
+  assert.equal(got.length, 0);
+  // a plain message: not when Martin switched messages off (migration 029)
+  await setPushMessages(sql, false);
   await api("POST", "/messages", { text: "Jen info." });
   await quiet();
   assert.equal(got.length, 0);
+  assert.equal((await sql`select count(*)::int as c from push_throttle`)[0].c, 0, "a message nobody wants is not counted either");
   // a message with answers asks; the push names the project's agent (migration 028)
   await sql`update projects set agent = 'Codex' where slug = 'iota'`;
   await api("POST", "/messages", { text: "Pustit?", odpovedi: ["Ano"] });
@@ -133,6 +141,42 @@ test("only what waits on Martin", async () => {
   await api("POST", "/items/e-1/set", { priority: 2 });
   await waitFor(2);
   assert.equal(decrypt(got[1].body).title, "Projekt Iota: spěchá");
+  await setPushMessages(sql, true);
+});
+
+test("a plain message from the session is pushed when Martin wants messages; what the brake held goes out when the window ends", async () => {
+  assert.equal((await loadDashboard(sql)).pushMessages, true);
+  // a project that sent a heartbeat before clients named their agent: Claude (a project never heard from: "od agenta")
+  await sql`update projects set heartbeat_at = now() where slug = 'iota'`;
+  await api("POST", "/messages", { text: "Jdu na to. Tajný obsah zprávy." });
+  await waitFor(1);
+  assert.deepEqual(decrypt(got[0].body), { title: "Projekt Iota: zpráva od Clauda", url: "/p/iota/zpravy", tag: "iota" });
+  // a minute later the answer: held by the brake …
+  await api("POST", "/messages", { text: "Hotovo." });
+  await quiet();
+  assert.equal(got.length, 1);
+  const project = { id: P.id, name: P.name, slug: "iota", agent: null, heartbeatAt: new Date().toISOString() } as never;
+  const last = [{ kind: "msg" as const, itemId: "x" }];
+  assert.ok((await heldWait(sql, P.id)) > 60_000, "the server waits for the end of the window");
+  assert.deepEqual(Object.values(await flushHeld(sql, project, last)), ["held"], "the window is not over: nothing yet");
+  // … and sent once the window is over, worded as the one message it is
+  await sql`update push_throttle set last_at = now() - interval '3 minutes'`;
+  assert.equal(await heldWait(sql, P.id), 0);
+  assert.deepEqual(Object.values(await flushHeld(sql, project, last)), ["sent"]);
+  await waitFor(2);
+  assert.equal(decrypt(got[1].body).title, "Projekt Iota: zpráva od Clauda");
+  assert.equal((await sql`select held from push_throttle`)[0].held, 0);
+  // nothing held: a second flush sends nothing and does not start a new window
+  const [{ last_at: before }] = await sql`select last_at from push_throttle`;
+  assert.deepEqual(Object.values(await flushHeld(sql, project, last)), ["none"]);
+  assert.equal(String((await sql`select last_at from push_throttle`)[0].last_at), String(before));
+  // held while Martin opened Kokpit on the device: he is looking, nothing is sent later and nothing is counted on
+  await sql`update push_throttle set held = 2, last_at = now() - interval '3 minutes'`;
+  assert.equal((await martin("POST", "/push/videt", { id: subId, visible: true })).status, 200);
+  assert.deepEqual(Object.values(await flushHeld(sql, project, last)), ["visible"]);
+  assert.equal((await sql`select held from push_throttle`)[0].held, 0);
+  assert.equal(got.length, 2);
+  await sql`update projects set heartbeat_at = null where slug = 'iota'`;
 });
 
 test("Kokpit visible on the device → nothing; the project switch; a gone subscription is deleted", async () => {

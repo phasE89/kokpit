@@ -39,7 +39,7 @@ nesmí. Hlídá to i databáze (`docs/bezpecnost.md`).
 | `POST /messages/{id}/seen` | — | `{id, seen: true}` — Martinova zpráva přečtená, z `/pending` zmizí (opakovaně 200) |
 | `GET /assets/{id}` | — | 200 uložený obrázek (WebP) projektu; cizí/neexistující id = 404. Takhle `watch` stahuje obrázky z Martinových zpráv |
 | `POST /assets` | soubor obrázku (surové bajty, PNG/JPEG/WebP ≤ 4 MB) | 201 `{asset, width, height, bytes}` |
-| `POST /items/{key}/claim` | `{answered_at}` | odpověď k provedení; 409 `not_claimed` = **nic neprovádět** |
+| `POST /items/{key}/claim` | `{answered_at}` | odpověď k provedení (`answer`, `answer_label`, `answer_note`; u rozhodnutí i `co` a `text`, pokud je má — co majitel při volbě viděl, pro relaci, která rozhodnutí sama nepsala); 409 `not_claimed` = **nic neprovádět** |
 | `POST /items/{key}/done` | `{result}` | `{key, status: "done"}`; rozhodnutí jen ze `working` |
 | `POST /items/{key}/set` | podmnožina `status, result, priority, due, title, sort, owner, area, grp` | `{item}` |
 | `POST /log` | `{title, result?, area?}` | 201 `{id}` |
@@ -77,7 +77,12 @@ odrážky `- `, číslování, `**tučně**`, žádné HTML), `obrazky` ≤ 4 `{
 `unknown_asset`), `odkaz` `{label, href}`, `souvisi` (klíč položky **téhož projektu**, jinak 400 `unknown_item`; zpráva se pak ukáže i ve vlákně položky), `odpovedi` ≤ 4 rychlé odpovědi ≤ 40 znaků. Autor je
 vždy relace; zprávu „za Martina“ relace nezaloží a jeho zprávu nezmění ani nesmaže (hlídá i databáze, `005_messages.sql`).
 Martinovy zprávy (karta Zprávy, ≤ 2 000 znaků) chodí v `/pending` jako `{type: "msg", id, text, created_at}`, dokud je relace
-neoznačí `POST /messages/{id}/seen`. Drží se posledních 1 000 zpráv od každé strany.
+neoznačí `POST /messages/{id}/seen` (klient: hlídač sám, jinak `kokpit.py seen ID`) **nebo na ně neodpoví** — zpráva
+relace s `odpoved_na` = id Martinovy zprávy ji označí za přečtenou sama (12. 12. 2026: relace bez hlídače čte přes
+`pending`, které nic neoznačuje, a dostávala tutéž zprávu každý tah).
+
+`GET /pending`, `POST /heartbeat` a `POST /usage` nečinného hlídače odpovídá Kokpit na Vercelu bez databáze (hlavička
+`x-kokpit-quiet: 1`; `docs/vyvoj.md`, „Klid“): tělo i stavový kód jsou stejné, jakýkoli zápis odpověď zneplatní. Drží se posledních 1 000 zpráv od každé strany.
 
 ### Odpověď na konkrétní zprávu — `odpoved_na` (8. 12. 2026)
 

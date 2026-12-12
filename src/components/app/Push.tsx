@@ -1,7 +1,7 @@
 "use client";
 /** Nastavení → Upozornění: this device on/off (permission asked on the tap), and a switch per project for all devices. */
 import { useEffect, useState, useTransition, type ReactNode } from "react";
-import { setLimitWarnAction, setProjectPushAction } from "@/app/actions";
+import { setLimitWarnAction, setProjectPushAction, setPushMessagesAction } from "@/app/actions";
 import { currentSubscription, detectSupport, disablePush, enablePush, pingVisible, readPushId, type PushSupport } from "@/lib/push/client";
 import { useBoard } from "./state";
 import { ProjectMark, useAgentAll } from "./common";
@@ -56,12 +56,13 @@ export function PushSettings({ pushKey }: { pushKey: string | null }) {
         {support === "ok" && device === "on" && <button type="button" className="btn btn-o" disabled={busy} onClick={() => void turnOff()}>{t("Vypnout")}</button>}
         {support === "ok" && device === "off" && <button type="button" className="btn btn-p" disabled={busy} onClick={() => void turnOn()}>{t("Zapnout")}</button>}
       </div>
-      {support === "ok" && device === "on" && <p className="sub" style={{ marginTop: 4 }}>{t("Zapnuto. Přijde, když na tebe něco čeká — nové rozhodnutí, otázka od {agent2}, něco spěchá.", a)}</p>}
+      {support === "ok" && device === "on" && <p className="sub" style={{ marginTop: 4 }}>{t("Zapnuto. Přijde, když na tebe něco čeká — nové rozhodnutí, otázka od {agent2}, něco spěchá. A když je Kokpit na tomhle zařízení zrovna otevřený, nepřijde nic.", a)}</p>}
       {support === "ok" && device === "denied" && <p className="sub" style={{ marginTop: 4 }}>{t("Upozornění má Kokpit v nastavení zařízení zakázaná — povol je tam a vrať se sem.")}</p>}
       {support === "ios-home" && <p className="sub push-howto" style={{ marginTop: 4 }}>{t("Na iPhonu chodí upozornění jen z Kokpitu na ploše: v Safari")} <strong>{t("Sdílet → Přidat na plochu")}</strong>{t(", pak Kokpit otevři z plochy a zapni je tady.")}</p>}
       {support === "unsupported" && <p className="sub" style={{ marginTop: 4 }}>{t("Tenhle prohlížeč upozornění neumí.")}</p>}
       {support === "no-server" && <p className="sub" style={{ marginTop: 4 }}>{t("Upozornění nejsou na serveru nastavená.")}</p>}
       {err && <p className="err" role="alert" style={{ marginTop: 4 }}>{err}</p>}
+      <MessagesSwitch />
       <LimitWarnSwitch />
       {live.length > 0 && (
         <ul className="push-projects" aria-label={t("Upozornění podle projektu")}>
@@ -96,6 +97,32 @@ function ProjectSwitch({ id, name, on, mark }: { id: string; name: string; on: b
         <input type="checkbox" role="switch" className="switch" checked={value} disabled={pending} onChange={flip} aria-label={t("Upozornění: {name}", { name })} />
       </label>
     </li>
+  );
+}
+
+/** A plain message from a session is pushed too (default on, owner 12. 12. 2026); off = only what waits on the owner. */
+function MessagesSwitch() {
+  const { pushMessages } = useBoard();
+  const a = useAgentAll();
+  const [value, setValue] = useState(pushMessages);
+  const [pending, start] = useTransition();
+  const [err, setErr] = useState(false);
+  const [seen, setSeen] = useState(pushMessages);
+  if (seen !== pushMessages) { setSeen(pushMessages); setValue(pushMessages); }
+  const flip = () => {
+    const next = !value;
+    setValue(next); setErr(false);
+    start(async () => {
+      const r = await setPushMessagesAction(next);
+      if (!r.ok) { setValue(!next); setErr(true); }
+    });
+  };
+  return (
+    <label className="push-project push-limit">
+      <span className="grow">{t("Zprávy od {agent2}", a)}<span className="sub" style={{ display: "block", fontSize: 13 }}>{t("I běžná zpráva nebo odpověď. Nejvýš jednou za 2 minuty na projekt.")}</span></span>
+      {err && <span className="err" role="alert">{t("Neuložilo se")}</span>}
+      <input type="checkbox" role="switch" className="switch" checked={value} disabled={pending} onChange={flip} aria-label={t("Upozornit na zprávy od {agent2}", a)} />
+    </label>
   );
 }
 

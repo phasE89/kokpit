@@ -179,6 +179,15 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(sent[-1], ("POST", "/progress", {"item": "abc", "veta": "Pouštím testy", "nazev": "Ročníky při přidávání týmu", "stav": "dela", "pct": 40, "prace": "2",
                                                           "krok": ["Nasadit"], "krok_hotovo": ["Testy"]}))
         self.assertIn("průběh [2] „Ročníky při přidávání týmu“ dela 40 % — Pouštím testy (kroky 1/2)", out.getvalue())
+        # done: the page shows 100 % whatever estimate was sent last — the echo must not say "hotovo 40 %"
+        fake_done = lambda cfg, m, p, body=None, timeout=30: {"progress": {"prace": "1", "stav": "hotovo", "veta": "Nasazeno", "pct": 40, "nazev": None, "kroky": []}}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(kokpit, "api", fake_done), \
+             mock.patch.object(kokpit, "load_config", lambda p: ("https://x.cz", "kk_x")), \
+             mock.patch.object(sys, "argv", ["kokpit.py", "-p", "p", "prubeh", "abc", "Nasazeno", "--stav", "hotovo"]):
+            self.assertIn(kokpit.main(), (0, None))
+        self.assertIn("průběh [1] hotovo — Nasazeno", out.getvalue())
+        self.assertNotIn("%", out.getvalue())
 
     def test_watch_prints_the_item_of_a_message(self):
         rows = [{"type": "msg", "id": "11111111-2222-3333-4444-555555555556", "text": "Tohle je hotové?", "created_at": "2026-12-02T10:00:00Z",
@@ -939,6 +948,24 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(out, "dropped k\n")
         self.assertEqual(calls[0][:2], ("GET", "/project"))
 
+    def test_seen_marks_the_owners_messages_read(self):
+        """A session without a watcher reads messages with `pending`, which marks nothing: `seen` does (one call per id)."""
+        self.no_env_lang()
+        self.config("p", lang="en")
+        a, b = "1663c0a5-6404-4402-81b6-6b633102842c", "89e7f679-a425-4fcf-97fb-0fe0b318f0dc"
+        rc, out, err, calls = self.run_main(["seen", a, b])
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(calls, [("POST", f"/messages/{a}/seen", None), ("POST", f"/messages/{b}/seen", None)])
+        self.assertEqual(out.splitlines(), [f"read {a}", f"read {b}"])
+        rc, out, err, calls = self.run_main(["seen"])
+        self.assertNotEqual(rc, 0)
+        self.assertEqual(calls, [])
+        self.assertIn("seen ID", err)
+        # `pending` itself only reads
+        rc, out, err, calls = self.run_main(["pending"], lambda m, p, body: {"pending": [{"type": "msg", "id": a, "text": "Hi"}]})
+        self.assertEqual([c[:2] for c in calls], [("GET", "/pending")])
+        self.assertIn(a, out)
+
     def test_help_in_both_languages(self):
         out = io.StringIO()
         for lg, words in (("cs", ["PŘIPOJIT", "prubeh ID|KLÍČ", "--nazev", "~/.kokpit/images/<projekt>/", "--odpoved-na ID", "--reply-to"]),
@@ -1221,8 +1248,83 @@ class ClientTest(unittest.TestCase):
             cfg = json.load(f)
         self.assertEqual((cfg["navod"], cfg["klient"]), (url + "/napojeni", url + "/kokpit.py"))
         self.assertIn("never print, commit or send this file", cfg["_"].lower())
-        self.assertEqual(list(cfg), ["_", "url", "token", "lang", "permits", "navod", "klient"])
+        self.assertEqual(sorted(cfg), sorted(["_", "url", "token", "folder", "lang", "permits", "navod", "klient"]))
+        self.assertEqual(cfg["folder"], os.path.realpath(os.getcwd()))  # where `connect` ran: how a later session finds its project
         self.assertEqual(kokpit.load_config("pekarna"), (url, cfg["token"]))  # the extra keys change nothing
+
+    def test_several_projects_the_folder_says_which_one(self):
+        """Two projects connected on one computer: a session without -p gets the one whose `connect` ran in its folder
+        (or the nearest folder above); an older config without `folder`, or two for one folder, stays a question."""
+        a, b = tempfile.mkdtemp(dir=self.home), tempfile.mkdtemp(dir=self.home)
+        inner = os.path.join(a, "packages", "web")
+        os.makedirs(inner)
+        self.config("shop", folder=os.path.realpath(a))
+        self.config("blog", folder=os.path.realpath(b))
+        at = lambda d: mock.patch.object(os, "getcwd", lambda: d)
+        with at(a):
+            self.assertEqual(kokpit.pick_project(["list"]), ("shop", ["list"]))
+        with at(inner):
+            self.assertEqual(kokpit.pick_project(["list"])[0], "shop")
+        with at(b):
+            self.assertEqual(kokpit.pick_project(["list"])[0], "blog")
+        self.config("web", folder=os.path.realpath(inner))  # a project of its own inside another: the nearest wins
+        with at(inner):
+            self.assertEqual(kokpit.pick_project(["list"])[0], "web")
+        with at(a):
+            self.assertEqual(kokpit.pick_project(["list"])[0], "shop")
+        # -p and KOKPIT_PROJECT still decide
+        with at(a):
+            self.assertEqual(kokpit.pick_project(["-p", "blog", "list"]), ("blog", ["list"]))
+        # a folder nobody connected, a folder with a similar name, two projects for one folder: still a question
+        other = tempfile.mkdtemp(dir=self.home)
+        err = io.StringIO()
+        for d in (other, a + "-copy"):
+            with at(d), contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+                kokpit.pick_project(["list"])
+        self.config("shop2", folder=os.path.realpath(a))
+        with at(a), contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            kokpit.pick_project(["list"])
+        self.assertIn("-p", err.getvalue())
+        # the token of a config is never needed for this and never printed
+        self.assertNotIn("kk_", err.getvalue())
+
+    def test_the_only_project_is_not_used_from_a_folder_it_was_not_connected_in(self):
+        """One project connected on the computer and a session in ANOTHER folder (a second project, not connected yet):
+        the client must not hand it the first one — it would post there and read its owner's messages. A config of an
+        older client (no folder on record) stays the only project, as before."""
+        a, b = tempfile.mkdtemp(dir=self.home), tempfile.mkdtemp(dir=self.home)
+        at = lambda d: mock.patch.object(os, "getcwd", lambda: d)
+        self.no_env_lang()
+        self.config("shop", folder=os.path.realpath(a))
+        with at(a):
+            self.assertEqual(kokpit.pick_project(["list"]), ("shop", ["list"]))
+        with at(os.path.join(os.path.realpath(a), "src")):
+            self.assertEqual(kokpit.pick_project(["list"])[0], "shop")  # a folder inside it
+        err = io.StringIO()
+        with at(b), contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            kokpit.pick_project(["list"])
+        self.assertIn("-p shop", err.getvalue())
+        self.assertIn("connect", err.getvalue())
+        self.assertIn(os.path.realpath(a), err.getvalue())
+        self.assertNotIn("kk_", err.getvalue())
+        with at(b):  # the owner said this folder belongs to it too
+            self.assertEqual(kokpit.pick_project(["-p", "shop", "list"]), ("shop", ["list"]))
+            with mock.patch.dict(os.environ, {"KOKPIT_PROJECT": "shop"}):
+                self.assertEqual(kokpit.pick_project(["list"]), ("shop", ["list"]))
+        # connected by an older client: nothing says where — the only project is the one, wherever the session is
+        os.remove(os.path.join(kokpit.HOME, "shop.json"))
+        self.config("shop")
+        with at(b):
+            self.assertEqual(kokpit.pick_project(["list"]), ("shop", ["list"]))
+
+    def test_tabs_are_printed_in_the_language_of_the_output(self):
+        with mock.patch.object(kokpit, "LANG", "en"):
+            self.assertEqual(kokpit.tabs_shown(["ted", "zpravy", "ukoly", "jira", "terminy", "stav"]), "now messages tasks jira dates status")
+            self.assertEqual(kokpit.tab_names(kokpit.tabs_shown(["zpravy", "cisla", "zaznam", "navrhy", "plan"]).split()),
+                             ["zpravy", "cisla", "zaznam", "navrhy", "plan"])  # what is printed is accepted back
+        with mock.patch.object(kokpit, "LANG", "cs"):
+            self.assertEqual(kokpit.tabs_shown(["ted", "zpravy"]), "ted zpravy")
+        self.assertEqual(kokpit.tabs_shown(None), "")
 
     def test_unknown_keys_of_a_folder_file_are_ignored(self):
         url = "https://x.example"

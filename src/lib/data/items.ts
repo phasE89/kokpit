@@ -272,10 +272,15 @@ export async function claim(sql: Sql, project: Project, key: string, answeredAt:
     if (!cur) throw notFound();
     throw conflict("not_claimed", t("NEPŘEVZATO — odpověď se mezitím změnila, byla vzata zpět, nebo už je převzatá. Nic neprovádět."), { status: cur.status, kind: cur.kind });
   }
-  const d = r.kind === "idea" ? { options: IDEA_OPTIONS } : decisionOf({ body: r.body as Record<string, unknown> });
+  const dec = r.kind === "idea" ? null : decisionOf({ body: r.body as Record<string, unknown> });
+  const d = dec ?? { options: IDEA_OPTIONS };
   return {
     key: r.key, title: r.title, answer: r.answer, answer_note: r.answer_note, answered_at: r.answered_at, ...(r.model ? { model: r.model as string } : {}), ...(r.effort ? { effort: r.effort as string } : {}),
     answer_label: r.answer === "other" ? t("Napsat jinak") : optionLabel(r.kind as string, d.options, r.answer as string | null),
+    // What the owner had in front of them when they chose: what the options start (`co`) and the exact wording that
+    // goes out (`text`). The session that claims is often not the one that wrote the decision (a new session, a
+    // compacted one) and has nothing else to carry the answer out by.
+    ...(dec?.co ? { co: dec.co } : {}), ...(dec?.text ? { text: dec.text } : {}),
   };
 }
 

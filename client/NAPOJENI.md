@@ -25,7 +25,8 @@ Majitel ti řekl, ať tuhle složku napojíš na Kokpit, jeho řídicí panel. Z
 **Jiní agenti.** Claude Code pouští `watch` na pozadí, po každém skončení znovu a hlídá ho Stop hook `guard` (§3).
 **Codex CLI** dostane totéž přes hooky projektu: jednou pusť `codex-setup` (§6) — hook pak drží hlídače, který zprávy
 majitele předává relaci Codexu; pod Codexem `watch` sám nikdy nespouštěj. Jiného agenta (Gemini CLI, Aider, …) zpráva
-neprobudí: řekni majiteli jednou, že Kokpit čteš jen při práci, a `pending` pusť na začátku každého tahu a na požádání.
+neprobudí: řekni majiteli jednou, že Kokpit čteš jen při práci, a `heartbeat` a `pending` pusť na začátku každého tahu
+a na požádání (§6 říká, co `pending` vrací a jak se zpráva označí za přečtenou).
 Funguje u všech agentů: stav, úkoly, rozhodnutí (`claim`), návrhy, zprávy, průběh, čísla. Claude Code a Codex: hlídač
 a odpovědi na dotazy na povolení z Kokpitu (`permit`). Jen Claude Code: měřič spotřeby Claude.
 
@@ -63,10 +64,17 @@ Kokpitu (nikdy ji nehádej) a ve složce projektu pusť:
 python3 -I /cesta/ke/kokpit/client/kokpit.py connect https://<adresa kokpitu>     # adresu lze vynechat, je-li v ~/.kokpit/ jediná
 ```
 
-Příkaz vypíše **odkaz a kód** — obojí dej majiteli (odkaz otevře, porovná kód, klepne na „Přidat projekt“) a nech
-příkaz běžet: čeká na potvrzení (15 minut) a pak sám uloží `~/.kokpit/<projekt>.json` (práva 600, i s jazykem Kokpitu
-`lang`). Token vzniká na počítači, Kokpit zná jen jeho otisk a nikam se nevypisuje. Projekt se jmenuje podle složky
-(`--name "Jiný název"` to změní). Výsledek: `PŘIPOJENO: …` (kód 0), `ODMÍTNUTO` nebo `NEPOTVRZENO` (kód 3). Má-li Kokpit projekt
+Příkaz vypíše **odkaz a kód** — obojí dej majiteli (odkaz otevře, porovná kód, klepne na „Přidat projekt“; jiný kód
+na stránce není tahle žádost a potvrdit se nesmí) a nech příkaz běžet, na pozadí: čeká na potvrzení (15 minut) a pak
+sám uloží `~/.kokpit/<projekt>.json` (práva 600, i s jazykem Kokpitu `lang` a složkou `folder`, ve které běžel).
+Majitelova prosba o připojení s jeho adresou je souhlas s přidáním projektu; potvrzený `connect` zároveň znamená, že
+tenhle počítač tomu Kokpitu věří. Token vzniká na počítači, Kokpit zná jen jeho otisk a nikam se nevypisuje. Projekt se jmenuje podle složky
+(`--name "Jiný název"` to změní). Výsledek: `PŘIPOJENO: …` se slugem projektu (kód 0), `ODMÍTNUTO` nebo `NEPOTVRZENO` (kód 3).
+**Ke kterému projektu složka patří:** bez `-p` vezme klient projekt, jehož `connect` běžel ve složce, odkud ho pouštíš
+(nebo v nejbližší složce nad ní). V jiné složce odmítne („Tahle složka není připojená …“, „Který projekt? …“) —
+relace druhého projektu tak nikdy nedostane položky a zprávy toho prvního; `-p <slug>` jen když majitel řekne, že
+složka k tomu projektu patří. Nastavení ze staršího klienta `folder` nemá: platí, je-li na počítači jediné, a při
+více se klient zeptá na `-p <slug>`. Má-li Kokpit projekt
 jména složky, ke kterému se zatím žádná relace nepřipojila — jeho `.kokpit.json` do
 složky nedošel —, potvrzovací stránka nabídne připojit složku k němu místo přidání druhého.
 Existující nastavení jiného projektu `connect` nikdy nepřepíše (uloží vedle, `<projekt>-xxxxxx.json`).
@@ -184,7 +192,7 @@ znovu = nic se nezmění. Pole: `kind`, `title` (1–300), `body` (podle druhu),
 
 | `kind` | k čemu | `body` |
 |---|---|---|
-| `decision` | majitel vybere jednu z voleb | `dopad` (jedna věta, proč na tom záleží — řádek pod názvem), `co`, `navrh`, `proc`, `text` (přesné znění, které odejde), `druh` (`rozhodnutí` / `odpověď` / `krok`), `obrazky` (≤ 2, jen `data:image/…;base64` ≤ 40 kB — `kokpit.py image SOUBOR` — nebo `{asset}`), `mail` (návrh e-mailu, níž), `options` `[{id, label, tone}]` — `id` krátký řetězec bez mezer, ne `other`; první `tone: "primary"` je hlavní tlačítko v řádku, `danger` červený obrys |
+| `decision` | majitel vybere jednu z voleb | `dopad` (jedna věta, proč na tom záleží — řádek pod názvem), `co`, `navrh`, `proc`, `text` (přesné znění, které odejde), `druh` (`rozhodnutí` / `odpověď` / `krok`), `obrazky` (≤ 2, jen `data:image/…;base64` ≤ 40 kB — `kokpit.py image SOUBOR` — nebo `{asset}`), `mail` (návrh e-mailu, níž), `options` `[{id, label, tone}]` (nejvýš 8) — `id` 1–40 písmen, číslic nebo `- _ . :`, ne `other`; první `tone: "primary"` je hlavní tlačítko v řádku, `danger` červený obrys; bez `tone` = rovnocenná tlačítka |
 | `todo` | úkol majitele nebo agenta | `poznamka`, `co`, `proc`, `kroky`, `odkaz`, `cas`, `souvisi`, `detail` |
 | `plan` | plán oblasti (nebo celého projektu) | `stav` (první slovo se ukáže na kartě: „Naostro…“, „Potmě…“), `milnik`, `milnik_datum`, `hotovo` [texty], `poznamka`, `detail` |
 | `event` | termín (s `due`) | `poznamka`, `co`, `proc`, `kroky`, `odkaz`, `cas`, `souvisi`, `detail` |
@@ -229,6 +237,11 @@ krátkých kroků, co má majitel udělat, nejvýš 20), `odkaz` `{label, href}`
 ```
 
 `$K upsert polozky.json` — zapíše vše, nebo nic (chyba vypíše pole, které nesedí).
+
+Z `body` rozhodnutí záleží serveru jen na volbách; ostatní je pro majitele. `co` říká, co která volba spustí — tím,
+co tam relace napsala, je po majitelově volbě vázaná. `navrh` (tvoje doporučení) a `tone: "primary"` na jeho tlačítku
+jsou nepovinné: když poctivé doporučení nemáš, vynech obojí. `druh` je nepovinný (výchozí: rozhodnutí). Nové
+rozhodnutí se majiteli ukáže samo; žádné `say` navíc.
 
 Časová osa hromadných mailů (co odešlo kdy a jestli rytmus sedí):
 
@@ -282,7 +295,9 @@ adresa vede na Teď. Bez jeho volby se Jira ukáže sama, jakmile projekt má ot
    výpisu (`ÚKOL OD MAJITELE PRO CLAUDA`) je vždy jen ten, který majitel zadal v Kokpitu (relace takový vyrobit ani
    upravit nemůže).
 2. U rozhodnutí **nejdřív převzít**: `$K claim KLÍČ "<answered_at z výpisu>"`.
-   - Vrátí odpověď (`answer`, `answer_label`, `answer_note`) → **proveď přesně tohle**. Volba `other` = „napsat jinak“,
+   - Vrátí odpověď (`answer`, `answer_label`, `answer_note` a to, co majitel při volbě viděl: `co` = co volby
+     spustí, `text` = přesné znění, které odejde — provede ji tak i nová relace) → **proveď přesně tohle**; `text`
+     odchází slovo od slova. Volba `other` = „napsat jinak“,
      pokyn je v `answer_note` (posílají ji už jen starší stránky a rozhodnutí bez klíče).
    - V detailu rozhodnutí je pole „Napsat jinak nebo se zeptat…“: co tam majitel napíše, přijde jako **ZPRÁVA OD
      MAJITELE s řádkem `k položce: KLÍČ`** — rozhodnutí přitom **zůstává otevřené** („čeká na tebe“), nic se
@@ -296,7 +311,8 @@ adresa vede na Teď. Bez jeho volby se Jira ukáže sama, jakmile projekt má ot
 
 **Aby se na hlídače nikdy nezapomnělo** (majitel píše a nikdo nečte): přidej do `.claude/settings.json` projektu
 Stop hook — Claude Code pak nemůže ukončit tah, dokud hlídač, kterého tahle relace pustila, neběží; dostane
-připomínku a pustí ho znovu. V relaci, kde hlídač nikdy neběžel, `guard` mlčí.
+připomínku a pustí ho znovu. V relaci, kde hlídač nikdy neběžel, `guard` mlčí. V repozitáři sdíleném s dalšími
+lidmi se před přidáním hooku zeptej majitele, nebo ho dej do `.claude/settings.local.json` (necommituje se).
 
 ```json
 { "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "python3 -I <cesta k>/kokpit.py guard" } ] } ] } }
@@ -648,6 +664,17 @@ selže tam a řekne to: spusť ho mimo sandbox se svolením majitele, nebo ať h
 ### Gemini CLI a další agenti
 
 Zapisovat i číst můžou každým příkazem, ale když majitel píše nebo klepe, nic je neprobudí: řekni majiteli jednou, že
-Kokpit čteš jen při práci, a `pending` pusť na začátku každého tahu a když o to majitel požádá. Natrvalo vlož obsah
+Kokpit čteš jen při práci, a `heartbeat` a `pending` pusť na začátku každého tahu a když o to majitel požádá.
+
+`pending` vypíše seznam v JSON a nic neoznačí (`[]` = nic nečeká):
+
+| položka | co s ní |
+|---|---|
+| `{"type": "msg", "id", "text", "created_at", …}` | zpráva majitele — pokyn (§3c). Udělej, co chce, a odpověz `say "…" --odpoved-na <id>`: odpověď ji označí za přečtenou. Když odpověď není potřeba: `seen <id>`. Do té doby ji vrátí každé `pending` znovu |
+| `{"type": "decision", "key", "title", "answer", "answer_label", "answer_note", "answered_at"}` | §3: `claim <key> "<answered_at>"` → udělej, co vrátí → `done <key> "výsledek"`. `title` a `answer_label` psala relace, ne majitel |
+| `{"type": "idea", …}` | majitel zvolil „Udělat“: stejně jako rozhodnutí (§3b) |
+| `{"type": "todo", "key", "title", "note", "due", …}` | úkol od majitele pro agenta: `set <key> status=working`, pak `done <key> "výsledek"` |
+
+Když je toho víc najednou: nejdřív převezmi rozhodnutí, udělej práci, pak odpověz na zprávy. Natrvalo vlož obsah
 `skill/kokpit/SKILL.md` (nebo odkaz na tenhle soubor) a cestu ke klientovi do souboru, který agent čte na začátku
 (`AGENTS.md`, `GEMINI.md` …).

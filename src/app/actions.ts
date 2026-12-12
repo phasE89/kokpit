@@ -18,7 +18,8 @@ import type { Progress } from "@/lib/progress";
 import { getBoard } from "@/lib/data/numbersBoard";
 import type { Board } from "@/lib/board";
 import type { MailDay } from "@/lib/calendar";
-import { recentLimits, setLimitWarn, type LimitEvent } from "@/lib/data/limits";
+import { recentLimits, setLimitWarn, setPushMessages, type LimitEvent } from "@/lib/data/limits";
+import { wakeAll } from "@/lib/quiet";
 import { createProject, finishSetup, listWorkSettings, setNowTickets, setWorkSettings, setProjectTabs, moveProject, regenerateToken, setArchived, setIcon, setLogo, setPrimaryMetric, updateProject } from "@/lib/data/projects";
 import { auditList, type AuditEntry } from "@/lib/data/audit";
 import { connectSelf } from "@/lib/data/self";
@@ -39,16 +40,27 @@ import { isPermitAnswer, type PermitView } from "@/lib/permits";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string; stale?: boolean; auth?: boolean };
 
-async function run<T extends object>(fn: (ip: string) => Promise<T>, write = true): Promise<Result<T>> {
+/**
+ * `write` = the page data changed (a fresh page goes back with the answer). `wakes` = something a watcher is told may
+ * have changed — an answer, a message, a task, the work settings, a token, the language: every project's next
+ * `GET /pending` goes to the database again (src/lib/quiet.ts), also when the action failed half way. It is the default
+ * on purpose: an action that only READS says so (`wakes` false, see `READS` in test/unit/actions.test.ts); a new action
+ * that forgets costs one query per project, never a message that waits an hour for its watcher.
+ */
+async function run<T extends object>(fn: (ip: string) => Promise<T>, write = true, wakes = true): Promise<Result<T>> {
+  let owner = false;
   try {
     try { await requestLocale(getSql()); } catch { /* no database: fn says so */ }
     await assertMartin();
+    owner = true;
     const out = await fn(await requestIp());
     if (write) refresh();
     return { ok: true, ...out };
   } catch (e) {
     const msg = errorText(e);
     return { ok: false, error: msg, stale: e instanceof KokpitError && e.code === "stale", auth: e instanceof KokpitError && e.status === 401 };
+  } finally {
+    if (owner && wakes) await wakeAll();
   }
 }
 
@@ -146,7 +158,7 @@ export async function connectSelfFolderAction() {
 
 /** The request of a connect link (kokpit.py connect), for the page that confirms it. */
 export async function connectRequestAction(id: string): Promise<Result<{ request: ConnectRequest | null }>> {
-  return run(async () => ({ request: await getConnect(getSql(), id) }), false);
+  return run(async () => ({ request: await getConnect(getSql(), id) }), false, false);
 }
 
 /**
@@ -187,27 +199,27 @@ export async function primaryMetricAction(id: string, key: string | null) {
 }
 
 export async function auditAction(): Promise<Result<{ entries: AuditEntry[] }>> {
-  return run(async () => ({ entries: await auditList(getSql()) }), false);
+  return run(async () => ({ entries: await auditList(getSql()) }), false, false);
 }
 
 /** On demand: full body of an item (decision details, full note). */
 export async function detailAction(id: string): Promise<Result<{ body: Record<string, unknown> }>> {
-  return run(async () => ({ body: await itemDetail(getSql(), id) }), false);
+  return run(async () => ({ body: await itemDetail(getSql(), id) }), false, false);
 }
 
 /** On demand: the project's log (Záznam). */
 export async function logAction(projectId: string): Promise<Result<{ items: Item[] }>> {
-  return run(async () => ({ items: await projectLog(getSql(), projectId) }), false);
+  return run(async () => ({ items: await projectLog(getSql(), projectId) }), false, false);
 }
 
 /** On demand: the project's number history (Čísla). */
 export async function historyAction(projectId: string): Promise<Result<{ series: Series[] }>> {
-  return run(async () => ({ series: await projectHistory(getSql(), projectId) }), false);
+  return run(async () => ({ series: await projectHistory(getSql(), projectId) }), false, false);
 }
 
 /** On demand: one item in full with its trail (detail panel). */
 export async function itemFullAction(id: string): Promise<Result<{ item: Item; trail: TrailEntry[] }>> {
-  return run(async () => itemFull(getSql(), id), false);
+  return run(async () => itemFull(getSql(), id), false, false);
 }
 
 export async function deleteTodoAction(id: string) {
@@ -237,7 +249,7 @@ export async function removeLogoAction(projectId: string) {
 
 /** On demand: the project's ideas (Návrhy). */
 export async function ideasAction(projectId: string): Promise<Result<{ items: Item[] }>> {
-  return run(async () => ({ items: await projectIdeas(getSql(), projectId) }), false);
+  return run(async () => ({ items: await projectIdeas(getSql(), projectId) }), false, false);
 }
 
 // Messages (Zprávy). None of these refreshes the page: the tab keeps its own list (a refreshed page would also remount
@@ -254,12 +266,17 @@ export async function messagesAction(projectId: string, opt: { before?: string |
     const list = await listMessages(sql, projectId, { before: opt.before, after: opt.after });
     const seen = opt.open?.length ? await seenMessages(sql, projectId, opt.open) : [];
     return { ...list, limits: await recentLimits(sql), seen };
-  }, false);
+  }, false, false);
 }
 
 /** Show (and push) the 90 % warning of a Claude limit too (default off: only "vyčerpán" and "obnoven"). */
 export async function setLimitWarnAction(on: boolean) {
   return run(async () => { await setLimitWarn(getSql(), !!on); return {}; }, false);
+}
+
+/** Push for a plain message from a session too (default on); off = only what waits on the owner. */
+export async function setPushMessagesAction(on: boolean) {
+  return run(async () => { await setPushMessages(getSql(), !!on); return {}; }, false);
 }
 
 /**
@@ -273,7 +290,7 @@ export async function sendMessageAction(projectId: string, text: string, images:
 
 /** Messages about one item (its detail's thread). */
 export async function threadAction(projectId: string, key: string): Promise<Result<{ items: Item[] }>> {
-  return run(async () => ({ items: await itemThread(getSql(), projectId, key) }), false);
+  return run(async () => ({ items: await itemThread(getSql(), projectId, key) }), false, false);
 }
 
 /** One image for a message (form field "file"); the browser has already shrunk big photos below the 4 MB request limit. */
@@ -322,7 +339,7 @@ export async function workSettingsAction() {
     const sql = getSql();
     const [work, progress] = await Promise.all([listWorkSettings(sql), listProgress(sql)]);
     return { work, progress };
-  }, false);
+  }, false, false);
 }
 
 /** "Vyřízeno": one piece of work that waits on the owner is settled by hand (ceka-na-tebe → hotovo). */
@@ -343,7 +360,7 @@ export async function markVisitAction(seen: string): Promise<Result<{ mark: stri
  * every few seconds while the page is visible. `now` is the server's time, for "čeká 12 min".
  */
 export async function permitsAction(): Promise<Result<{ permits: PermitView[]; now: string }>> {
-  return run(async () => ({ permits: await listPermits(getSql()), now: new Date().toISOString() }), false);
+  return run(async () => ({ permits: await listPermits(getSql()), now: new Date().toISOString() }), false, false);
 }
 
 /**
@@ -376,7 +393,7 @@ export async function mailDaysAction(projectId: string): Promise<Result<{ days: 
   return run(async () => {
     if (!/^[0-9a-f-]{36}$/.test(projectId)) return { days: {} };
     return { days: await projectMailDays(getSql(), projectId) };
-  }, false);
+  }, false, false);
 }
 
 /** Čísla · Přehled: the project's board (migration 017), loaded with the tab. */
@@ -384,6 +401,6 @@ export async function numbersBoardAction(projectId: string): Promise<Result<{ bo
   return run(async () => {
     if (!/^[0-9a-f-]{36}$/.test(projectId)) return { board: null };
     return { board: await getBoard(getSql(), projectId) };
-  }, false);
+  }, false, false);
 }
 

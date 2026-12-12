@@ -12,16 +12,19 @@ Posílá server, když relace zapíše přes API (`PUT /items`, `POST /items/{ke
 |---|---|---|---|
 | rozhodnutí | nové otevřené, nebo znovu otevřené (z answered/done/dropped) | „<Projekt>: nové rozhodnutí“ (+ „, spěchá“ s prioritou 2) | detail položky `/p/<slug>?d=<id>` |
 | otázka | zpráva od relace s `odpovedi` | „<Projekt>: Claude se ptá“ | `/p/<slug>/zpravy` |
+| zpráva | každá jiná zpráva od relace, když je v Nastavení zapnuto „Zprávy od Clauda“ (`settings.push_messages`, migrace `029`, výchozí zapnuto) | „<Projekt>: zpráva od Clauda“ | `/p/<slug>/zpravy` |
 | spěchá | položka, která čeká na Martina (rozhodnutí, jeho úkol, termín), nově s `priority = 2` | „<Projekt>: spěchá“ | detail položky |
 | povolení | hook Claude Code poslal žádost o povolení (`POST /api/v1/permits`) | „<Projekt>: Claude čeká na povolení“ — nikdy příkaz | `/p/<slug>` (karta nahoře v Teď; i ve Zprávách nad polem) |
 
-Nic jiného: obyčejné zprávy, úkoly Clauda, dlaždice, plán, čísla, záznamy, návrhy. **Text je jen projekt a druh**,
+Nic jiného: úkoly Clauda, dlaždice, plán, čísla, záznamy, návrhy. **Text je jen projekt a druh**,
 nikdy obsah položky (jde přes servery Applu/Googlu). Tělo je `{title, url, tag}` šifrované (aes128gcm, VAPID).
 
 - **Brzda**: na zařízení a projekt nejvýš jedno upozornění za 2 minuty (`push_throttle`). Co přijde mezitím, se jen
-  započítá a odejde s dalším upozorněním po uplynutí okna jako „<Projekt>: 3 nové věci“ (otevře projekt). Vědomá mez:
-  když po zadržených věcech už nic dalšího nepřijde, samostatně se neohlásí — Martin dostal upozornění na projekt před
-  méně než 2 minutami. `Topic` = slug, takže push služba nedoručené starší upozornění téhož projektu nahradí.
+  započítá a odejde **na konci okna**: `pushAfter` po zadržení počká do konce okna a zavolá `flushHeld` — jedna
+  zadržená věc se ohlásí svým titulkem, víc jako „<Projekt>: 3 nové věci“ (otevře projekt). Přijde-li mezitím další
+  zápis po konci okna, vezme zadržené s sebou on. Zařízení, které má v tu chvíli Kokpit otevřený, nedostane nic a
+  zadržené se mu smažou. Do 12. 12. 2026 se zadržené samo neohlásilo; se zprávami by tak zapadla ta poslední
+  („Jdu na to“ → za minutu „Hotovo“). `Topic` = slug, takže push služba nedoručené starší upozornění téhož projektu nahradí.
 - **Kokpit otevřený na zařízení = nic**: zařízení se zapnutými upozorněními hlásí `/push/videt` při zobrazení
   a každou minutu, dokud je stránka vidět (`visible_until` = teď + 90 s), při skrytí to zruší. Ostatní zařízení
   upozornění dostanou.
@@ -31,7 +34,8 @@ nikdy obsah položky (jde přes servery Applu/Googlu). Tělo je `{title, url, ta
 ## Nastavení
 
 Nastavení → Upozornění: „Upozornění na tomto zařízení“ Zapnout (žádost o povolení až po klepnutí) / Vypnout;
-pod tím přepínač u každého projektu. Na iPhonu v Safari (ne z plochy) místo tlačítka návod „Sdílet → Přidat na
+pod tím vypínač „Zprávy od Clauda“ (majitel 12. 12. 2026: pracuje přes Zprávy a telefon mlčel, když Claude odpověděl;
+vypnuto = jen to, co na něj čeká) a přepínač u každého projektu. Na iPhonu v Safari (ne z plochy) místo tlačítka návod „Sdílet → Přidat na
 plochu“ — web push na iPhonu funguje jen z webu na ploše (iOS 16.4+). Zakázané v systému = věta, kde je povolit.
 
 ## Technika

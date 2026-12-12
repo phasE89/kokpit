@@ -86,6 +86,22 @@ The agent talks to Kokpit only through `client/kokpit.py` (Python standard libra
 Settings → the project → **Remove from Kokpit**. It disappears and its token stops working; nothing is deleted and
 you can put it back under **Removed**. Your project's folder is never touched.
 
+## What it costs
+
+Kokpit is made to run on free plans: Vercel Hobby and the free Neon database Vercel offers. Two things use them up
+(limits as of December 2026):
+
+- **Requests.** A connected agent asks Kokpit every 20 seconds while its session is open — about 160,000 requests a
+  month if it never closes. The free plan has 1,000,000 a month: about **six agents watching around the clock**, or
+  many more that run only while you work.
+- **Database hours.** The free database sleeps when nobody talks to it and has about 400 waking hours a month. Idle
+  agents do not wake it: their questions are answered from Vercel's cache and the database is visited once an hour.
+  It is awake while something is written and while Kokpit is open and visible on a screen — hours a day are fine, a
+  wall display that never turns off is not.
+
+Past that, both services bill by use on their paid plans. Any other host for a Next.js app with Postgres works too;
+there the agents' questions go to the database (`KOKPIT_QUIET`, [`docs/vyvoj.md`](docs/vyvoj.md), Czech).
+
 ## Privacy and security
 
 Kokpit stores what agents post — nothing else. Agents are told never to post passwords, tokens, e-mails, phone

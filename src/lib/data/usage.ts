@@ -11,8 +11,9 @@ import { knownAccounts, validateUsage, type StoredUsage } from "../usage.ts";
 /** Per-model limits stay this long over figures that carry none. */
 export const LIMITS_KEEP_MIN = 60;
 
-export async function saveUsage(sql: Sql, raw: unknown): Promise<{ stored: boolean; measured_at: string }> {
-  const now = Date.now();
+/** `at` = when the figure arrived, for one that waited in the cache (src/lib/quiet.ts); default now. */
+export async function saveUsage(sql: Sql, raw: unknown, at?: number): Promise<{ stored: boolean; measured_at: string }> {
+  const now = at ?? Date.now();
   const { usage, errors } = validateUsage(raw, now);
   if (!usage) throw bad("invalid_usage", t("Údaj o spotřebě není v pořádku — nic se nezapsalo."), errors);
   return sql.begin(async (tx) => {

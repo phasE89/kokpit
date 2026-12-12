@@ -58,7 +58,13 @@ export async function postClaudeMessage(sql: Sql, project: Project, raw: unknown
   const body = v.body;
   return asProject(sql, project, async (tx) => {
     if (typeof body.souvisi === "string") await relOf(tx, project.id, body.souvisi);
-    if (typeof body.odpoved_na === "string") await checkReply(tx, project.id, body.odpoved_na);
+    if (typeof body.odpoved_na === "string") {
+      await checkReply(tx, project.id, body.odpoved_na);
+      // answering the owner's message means the session read it: it leaves /pending (a session without a watcher
+      // picks messages up with `pending`, which marks nothing — found 12. 12. 2026: it got the same message every turn)
+      await tx`update items set status = 'done', done_at = now() where id = ${body.odpoved_na}::uuid and project_id = ${project.id}
+        and kind = 'msg' and created_by = 'martin' and status = 'open'`;
+    }
     const refs = Array.isArray(body.obrazky) ? (body.obrazky as { asset: string }[]).map((o) => o.asset) : [];
     if (refs.length) {
       const found = new Set((await tx`select id::text from assets where project_id = ${project.id} and id = any(${refs}::uuid[])`).map((r) => String(r.id)));
@@ -70,8 +76,7 @@ export async function postClaudeMessage(sql: Sql, project: Project, raw: unknown
       returning id::text, created_at`;
     await tx`delete from items where id in (select id from items where project_id = ${project.id} and kind = 'msg' and created_by = 'claude'
       order by created_at desc offset ${MSG_KEEP})`;
-    const ev = eventOfMessage(String(r.id), body);
-    if (ev) events?.push(ev);
+    events?.push(eventOfMessage(String(r.id), body));
     return { id: String(r.id), created_at: String(r.created_at) };
   });
 }

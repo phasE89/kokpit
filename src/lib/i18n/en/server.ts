@@ -152,6 +152,7 @@ export const SERVER: Record<string, string> = {
   // push notifications (push/events.ts)
   "{n} nová věc|{n} nové věci|{n} nových věcí": "{n} new thing|{n} new things",
   "{project}: {agent} se ptá": "{project}: {agent} is asking",
+  "{project}: zpráva od {agent2}": "{project}: message from {agent2}",
   "Limit Claude vyčerpán": "Claude limit used up",
   "{project}: spěchá": "{project}: urgent",
   "{project}: nové rozhodnutí, spěchá": "{project}: new decision, urgent",

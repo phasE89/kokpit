@@ -165,6 +165,12 @@ test("reply to one message: same project only, a preview on every read (page, th
   // the session answers Martin's message through the API
   const r = await call(A.token, "POST", "/messages", { text: "Pouštím.", odpoved_na: m.id });
   assert.equal(r.status, 201);
+  // answering it means the session read it: it left /pending (a session without a watcher marks nothing by reading)
+  const left = (await call(A.token, "GET", "/pending")).json.pending as { type: string; id: string }[];
+  assert.ok(!left.some((x) => x.id === m.id));
+  assert.equal((await sql`select status from items where id = ${m.id}`)[0].status, "done");
+  // a reply to the session's own message marks nothing
+  assert.equal((await call(A.token, "POST", "/messages", { text: "A ještě tohle.", odpoved_na: qid })).status, 201);
   // the page's list (first load and the poll) carries the previews
   const list = (await listMessages(sql, A.id)).items;
   const back = list.find((i) => i.id === r.json.id)!;
@@ -211,9 +217,12 @@ test("reply to one message: same project only, a preview on every read (page, th
   assert.equal((th.find((i) => i.id === inThread.id)!.body._rel as { key: string }).key, "s-odp");
 
   // the original is gone (only the newest 1 000 are kept): the reply stays, its preview says so
+  // (`m` was answered above and left /pending: a second answer of Martin's to the same message is still waiting)
+  const m2 = await postMartinMessage(sql, A.id, "Nebo radši počkej", null, [], null, null, qid);
   await sql`delete from items where id = ${qid}`;
   const gone = (await listMessages(sql, A.id)).items.find((i) => i.id === m.id)!;
   assert.deepEqual(gone.body._odpoved_na, { id: qid, created_by: null, text: null });
   const p2 = (await call(A.token, "GET", "/pending")).json.pending as { type: string; id: string; odpoved_na?: Prev }[];
-  assert.deepEqual(p2.find((x) => x.id === m.id)!.odpoved_na, { id: qid, created_by: null, text: null });
+  assert.ok(!p2.some((x) => x.id === m.id));
+  assert.deepEqual(p2.find((x) => x.id === m2.id)!.odpoved_na, { id: qid, created_by: null, text: null });
 });

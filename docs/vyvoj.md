@@ -41,6 +41,7 @@ zástupné obrázky).
 | `KOKPIT_DB_POOL` | nepovinné, velikost poolu (výchozí 5) |
 | `KOKPIT_VAPID_PUBLIC`, `KOKPIT_VAPID_PRIVATE` | klíče web push (`docs/upozorneni.md`); bez nich se upozornění neposílají |
 | `KOKPIT_TRUST_PROXY_HEADERS` | nepovinné, jen mimo Vercel: `1` = věřit `x-real-ip`/`x-forwarded-for` (důvěryhodná proxy, lokální testy). Na Vercelu se nenastavuje — IP dává `ipAddress()` |
+| `KOKPIT_QUIET` | nepovinné; klidné dotazy hlídačů bez databáze (níž). Na Vercelu zapnuté samy, `0` je vypne; jinde vypnuté, `1` je zapne **jen pro jeden proces serveru** (paměť procesu) |
 
 Změna `KOKPIT_PASSWORD_HASH` nebo `KOKPIT_SESSION_SECRET` odhlásí všechna zařízení.
 
@@ -62,6 +63,50 @@ nasazením webu.
 Číslované soubory `db/migrations/NNN_nazev.sql`, každý v transakci, zápis do `schema_migrations` (se sha256);
 opakované spuštění nic nedělá, advisory lock brání souběhu. Změna už nasazeného souboru jen varuje — nová změna patří
 do nového souboru.
+
+## Klid: nečinní hlídači bez databáze (12. 12. 2026)
+
+Hlídač (`kokpit.py watch`) se ptá `GET /api/v1/pending` každých 20 s, každé 2 minuty pošle heartbeat a (Claude Code)
+každých 5 minut spotřebu. Každý takový požadavek dřív četl i psal do Postgresu, takže databáze nikdy neusnula:
+bezplatný Neon (asi 400 hodin nejmenšího výpočtu měsíčně, uspí se po 5 minutách bez dotazu) by s jedním stále
+zapnutým agentem došel zhruba za 17 dní. Proto `src/lib/quiet.ts`:
+
+- **`GET /pending`**: poslední odpověď se drží ve Vercel Runtime Cache pod klíčem z tokenu (HMAC tajemstvím
+  `KOKPIT_SESSION_SECRET`, nikdy token ani jeho otisk) a vrací se bez databáze i bez limitu požadavků (hlavička
+  `x-kokpit-quiet: 1`). Platí do nejbližší celé hodiny — všechny projekty se k databázi vrátí ve stejné minutě,
+  takže se budí jednou za hodinu, ať je jich kolik chce.
+- **Probuzení**: každý požadavek relace, který není GET (kromě heartbeatu a spotřeby — `api(…, { calm: true })`),
+  zneplatní odpověď svého projektu (`wake`); **každá serverová akce majitele** zneplatní všechny (`wakeAll`
+  v `run()` v `src/app/actions.ts`). Akce, která jen čte, to řekne třetím parametrem `run(fn, false, false)` a je na
+  seznamu `READS` v `test/unit/actions.test.ts` — nová akce bez toho budí (stojí jeden dotaz na projekt), nikdy
+  nenechá zprávu majitele čekat hodinu.
+- **Závod zápis × dotaz**: požadavek si zapamatuje generaci (část „všichni“ ještě **před ověřením tokenu**, část
+  projektu před čtením databáze), odpověď uloží, jen když se nezměnila, a **po uložení ji porovná znovu** — změnila-li
+  se, položku smaže (`keep()`). Zápis, který přišel dřív, tak položku nenechá vzniknout, a zápis, který přijde potom,
+  ji zneplatní značkou, protože už v cache je. Navíc se probuzení za 2,5 s zopakuje a nepovedené se zkouší znovu
+  (0,5 s, 2,5 s, 10 s, 30 s). Totéž platí pro lístky heartbeatu a spotřeby — starý token po výměně nic v cache nemá.
+- **Jeden region funkcí**: generace jsou obyčejné klíče Runtime Cache a ta je po regionech. Kokpit běží v jednom
+  regionu (`vercel.json`); kdo by funkce pustil ve více regionech, ať klid vypne (`KOKPIT_QUIET=0`), jinak závod hlídá
+  jen značka a zopakované probuzení.
+- **Heartbeat**: po jednom, který prošel databází (první nastavení hotové, stejný agent), se další jen zapíšou do
+  cache (`live:<projekt>`); do `projects.heartbeat_at` je dopíše `loadDashboard`, když se majitel dívá. Hodinu po
+  posledním zápisu jde heartbeat zase přes databázi, takže sloupec není nikdy starší.
+- **Spotřeba**: stejně — poslední platné měření čeká v cache a zapíše se při načtení stránky.
+- Chyba cache, vypnutá cache nebo nic uloženého = stará cesta přes databázi. Na Vercelu se použije jen skutečná
+  Runtime Cache (`platformCache()`), nikdy náhradní paměť instance, kterou by zápis jinde neprobudil.
+
+**Co to neřeší:** otevřená a viditelná stránka Kokpitu se ptá sama (nastavení práce a průběh po 15 s, zprávy,
+obnovení dat po minutě) — dokud se majitel dívá, databáze běží. A **zápis mimo Kokpit** (psql, skript nad databází)
+uvidí hlídač nejpozději za hodinu; po takovém zásahu stačí cokoli udělat ve stránce (každá akce budí).
+
+**Ověření na produkci:** druhý `GET /api/v1/pending` po sobě nese `x-kokpit-quiet: 1`; po zprávě napsané v Kokpitu
+ji první další dotaz nenese a zprávu obsahuje. Testy: `test/unit/quiet.test.ts`, `test/unit/actions.test.ts`,
+`e2e/klid.spec.ts` (celá sada e2e běží s `KOKPIT_QUIET=1`).
+
+**Stropy bezplatných tarifů** (prosinec 2026): Vercel Hobby 1 000 000 volání funkcí měsíčně — jeden stále zapnutý
+hlídač jich udělá asi 160 000 (3 dotazy za minutu, heartbeat po 2 a spotřeba po 5 minutách), tedy **zhruba 6 projektů hlídaných nonstop**;
+Runtime Cache na Hobby 1 000 000 čtení a 200 000 zápisů měsíčně (podobný strop; po vyčerpání se cache míjí a jede se
+přes databázi). Neon Free: 100 CU-hodin na projekt měsíčně.
 
 ## Nasazení
 

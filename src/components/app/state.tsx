@@ -102,6 +102,8 @@ type Ctx = {
   usage: ClaudeUsage | null;
   /** Show the 90 % warning of a Claude limit too (Nastavení → Upozornění). */
   limitWarn: boolean;
+  /** Push for a plain message from a session too (Settings → Upozornění; migration 029). */
+  pushMessages: boolean;
   /** Přehled's small feed (Claude's latest messages, log lines, ideas awaiting review) — comes and refreshes with the page data. */
   feed: OverviewFeed;
   /** "Od tvé poslední návštěvy" (024) as the server counted it; undefined once Martin said "Mám přečteno" here. */
@@ -456,6 +458,7 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     pushKey: data.pushKey ?? null,
     usage: data.usage ?? null,
     limitWarn: !!data.limitWarn,
+    pushMessages: data.pushMessages !== false,
     feed: data.overview ?? EMPTY_FEED,
     visit: data.visit && (visitRead === null || data.visit.mark !== visitRead) ? data.visit : undefined,
     markVisited: () => {

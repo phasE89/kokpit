@@ -84,6 +84,22 @@ Agent s Kokpitem mluví jen přes `client/kokpit.py` (standardní knihovna Pytho
 Nastavení → projekt → **Odebrat z Kokpitu**. Zmizí a jeho token přestane platit; nic se nemaže a vrátíš ho pod
 **Odebrané**. Složky projektu na disku se to nikdy netýká.
 
+## Kolik to stojí
+
+Kokpit je stavěný na bezplatné tarify: Vercel Hobby a bezplatnou databázi Neon, kterou Vercel nabízí. Spotřebovávají
+je dvě věci (stropy z prosince 2026):
+
+- **Požadavky.** Připojený agent se Kokpitu ptá každých 20 sekund, dokud je jeho relace otevřená — asi 160 000
+  požadavků měsíčně, kdyby se nezavřela nikdy. Bezplatný tarif jich má 1 000 000 měsíčně: zhruba **šest agentů
+  hlídajících nonstop**, nebo mnohem víc těch, kteří běží, jen když pracuješ.
+- **Hodiny databáze.** Bezplatná databáze spí, když s ní nikdo nemluví, a má asi 400 hodin bdění měsíčně. Nečinní
+  agenti ji nebudí: na jejich dotazy odpovídá cache Vercelu a k databázi se chodí jednou za hodinu. Vzhůru je, když
+  se něco zapisuje a když je Kokpit otevřený a viditelný na obrazovce — hodiny denně nevadí, nástěnný displej,
+  který se nevypíná, ano.
+
+Nad to obě služby účtují podle spotřeby v placených tarifech. Poběží i jinde, kde jde hostovat Next.js s Postgresem;
+tam chodí dotazy agentů do databáze (`KOKPIT_QUIET`, [`docs/vyvoj.md`](docs/vyvoj.md)).
+
 ## Soukromí a bezpečnost
 
 Kokpit ukládá jen to, co agenti pošlou. Agenti mají zakázáno posílat hesla, tokeny, e-maily, telefony a obsah

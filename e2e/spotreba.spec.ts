@@ -45,8 +45,10 @@ const limits = () => [
 ];
 
 test("spotřeba Claude: v panelu dole (počítač) / v „Kam“ (telefon), barvy, obnovení, zastaralý údaj", async ({ page, request }) => {
-  await db((sql) => sql`update settings set claude_usage = null where id = 1`);
+  // the page first: a figure an earlier scenario left in the server's cache (quiet polls, src/lib/quiet.ts) is
+  // written down by a page load — only then is the database's figure cleared
   await login(page);
+  await db((sql) => sql`update settings set claude_usage = null where id = 1`);
   await page.goto("/?vyber=1");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Čeká na tebe");
   await expect(page.locator(".usage")).toHaveCount(0); // nothing came yet: nothing shown
@@ -142,13 +144,14 @@ test("spotřeba Claude: v panelu dole (počítač) / v „Kam“ (telefon), barv
 });
 
 test("spotřeba Claude: po přepnutí účtu e-mail místo „účet 2“, podrobnosti s limitem Fable", async ({ page, request }) => {
+  await login(page); // first, as above
   await db((sql) => sql`update settings set claude_usage = null where id = 1`);
   const token = await projectToken();
   const auth = { authorization: `Bearer ${token}` };
   expect((await request.post("/api/v1/usage", { headers: auth, data: usage(minAgo(3)) })).status()).toBe(200);
-  // the second account, with its e-mail and the per-model limits
+  // the second account, with its e-mail and the per-model limits (the second figure of a token waits in the cache
+  // until the page is loaded)
   expect((await request.post("/api/v1/usage", { headers: auth, data: usage(minAgo(1), { account: "bbbb2222", email: EMAIL, limits: limits() }) })).status()).toBe(200);
-  await login(page);
   await page.goto("/?vyber=1");
   if (isPhone(page)) await page.locator(".topbar .switcher").click();
   const rail = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace]") : page.locator("aside.rail");

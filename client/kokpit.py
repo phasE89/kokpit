@@ -154,7 +154,9 @@ Spouštět `python3 -I`.
 
 Nastavení: ~/.kokpit/<projekt>.json  {"url": "https://…", "token": "kk_…", "lang": "cs"}  (práva 600; token se nikdy
 nevypisuje). Projekt: první argument `-p PROJEKT`, jinak proměnná KOKPIT_PROJECT, jinak soubor .kokpit.json ve složce
-projektu (nebo nad ní — založí ho Kokpit, když v něm složku vybereš), jinak jediný soubor v ~/.kokpit/.
+projektu (nebo nad ní — založí ho Kokpit, když v něm složku vybereš), jinak projekt, který se připojil (`connect`) v téhle
+složce nebo nad ní. Jinde se klient zeptá (`-p`); jen projekt připojený starším klientem (bez zapsané složky) platí,
+je-li na počítači jediný.
 Jazyk výpisů: KOKPIT_LANG=cs|en, jinak `lang` z nastavení, jinak jazyk Kokpitu, jinak angličtina.
 
   kokpit.py connect [URL] [--name NÁZEV] [--agent JMÉNO]
@@ -167,7 +169,8 @@ Jazyk výpisů: KOKPIT_LANG=cs|en, jinak `lang` z nastavení, jinak jazyk Kokpit
   kokpit.py [-p P] guide                       adresa návodu k napojení a klienta na Kokpitu projektu (veřejné, bez tokenu)
   kokpit.py [-p P] upsert SOUBOR.json          položky podle `key` (seznam nebo {"items": [...]}); všechno, nebo nic
   kokpit.py [-p P] list [druh] [stav]          co v Kokpitu je
-  kokpit.py [-p P] pending                     co čeká na relaci (zodpovězená rozhodnutí, úkoly od majitele) — JSON
+  kokpit.py [-p P] pending                     co čeká na relaci (zodpovězená rozhodnutí, úkoly a zprávy od majitele) — JSON; nic neoznačí
+  kokpit.py [-p P] seen ID [ID…]               zprávu majitele mám přečtenou (zmizí z pending); odpověď přes say --odpoved-na ji označí sama
   kokpit.py [-p P] board SOUBOR.json           karta Čísla · Přehled (přírůstky, návštěvy, mapa pokrytí…, jen součty)
   kokpit.py [-p P] settings                    nastavení práce projektu (model, effort): čím zadávat práci pomocníkům
   kokpit.py [-p P] claim KLÍČ ČAS              PŘEVZÍT odpověď (answered → working), ČAS = answered_at z `pending`/`watch`.
@@ -240,7 +243,9 @@ Run it with `python3 -I`.
 
 Config: ~/.kokpit/<project>.json  {"url": "https://…", "token": "kk_…", "lang": "en"}  (mode 600; the token is never
 printed). Project: first argument `-p PROJECT`, else env KOKPIT_PROJECT, else the file .kokpit.json in the project's
-folder (or above it — Kokpit writes it when you pick the folder there), else the only file in ~/.kokpit/.
+folder (or above it — Kokpit writes it when you pick the folder there), else the project that was connected (`connect`)
+in this folder or above it. Anywhere else the client asks (`-p`); only a project connected by an older client (no
+folder on record) is used when it is the only one on the computer.
 Language of the output: KOKPIT_LANG=cs|en, else `lang` of the config, else the Kokpit's language, else English.
 
   kokpit.py connect [URL] [--name NAME] [--agent NAME]
@@ -254,7 +259,8 @@ Language of the output: KOKPIT_LANG=cs|en, else `lang` of the config, else the K
   kokpit.py [-p P] guide                       the address of the connect guide and of the client on the project's Kokpit (public, no token)
   kokpit.py [-p P] upsert FILE.json            items by `key` (a list or {"items": [...]}); all or nothing
   kokpit.py [-p P] list [kind] [status]        what is in Kokpit
-  kokpit.py [-p P] pending                     what waits for the session (answered decisions, tasks from the owner) — JSON
+  kokpit.py [-p P] pending                     what waits for the session (answered decisions, tasks and messages from the owner) — JSON; marks nothing
+  kokpit.py [-p P] seen ID [ID…]               I have read the owner's message (it leaves pending); a reply with say --reply-to marks it by itself
   kokpit.py [-p P] board FILE.json             the Numbers · Overview card (growth, visits, coverage map…, totals only)
   kokpit.py [-p P] settings                    the project's work settings (model, effort): what to give work to helpers with
   kokpit.py [-p P] claim KEY TIME              CLAIM an answer (answered → working), TIME = answered_at from `pending`/`watch`.
@@ -381,20 +387,58 @@ def agent_name(codex=False):
     return clean_agent(CONFIG_AGENT)
 
 
+def config_names():
+    """The projects connected on this computer (names of ~/.kokpit/<project>.json)."""
+    try:
+        return sorted(f[:-5] for f in os.listdir(HOME) if f.endswith(".json") and not f.endswith(".state.json")
+                      and not f.endswith(".watch.json") and not f.startswith("."))
+    except OSError:
+        return []
+
+
+def project_by_folder(cwd=None, names=None):
+    """The project whose `connect` ran in this folder or in the nearest folder above it (`folder` in its config) — how a
+    session finds its project when the computer has several. None when no config names such a folder, or two name the
+    same one. Reads only the `folder` field; never fails."""
+    try:
+        here = os.path.realpath(cwd or os.getcwd())
+        best, found = -1, []
+        for name in (config_names() if names is None else names):
+            folder = _peek(os.path.join(HOME, name + ".json")).get("folder")
+            if not isinstance(folder, str) or not os.path.isabs(folder):
+                continue
+            folder = folder.rstrip(os.sep) or os.sep
+            if here == folder or here.startswith(folder.rstrip(os.sep) + os.sep):
+                if len(folder) > best:
+                    best, found = len(folder), [name]
+                elif len(folder) == best:
+                    found.append(name)
+        return found[0] if len(found) == 1 else None
+    except Exception:
+        return None
+
+
 def pick_project(argv):
     if len(argv) >= 2 and argv[0] in ("-p", "--project"):
         return argv[1], argv[2:]
     env = os.environ.get("KOKPIT_PROJECT")
     if env:
         return env, argv
-    try:
-        files = sorted(f[:-5] for f in os.listdir(HOME) if f.endswith(".json") and not f.endswith(".state.json")
-                       and not f.endswith(".watch.json") and not f.startswith("."))
-    except FileNotFoundError:
-        files = []
+    files = config_names()
+    here = project_by_folder(names=files)
+    if here:
+        return here, argv
     if len(files) == 1:
-        return files[0], argv
-    die(tr("Který projekt? Použij -p PROJEKT nebo KOKPIT_PROJECT (soubory v ~/.kokpit/: {files})", files=", ".join(files) or tr("žádné")))
+        folder = _peek(os.path.join(HOME, files[0] + ".json")).get("folder")
+        if not (isinstance(folder, str) and os.path.isabs(folder)):
+            return files[0], argv  # connected by an older client: no folder on record, the only project is the one
+        # The only project on this computer was connected in ANOTHER folder. A session of a second, not yet connected
+        # project must not write into it or take its owner's messages as its own instructions (12. 12. 2026).
+        die(tr("Tahle složka není připojená: projekt {project} se připojil ve složce {folder}.\n"
+               "Patří k němu i tahle složka? Přidej -p {project}. Je to jiný projekt? Připojuje se jen na slovo majitele: kokpit.py connect URL",
+               project=files[0], folder=folder))
+    die(tr("Který projekt? Použij -p PROJEKT nebo KOKPIT_PROJECT (soubory v ~/.kokpit/: {files})", files=", ".join(files) or tr("žádné"))
+        + ("\n" + tr("V téhle složce se žádný z nich nepřipojil. Nový projekt se připojuje jen na slovo majitele: kokpit.py connect URL") if files else ""))
 
 
 def read_config(path, fix_mode=False):
@@ -615,6 +659,8 @@ def connect(argv, wait=900):
     # the token is kept here from now on (the request may be confirmed even if this process dies): `connect` cleans it up
     pending = os.path.join(HOME, f".pending-{rid}.json")
     mine = {"agent": agent} if agent else {}  # the agent's name for Kokpit when nothing else tells it (agent_name)
+    # the folder this project lives in: with several projects on one computer a later session finds its own by it
+    mine["folder"] = os.path.realpath(os.getcwd())
     _write_private(pending, config_text(url, token, **mine))
     print(tr("KOKPIT — připojení složky Kokpitu k projektu Kokpit") if self_ else tr("KOKPIT — připojení složky jako projekt „{name}“", name=name))
     print(tr("  1. Otevři: {link}", link=f"{url}/novy-projekt?pripojit={rid}"))
@@ -1930,7 +1976,8 @@ def guess_lang(argv):
                 files = [f for f in os.listdir(HOME) if f.endswith(".json") and not f.endswith(".state.json") and not f.startswith(".")]
             except OSError:
                 files = []
-            path = os.path.join(HOME, files[0]) if len(files) == 1 else None
+            here = None if len(files) == 1 else project_by_folder()
+            path = os.path.join(HOME, files[0]) if len(files) == 1 else os.path.join(HOME, here + ".json") if here else None
     raw = _peek(path) if path else {}
     return norm_lang(raw.get("lang")) or cached_lang(str(raw.get("url", "")).rstrip("/")) or "en"
 
@@ -2225,6 +2272,7 @@ def permit_target(argv, cwd):
                 m = _peek(os.path.join(HOME, f))
                 if os.path.realpath(str(m.get("cwd", ""))) == here and float(m.get("at", 0)) > best:
                     project, best = f[:-len(".watch.state.json")], float(m.get("at", 0))
+        project = project or project_by_folder(cwd)
         if project and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,79}", project):
             return os.path.join(HOME, project + ".json"), project, False
     except Exception:
@@ -2264,7 +2312,7 @@ def permit_decision(answer):
 # The client's own commands that a PermissionRequest for this client allows by itself (Codex escalates them out of its
 # sandbox for the network). Never: trust, connect, codex-setup, codex-hook, permit, permits, watch, guard, usage, image —
 # the owner's own switches, what starts or changes hooks and watchers, what reads Claude's sign-in, what needs no network.
-PERMIT_SELF_CMDS = ("guide", "upsert", "list", "pending", "board", "settings", "claim", "done", "prubeh", "progress", "set",
+PERMIT_SELF_CMDS = ("guide", "upsert", "list", "pending", "seen", "board", "settings", "claim", "done", "prubeh", "progress", "set",
                     "drop", "log", "tile", "metrics", "heartbeat", "setup", "tabs", "setup-done", "icon", "logo", "say", "asset")
 PERMIT_SELF_ENV = ("KOKPIT_PROJECT", "KOKPIT_LANG")
 
@@ -2491,6 +2539,16 @@ TAB_ALIASES = {"now": "ted", "messages": "zpravy", "tasks": "ukoly", "todos": "u
                "dates": "terminy", "status": "stav", "log": "zaznam"}
 
 
+TAB_ENGLISH = {"ted": "now", "zpravy": "messages", "ukoly": "tasks", "navrhy": "ideas", "cisla": "numbers",
+               "terminy": "dates", "stav": "status", "zaznam": "log"}
+
+
+def tabs_shown(tabs):
+    """Tab names as this run prints them: the API's (Czech) names in Czech, the English ones in English — both are
+    accepted back by `tabs …`."""
+    return " ".join(str(t) if lang() == "cs" else TAB_ENGLISH.get(str(t), str(t)) for t in tabs or [])
+
+
 def tab_names(args):
     """`tabs zpravy ukoly stav`, `tabs messages,tasks,status` → the API's names (unknown ones go as they are: the server says which)."""
     out = []
@@ -2535,8 +2593,8 @@ def setup_lines(r):
         state = tr("první nastavení: hotové")
     tabs = r.get("tabs")
     lines = [state,
-             tr("karty: {tabs}", tabs=" ".join(tabs)) if tabs else tr("karty: výchozí Kokpitu (všechny kromě jira)"),
-             tr("všechny karty: {all}", all=" ".join(r.get("tabs_all") or [])),
+             tr("karty: {tabs}", tabs=tabs_shown(tabs)) if tabs else tr("karty: výchozí Kokpitu (všechny kromě jira)"),
+             tr("všechny karty: {all}", all=tabs_shown(r.get("tabs_all"))),
              logo_line(r), icon_line(r)]
     if st != "done":
         lines.append(setup_todo())
@@ -2644,14 +2702,21 @@ def main():
             kroky = r.get("kroky") or []
             en = lang() == "en"
             state = next((k for k, v in STATE_ALIASES.items() if v == r["stav"]), r["stav"]) if en else r["stav"]
+            pct = None if r["stav"] == "hotovo" else r.get("pct")  # done is 100 % on the page whatever the last estimate was
             print(tr("průběh [{work}]", work=r["prace"]) + ((f" “{r['nazev']}”" if en else f" „{r['nazev']}“") if r.get("nazev") else "")
-                  + f" {state}" + (f" {r['pct']} %" if r.get("pct") is not None else "") + f" — {r['veta']}"
+                  + f" {state}" + (f" {pct} %" if pct is not None else "") + f" — {r['veta']}"
                   + (tr(" (kroky {done}/{all})", done=sum(1 for k in kroky if k["hotovo"]), all=len(kroky)) if kroky else ""))
         elif cmd == "settings":
             st = api(cfg, "GET", "/settings")["settings"]
             print(f"NASTAVENÍ: {settings_line(st)}" + (tr(" (změněno {at})", at=st["changed_at"]) if st.get("changed_at") else tr(" (nikdy neměněno)")))
         elif cmd == "pending":
             print(json.dumps(api(cfg, "GET", "/pending")["pending"], ensure_ascii=False, indent=1))
+        elif cmd == "seen":
+            if not a:
+                die(tr("kokpit.py seen ID [ID…] (id zprávy z pending)"))
+            for mid in a:
+                api(cfg, "POST", f"/messages/{q(mid)}/seen")
+                print(tr("přečteno {id}", id=mid))
         elif cmd == "claim":
             if len(a) != 2:
                 die(tr("kokpit.py claim KLÍČ ČAS (answered_at z pending)"))
@@ -2764,7 +2829,7 @@ def main():
             else:
                 want = tab_names(a)
                 r = api(cfg, "PATCH", "/project", {"tabs": want})
-                print(tr("karty: {tabs}", tabs=" ".join(r["tabs"])))
+                print(tr("karty: {tabs}", tabs=tabs_shown(r["tabs"])))
         elif cmd == "icon":
             if not a:
                 print(icon_line(api(cfg, "GET", "/project")))
@@ -2886,6 +2951,12 @@ EN = {
     "Který projekt? Použij -p PROJEKT nebo KOKPIT_PROJECT (soubory v ~/.kokpit/: {files})":
         "Which project? Use -p PROJECT or KOKPIT_PROJECT (files in ~/.kokpit/: {files})",
     "žádné": "none",
+    "Tahle složka není připojená: projekt {project} se připojil ve složce {folder}.\n"
+    "Patří k němu i tahle složka? Přidej -p {project}. Je to jiný projekt? Připojuje se jen na slovo majitele: kokpit.py connect URL":
+        "This folder is not connected: the project {project} was connected in the folder {folder}.\n"
+        "Does this folder belong to it too? Add -p {project}. Another project? It is connected only on the owner's word: kokpit.py connect URL",
+    "V téhle složce se žádný z nich nepřipojil. Nový projekt se připojuje jen na slovo majitele: kokpit.py connect URL":
+        "None of them was connected in this folder. A new project is connected only on the owner's word: kokpit.py connect URL",
     'Chybí {path} — {"url": "https://…", "token": "kk_…"}, práva 600.': 'Missing {path} — {"url": "https://…", "token": "kk_…"}, mode 600.',
     "{path} smí číst jen vlastník: chmod 600 {path}": "{path} must be readable by its owner only: chmod 600 {path}",
     "V konfiguraci chybí token (kk_…).": "The config has no token (kk_…).",
@@ -3041,6 +3112,8 @@ EN = {
     " (nikdy neměněno)": " (never changed)",
     " (změněno {at})": " (changed {at})",
     "kokpit.py claim KLÍČ ČAS (answered_at z pending)": "kokpit.py claim KEY TIME (answered_at from pending)",
+    "kokpit.py seen ID [ID…] (id zprávy z pending)": "kokpit.py seen ID [ID…] (the id of a message from pending)",
+    "přečteno {id}": "read {id}",
     "NEPŘEVZATO — odpověď se mezitím změnila nebo byla vzata zpět. Nic neprovádět.":
         "NEPŘEVZATO — NOT CLAIMED: the answer changed or was taken back meanwhile. Do nothing.",
     'kokpit.py done KLÍČ "výsledek"': 'kokpit.py done KEY "result"',

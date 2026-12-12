@@ -122,7 +122,7 @@ export type ProjectData = { project: Project; items: Item[]; metrics: Metric[]; 
  *  `usage`: Claude plan usage sent from Martin's computer (left panel); null = nothing came yet. */
 /** `remotePermits`: Claude Code's permission prompts may be answered from Kokpit (Nastavení; migration 022). */
 /** `visit`: Přehled's "Od tvé poslední návštěvy" (`loadVisit`, src/lib/visit.ts; migration 024). */
-export type Dashboard = { now: string; today: string; projects: ProjectData[]; pushKey?: string | null; usage?: ClaudeUsage | null; limitWarn?: boolean; remotePermits?: boolean; overview?: OverviewFeed; visit?: Visit };
+export type Dashboard = { now: string; today: string; projects: ProjectData[]; pushKey?: string | null; usage?: ClaudeUsage | null; limitWarn?: boolean; pushMessages?: boolean; remotePermits?: boolean; overview?: OverviewFeed; visit?: Visit };
 
 /** One thing of "Od tvé poslední návštěvy": a decision, Martin's task or an idea (light: no body but `druh`, `volby`). */
 export type VisitItem = Pick<Item, "id" | "projectId" | "kind" | "title" | "status" | "answer" | "priority" | "due" | "body" | "result"> & {

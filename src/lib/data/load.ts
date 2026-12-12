@@ -16,6 +16,8 @@ import { notFound } from "../errors.ts";
 import { t } from "../i18n.ts";
 import { toClaudeUsage } from "../usage.ts";
 import { loadVisit } from "./visit.ts";
+import { saveUsage } from "./usage.ts";
+import { liveBeats, liveUsage } from "../quiet.ts";
 
 /** How many days of history the charts get when Čísla opens. */
 export const HISTORY_DAYS = 400;
@@ -149,7 +151,28 @@ export async function loadOverviewFeed(sql: Sql): Promise<OverviewFeed> {
   };
 }
 
+/**
+ * What idle watchers left in the cache instead of the database (src/lib/quiet.ts) is written down now that somebody
+ * looks: the newest usage figure before the page is read, the signs of life after it (`liveInto`).
+ */
+async function usageFromCache(sql: Sql): Promise<void> {
+  const live = await liveUsage();
+  if (!live) return;
+  try { await saveUsage(sql, live.raw, Date.parse(live.at)); } catch (e) { console.error("quiet: usage", (e as Error).message); }
+}
+
+async function liveInto(sql: Sql, list: ProjectData[]): Promise<void> {
+  const live = await liveBeats(list.filter((p) => !p.project.archived).map((p) => ({ id: p.project.id, heartbeatAt: p.project.heartbeatAt })));
+  for (const [id, v] of live) {
+    const pd = list.find((p) => p.project.id === id);
+    if (!pd) continue;
+    const [r] = await sql`update projects set heartbeat_at = greatest(heartbeat_at, ${v.at}::timestamptz) where id = ${id} and heartbeat_at is not null returning heartbeat_at`;
+    if (r) pd.project = { ...pd.project, heartbeatAt: String(r.heartbeat_at) };
+  }
+}
+
 export async function loadDashboard(sql: Sql): Promise<Dashboard> {
+  await usageFromCache(sql);
   const [nowRow] = await sql`select now() as now`;
   const now = String(nowRow.now);
   const [projects, items, metrics, points, settings, overview, visit] = await Promise.all([
@@ -170,7 +193,7 @@ export async function loadDashboard(sql: Sql): Promise<Dashboard> {
           from metric_points) p
         where day > current_date - ${FIRST_DAYS}::int or day = before
         order by project_id, key, area, day`,
-    sql`select claude_usage, limit_warn, remote_permits from settings where id = 1`,
+    sql`select claude_usage, limit_warn, remote_permits, push_messages from settings where id = 1`,
     loadOverviewFeed(sql),
     loadVisit(sql),
   ]);
@@ -185,7 +208,8 @@ export async function loadDashboard(sql: Sql): Promise<Dashboard> {
   for (const r of items) byProject.get(String(r.project_id))?.items.push(lightItem(toItem(r)));
   for (const r of metrics) byProject.get(String(r.project_id))?.metrics.push(toMetric(r));
   series(points, byProject);
-  return { now, today: pragueDay(now), projects: list, usage: toClaudeUsage(settings[0]?.claude_usage), limitWarn: !!settings[0]?.limit_warn, remotePermits: settings[0]?.remote_permits !== false, overview, visit };
+  await liveInto(sql, list);
+  return { now, today: pragueDay(now), projects: list, usage: toClaudeUsage(settings[0]?.claude_usage), limitWarn: !!settings[0]?.limit_warn, pushMessages: settings[0]?.push_messages !== false, remotePermits: settings[0]?.remote_permits !== false, overview, visit };
 }
 
 /** Full body of one item (decision details, full note). */

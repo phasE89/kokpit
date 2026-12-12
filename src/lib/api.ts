@@ -1,6 +1,10 @@
 /**
  * Route handler helpers for `/api/v1/*`: bearer token → project, rate limits, JSON errors.
  * Limits: 300 requests / minute per project; 20 unauthenticated requests / minute per IP (token guessing).
+ *
+ * Quiet polls (src/lib/quiet.ts): a route may answer an idle watcher's question before the database is touched
+ * (`quiet`), and every request that is not a GET wakes the project's watcher afterwards — unless the route says its
+ * writes change nothing a watcher is told (`calm`: heartbeat, usage).
  */
 import "server-only";
 import { getSql, type Sql } from "./db.ts";
@@ -11,6 +15,7 @@ import { ipOf } from "./auth/ip.ts";
 import type { Project } from "./model.ts";
 import { requestLocale } from "./data/locale.ts";
 import { t } from "./i18n.ts";
+import { generation, generationAll, wake } from "./quiet.ts";
 
 const H = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
 
@@ -22,7 +27,15 @@ export function errorJson(status: number, code: string, message: string, details
   return json({ error: { code, message, ...(details !== undefined ? { details } : {}) } }, status, extra);
 }
 
-export type Ctx = { sql: Sql; project: Project; ip: string };
+/** `before`: the project's cache generation from before the token was checked (routes with `quiet`; null = keep nothing). */
+export type Ctx = { sql: Sql; project: Project; ip: string; token: string; before: string | null };
+
+export type ApiOptions = {
+  /** Asked first, with the bearer token as sent (not verified): a Response = the answer without the database. */
+  quiet?: (req: Request, token: string) => Promise<Response | null>;
+  /** This route's writes change nothing that `GET /pending` returns: the project's watcher is not woken. */
+  calm?: boolean;
+};
 
 /** The owner's language for an entry point that does not go through `api()` (no database → KOKPIT_LANG). */
 export async function ownerLocale(): Promise<void> {
@@ -32,9 +45,16 @@ export async function ownerLocale(): Promise<void> {
 }
 
 /** Wraps a handler: authenticates, rate-limits, maps KokpitError to JSON and anything else to a 500 without details. */
-export function api(handler: (req: Request, ctx: Ctx, params: Record<string, string>) => Promise<Response>) {
+export function api(handler: (req: Request, ctx: Ctx, params: Record<string, string>) => Promise<Response>, opt: ApiOptions = {}) {
   return async (req: Request, route: { params: Promise<Record<string, string>> }): Promise<Response> => {
     const ip = ipOf(req.headers);
+    const m = /^Bearer\s+(\S+)$/.exec(req.headers.get("authorization") ?? "");
+    if (opt.quiet && m) {
+      try {
+        const r = await opt.quiet(req, m[1]);
+        if (r) return r;
+      } catch (e) { console.error("quiet path", e); }
+    }
     let sql: Sql;
     try {
       sql = getSql();
@@ -43,8 +63,9 @@ export function api(handler: (req: Request, ctx: Ctx, params: Record<string, str
     }
     try {
       await requestLocale(sql);
-      const auth = req.headers.get("authorization") ?? "";
-      const m = /^Bearer\s+(\S+)$/.exec(auth);
+      // read before the token is checked: what this request leaves in the cache must not outlive a write of the
+      // owner that came after the check (a new token, a removed project)
+      const all = opt.quiet && m ? await generationAll() : null;
       const project = m ? await projectByToken(sql, m[1]) : null;
       if (!project) {
         const r = await hit(sql, `api-ip:${ip}`, 20, 60);
@@ -53,7 +74,13 @@ export function api(handler: (req: Request, ctx: Ctx, params: Record<string, str
       }
       const r = await hit(sql, `api:${project.id}`, 300, 60);
       if (!r.ok) return errorJson(429, "rate_limited", t("Příliš mnoho požadavků — zpomal."), undefined, { "Retry-After": String(r.retryAfter) });
-      return await handler(req, { sql, project, ip }, await route.params);
+      try {
+        const before = opt.quiet ? await generation(project.id, all) : null;
+        return await handler(req, { sql, project, ip, token: m![1], before }, await route.params);
+      } finally {
+        // after the write is committed (or failed half way): the watcher's next question goes to the database
+        if (req.method !== "GET" && req.method !== "HEAD" && !opt.calm) await wake(project.id);
+      }
     } catch (e) {
       if (e instanceof KokpitError) return errorJson(e.status, e.code, e.message, e.details);
       if ((e as { code?: string }).code === "P0001") return errorJson(409, "locked", (e as Error).message);

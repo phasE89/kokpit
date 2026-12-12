@@ -34,8 +34,9 @@ test("push events: an item that turned urgent and waits on Martin", () => {
 
 test("push events: only a message with answers asks", () => {
   assert.deepEqual(eventOfMessage("m1", { odpovedi: ["Ano", "Ne"] }), { kind: "ask", itemId: "m1" });
-  assert.equal(eventOfMessage("m1", {}), null);
-  assert.equal(eventOfMessage("m1", { odpovedi: [] }), null);
+  // a plain message is an event of its own kind: sent only when the owner wants messages (migration 029)
+  assert.deepEqual(eventOfMessage("m1", {}), { kind: "msg", itemId: "m1" });
+  assert.deepEqual(eventOfMessage("m1", { odpovedi: [] }), { kind: "msg", itemId: "m1" });
 });
 
 test("push wording: project and kind only, the address opens the thing", () => {
@@ -45,6 +46,10 @@ test("push wording: project and kind only, the address opens the thing", () => {
   assert.deepEqual(notification(p, [{ kind: "decision", itemId: "abc", urgent: true }]), { title: "Výletník: nové rozhodnutí, spěchá", url: "/p/vyletnik?d=abc" });
   assert.deepEqual(notification(p, [{ kind: "ask", itemId: "m" }]), { title: "Výletník: Claude se ptá", url: "/p/vyletnik/zpravy" });
   assert.equal(notification({ ...p, agent: "Codex" }, [{ kind: "ask", itemId: "m" }]).title, "Výletník: Codex se ptá");
+  assert.deepEqual(notification(p, [{ kind: "msg", itemId: "m" }]), { title: "Výletník: zpráva od Clauda", url: "/p/vyletnik/zpravy" });
+  assert.equal(notification({ ...p, agent: "Codex" }, [{ kind: "msg", itemId: "m" }]).title, "Výletník: zpráva od Codexu");
+  // held ones of unknown kinds went before it: the count, and the tap opens the project
+  assert.deepEqual(notification(p, [{ kind: "msg", itemId: "m" }], 3), { title: "Výletník: 3 nové věci", url: "/p/vyletnik" });
   assert.equal(notification({ ...p, agent: "" }, [{ kind: "ask", itemId: "m" }]).title, "Výletník: agent se ptá");
   assert.deepEqual(notification(p, [{ kind: "urgent", itemId: "t" }]), { title: "Výletník: spěchá", url: "/p/vyletnik?d=t" });
   assert.deepEqual(notification(p, [{ kind: "ask", itemId: "m" }, { kind: "urgent", itemId: "t" }]), { title: "Výletník: 2 nové věci", url: "/p/vyletnik" });
