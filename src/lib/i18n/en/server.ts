@@ -28,6 +28,12 @@ export const SERVER: Record<string, string> = {
   "Přihlášení vypršelo — přihlas se znovu.": "Your login has expired — log in again.",
   "Teď probíhá příliš mnoho pokusů o přihlášení. Zkus to za minutu.": "Too many login attempts right now. Try again in a minute.",
   "Heslo nesedí.": "Wrong password.",
+  "Heslo nebo kód nesedí.": "Wrong password or code.",
+  "Zadej i kód z aplikace (nebo záložní kód).": "Enter the code from the app too (or a recovery code).",
+  "Druhý faktor už je zapnutý.": "The second factor is already on.",
+  "Druhý faktor není zapnutý.": "The second factor isn't on.",
+  "Kód nesedí. Zkus aktuální kód z aplikace.": "Wrong code. Try the current code from the app.",
+  "Nastavení druhého faktoru vypršelo. Začni znovu.": "The second-factor setup is gone. Start again.",
   "Něco se nepovedlo. Zkus to znovu.": "Something went wrong. Try again.",
 
   // the owner's actions (actions.ts, data/board.ts, data/projects.ts, data/push.ts, data/appearance.ts)

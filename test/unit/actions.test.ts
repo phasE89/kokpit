@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 
 const READS = [
   "auditAction", "connectRequestAction", "detailAction", "historyAction", "ideasAction", "itemFullAction", "logAction",
-  "mailDaysAction", "messagesAction", "numbersBoardAction", "permitsAction", "threadAction", "workSettingsAction",
+  "mailDaysAction", "messagesAction", "numbersBoardAction", "permitsAction", "secondFactorAction", "threadAction", "workSettingsAction",
 ];
 
 test("owner actions: only the listed read-only ones leave the watchers asleep", () => {

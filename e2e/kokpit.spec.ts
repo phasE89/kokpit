@@ -394,6 +394,7 @@ test("telefon: levý panel tlačítkem i tahem od levého okraje, zavře se taž
   test.skip(!isPhone(page), "jen telefon");
   await login(page);
   await page.goto("/p/vyletnik");
+  await page.waitForLoadState("networkidle"); // hydrated: the header button opens the panel
   const panel = page.locator("aside.rail[aria-label=Navigace]");
   await expect(panel).toBeHidden();
   // the header button

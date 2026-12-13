@@ -8,7 +8,10 @@ import { t } from "@/lib/i18n";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getSql } from "@/lib/db";
-import { assertMartin, login, logout, logoutEverywhere, requestIp } from "@/lib/auth/server";
+import { headers } from "next/headers";
+import { assertMartin, login, logout, logoutEverywhere, renewSession, requestIp } from "@/lib/auth/server";
+import { beginSecondFactor, confirmSecondFactor, disableSecondFactor, newRecoveryCodes, secondFactorState, type SecondFactorState } from "@/lib/data/secondFactor";
+import { qrRows } from "@/lib/qr";
 import { addTodo, answerDecision, deleteTodo, editTodo, errorText, setTodoState } from "@/lib/data/board";
 import { setAppearance } from "@/lib/data/appearance";
 import { projectMailDays } from "@/lib/data/items";
@@ -66,10 +69,11 @@ async function run<T extends object>(fn: (ip: string) => Promise<T>, write = tru
 
 export async function loginAction(_prev: { error: string | null }, form: FormData): Promise<{ error: string | null }> {
   const pw = form.get("heslo");
+  const code = form.get("kod"); // the second factor, while it is on (LoginForm)
   let err: string | null;
   try { await requestLocale(getSql()); } catch { /* no database: login says so */ }
   try {
-    err = await login(typeof pw === "string" ? pw : "");
+    err = await login(typeof pw === "string" ? pw : "", typeof code === "string" ? code : null);
   } catch (e) {
     console.error(e);
     err = t("Přihlášení teď nejde (server nebo databáze). Zkus to za chvíli.");
@@ -92,6 +96,49 @@ export async function logoutAllAction(): Promise<Result> {
     return { ok: false, error: errorText(e) };
   }
   redirect("/prihlaseni");
+}
+
+/** Nastavení → Druhý faktor: is it on, since when, how many recovery codes are left. */
+export async function secondFactorAction(): Promise<Result<{ state: SecondFactorState }>> {
+  return run(async () => ({ state: await secondFactorState(getSql()) }), false, false);
+}
+
+/** Step one of turning it on: the secret for the app, shown once — as text, as a link for the phone and as a QR code. */
+export async function secondFactorBeginAction(): Promise<Result<{ secret: string; uri: string; qr: string[] }>> {
+  return run(async () => {
+    const h = await headers();
+    const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "").split(",")[0].trim().replace(/:\d+$/, "");
+    const { secret, uri } = await beginSecondFactor(getSql(), host);
+    return { secret, uri, qr: qrRows(uri) };
+  }, false);
+}
+
+/** Step two: a code from the app turns it on. Every other session ends; this browser gets a new one. Recovery codes once. */
+export async function secondFactorConfirmAction(code: string): Promise<Result<{ codes: string[]; state: SecondFactorState }>> {
+  return run(async (ip) => {
+    const sql = getSql();
+    const { codes, epoch } = await confirmSecondFactor(sql, code, ip);
+    await renewSession(epoch);
+    return { codes, state: await secondFactorState(sql) };
+  }, false);
+}
+
+/** Off — with a code from the app or a recovery code. */
+export async function secondFactorOffAction(code: string): Promise<Result<{ state: SecondFactorState }>> {
+  return run(async (ip) => {
+    const sql = getSql();
+    await disableSecondFactor(sql, code, ip);
+    return { state: await secondFactorState(sql) };
+  }, false);
+}
+
+/** Ten new recovery codes (the old ones stop working) — with a code from the app or a recovery code. */
+export async function secondFactorCodesAction(code: string): Promise<Result<{ codes: string[]; state: SecondFactorState }>> {
+  return run(async (ip) => {
+    const sql = getSql();
+    const codes = await newRecoveryCodes(sql, code, ip);
+    return { codes, state: await secondFactorState(sql) };
+  }, false);
 }
 
 /** `settings`: the message settings sent with the answer (`{model?}`, src/lib/msgsettings.ts). */

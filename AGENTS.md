@@ -39,6 +39,9 @@ Keep these tiles in **Stav / Status** current (`client/kokpit.py tile …`, grou
 - **Wording, language.** Czech is the key in the code, English in `src/lib/i18n/en/*.ts`; `npm test` lists any text
   without English.
 - **A fix.** Reproduce, fix, add a test next to the existing ones (`test/unit`, `test/int`, `e2e`).
+- **The second factor is lost** (the phone with the authenticator app and the recovery codes are both gone): only on
+  the owner's explicit word, `npm run second-factor-off` against the production database — it turns the second factor
+  off and ends every session; the owner logs in with the password and sets it up again in Settings.
 - **An update from upstream.** `git fetch upstream` (once, when the remote is missing:
   `git remote add upstream https://github.com/phasE89/kokpit.git`), summarise what changes in a decision
   (`kind: decision`, options "Update" / "Not now"); after the owner's yes: merge, `npm run db:migrate`, checks, deploy.

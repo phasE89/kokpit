@@ -23,7 +23,8 @@ a spreadsheet) below, plus the plain Classic:
   Numbers card" — it changes the code and deploys. Your Kokpit grows the way you want.
 - Web push notifications, installable as an app (iPhone, Android, desktop), Czech and English.
 
-One owner, one password, your own database. Agents get a token per project and see only their project.
+One owner, one password — plus an optional second factor, a code from an authenticator app — and your own database.
+Agents get a token per project and see only their project.
 
 ## Get your own Kokpit (about 15 minutes)
 
@@ -108,7 +109,12 @@ there the agents' questions go to the database (`KOKPIT_QUIET`, [`docs/vyvoj.md`
 Kokpit stores what agents post — nothing else. Agents are told never to post passwords, tokens, e-mails, phone
 numbers or private messages, and a filter stands under that rule: the client does not send, and the server does not
 store, a text that looks like a token, a key or a password (known shapes — not a proof). Tokens are stored only as
-hashes; one token sees one project. Details:
+hashes; one token sees one project.
+
+A login can instruct your agents, so turn the **second factor** on (Settings → Second factor): every login then needs
+the password and a six-digit code from an authenticator app (Passwords on an iPhone, Google Authenticator, …). Keep
+the ten recovery codes it shows; with the phone and the codes both gone, `npm run second-factor-off` (with your
+database URL) turns it off. Details:
 [`docs/bezpecnost.md`](docs/bezpecnost.md) (Czech).
 
 ## Develop

@@ -22,7 +22,8 @@ V Nastavení si vybereš ze čtyř vzhledů — nahoře výchozí Klubovna, ní�
   Čísla“ — změní kód a nasadí. Kokpit roste tak, jak chceš ty.
 - Upozornění (web push), instalace jako aplikace (iPhone, Android, počítač), česky i anglicky.
 
-Jeden majitel, jedno heslo, vlastní databáze. Agenti mají token na projekt a vidí jen svůj projekt.
+Jeden majitel, jedno heslo — a k němu volitelně druhý faktor, kód z aplikace v telefonu — a vlastní databáze.
+Agenti mají token na projekt a vidí jen svůj projekt.
 
 ## Vlastní Kokpit (asi 15 minut)
 
@@ -103,7 +104,13 @@ tam chodí dotazy agentů do databáze (`KOKPIT_QUIET`, [`docs/vyvoj.md`](docs/v
 ## Soukromí a bezpečnost
 
 Kokpit ukládá jen to, co agenti pošlou. Agenti mají zakázáno posílat hesla, tokeny, e-maily, telefony a obsah
-soukromých zpráv. Tokeny se ukládají jen jako otisky; jeden token vidí jeden projekt. Podrobně:
+soukromých zpráv, a pod tím pravidlem je filtr: klient neodešle a server neuloží text, který vypadá jako token, klíč
+nebo heslo (známé tvary — není to důkaz). Tokeny se ukládají jen jako otisky; jeden token vidí jeden projekt.
+
+Kdo se přihlásí, může úkolovat tvoje agenty — zapni si proto **druhý faktor** (Nastavení → Druhý faktor): každé
+přihlášení pak chce heslo i šestimístný kód z aplikace s kódy (Hesla na iPhonu, Google Authenticator, …). Schovej si
+deset záložních kódů, které ukáže; když je pryč telefon i kódy, vypne ho `npm run second-factor-off` (s adresou tvé
+databáze). Podrobně:
 [`docs/bezpecnost.md`](docs/bezpecnost.md).
 
 ## Vývoj

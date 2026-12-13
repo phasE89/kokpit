@@ -676,6 +676,21 @@ a.tile:hover { border-color: var(--line-2); }
 .login-brand { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 22px; }
 .login-form { display: grid; gap: 10px; }
 .login-pw { display: flex; gap: 6px; }
+.login-code { display: grid; gap: 4px; justify-items: start; }
+.login-code .field { width: 100%; }
+/* Nastavení → Druhý faktor (SecondFactor.tsx) */
+.second-factor .qr { display: block; margin: 10px 0; border-radius: 6px; max-width: 100%; height: auto; }
+.second-factor .sf-setup { display: grid; gap: 8px; max-width: 520px; }
+.second-factor .sf-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.second-factor .sf-row .field { width: 190px; max-width: 100%; }
+.second-factor .sf-secret { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; user-select: all; }
+.second-factor .sf-codes { padding: 14px; max-width: 520px; display: grid; gap: 8px; }
+.second-factor .sf-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; list-style: none; padding: 0; margin: 0; }
+.second-factor .sf-list code { font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; user-select: all; }
+.second-factor .sf-warn { margin-top: 10px; }
+.second-factor label { display: block; margin: 10px 0 5px; }
+.second-factor .sf-setup label { margin: 0; }
+@media (max-width: 420px) { .second-factor .sf-list { grid-template-columns: 1fr; } }
 .login-submit { width: 100%; min-height: 46px; margin-top: 6px; font-size: 15px; }
 
 /* overview: project lines and agenda */

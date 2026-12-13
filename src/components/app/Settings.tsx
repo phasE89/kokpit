@@ -7,6 +7,7 @@ import { ICONS, ICON_LABEL, ICON_NOTE, iconUrl } from "@/lib/appearance";
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { PushSettings } from "./Push";
 import { RemotePermitsSwitch } from "./Permits";
+import { SecondFactor } from "./SecondFactor";
 import { useBoard } from "./state";
 import { useTheme, type Theme } from "./common";
 import { useLook } from "./look";
@@ -352,6 +353,8 @@ function Audit() {
   const load = () => start(async () => { const r = await auditAction(); if (r.ok) setEntries(r.entries); else setErr(r.error); });
   const WHAT: Record<string, string> = {
     "login.ok": t("přihlášení"), "login.fail": t("špatné heslo"), "login.blocked": t("přihlášení zablokováno brzdou"), "logout.all": t("odhlášení všude"),
+    "login.code_fail": t("správné heslo, špatný kód"), "login.code_locked": t("správné heslo, kódy zablokované brzdou"),
+    "second_factor.on": t("druhý faktor zapnut"), "second_factor.off": t("druhý faktor vypnut"), "second_factor.codes": t("nové záložní kódy"),
     "decision.answer": t("odpověď"), "decision.takeback": t("vzetí zpět"), "decision.claim": t("převzetí relací"), "decision.done": t("rozhodnutí hotovo"),
     "decision.reworded": t("nové znění — odpověď smazána"), "todo.done": t("úkol hotový"), "todo.add": t("nový úkol"), "todo.edit": t("úprava úkolu"),
     "todo.open": t("úkol vrácen"), "todo.dropped": t("úkol zrušen"), "event.done": t("termín odškrtnut"), "event.open": t("termín vrácen"),
@@ -373,7 +376,7 @@ function Audit() {
                 <tr key={e.id}>
                   <td>{stamp(e.at, now)}</td>
                   <td>{e.actor === "martin" ? t("ty") : e.actor === "anon" ? t("neznámý") : t("relace {id}", { id: e.actor.slice(8) })}</td>
-                  <td style={{ color: e.action === "login.fail" || e.action === "login.blocked" ? "var(--red-text)" : undefined }}>{WHAT[e.action] ?? e.action}</td>
+                  <td style={{ color: e.action === "login.fail" || e.action === "login.blocked" || e.action.startsWith("login.code_") ? "var(--red-text)" : undefined }}>{WHAT[e.action] ?? e.action}</td>
                   <td>{[e.project, e.itemKey].filter(Boolean).join(" · ")}{e.ip && e.action.startsWith("login") ? ` ${e.ip}` : ""}</td>
                 </tr>
               ))}
@@ -482,6 +485,7 @@ export function Settings() {
           </button>
         </div>
       </section>
+      <SecondFactor />
       <section className="section"><Audit /></section>
     </div></div>
   );

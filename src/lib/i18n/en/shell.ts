@@ -144,6 +144,49 @@ export const SHELL: Record<string, string> = {
   "Přihlášení": "Sign-in",
   "Odhlásit všechna zařízení včetně tohoto?": "Log out all devices, this one included?",
   "Odhlásit všude": "Log out everywhere",
+  // Second factor (SecondFactor.tsx, LoginForm.tsx, the audit list)
+  "Druhý faktor": "Second factor",
+  "Kód z aplikace": "Code from the app",
+  "Záložní kód": "Recovery code",
+  "Použít záložní kód": "Use a recovery code",
+  "Použít kód z aplikace": "Use a code from the app",
+  "Po více špatných kódech Kokpit kód z aplikace chvíli nepřijímá. Záložní kód funguje vždy.":
+    "After several wrong codes Kokpit stops taking codes from the app for a while. A recovery code always works.",
+  "Záložní kódy": "Recovery codes",
+  "QR kód pro aplikaci s kódy": "QR code for the authenticator app",
+  "Ulož si je teď (správce hesel, papír). Každý jde použít jednou místo kódu z aplikace, když nebudeš mít telefon. Znovu se neukážou.":
+    "Save them now (a password manager, paper). Each works once in place of a code from the app, when you don't have your phone. They won't be shown again.",
+  "Zkopírovat": "Copy",
+  "Mám je uložené": "I have saved them",
+  "Kódy z aplikace teď nefungují: změnilo se tajemství KOKPIT_SESSION_SECRET. Přihlásit se jde záložním kódem. Nastav druhý faktor znovu.":
+    "Codes from the app don't work right now: the secret KOKPIT_SESSION_SECRET changed. You can log in with a recovery code. Set the second factor up again.",
+  "Při přihlášení se Kokpit zeptá i na kód z aplikace v telefonu. Kdo zná jen heslo, se nepřihlásí.":
+    "At login Kokpit also asks for a code from an app on your phone. Somebody who knows only the password doesn't get in.",
+  "Nastavit znovu": "Set up again",
+  "Zapnout druhý faktor": "Turn the second factor on",
+  "1. Otevři v telefonu aplikaci s kódy (na iPhonu Hesla, jinde třeba Google Authenticator) a naskenuj tenhle kód.":
+    "1. Open an authenticator app on your phone (Passwords on an iPhone, Google Authenticator elsewhere) and scan this code.",
+  "Jsi na telefonu?": "On your phone?",
+  "Přidat do aplikace": "Add to the app",
+  "Nejde to? Zadej do aplikace ručně:": "Doesn't work? Type this into the app:",
+  "2. Opiš sem šestimístný kód, který aplikace ukazuje.": "2. Type the six-digit code the app shows.",
+  "Zrušit": "Cancel",
+  "Po zapnutí se ostatní zařízení odhlásí. Při každém dalším přihlášení bude Kokpit chtít heslo i kód.":
+    "Turning it on logs your other devices out. From then on every login needs the password and a code.",
+  "Zapnuto od {kdy}.": "On since {kdy}.",
+  "Zapnuto.": "On.",
+  "Záložních kódů zbývá: {n}.": "Recovery codes left: {n}.",
+  "Kód z aplikace nebo záložní kód": "A code from the app or a recovery code",
+  "Vypnout druhý faktor": "Turn the second factor off",
+  "Vytvořit nové kódy": "Make new codes",
+  "Nové záložní kódy": "New recovery codes",
+  "Naposledy přišlo správné heslo se špatným kódem {kdy}. Jestli jsi to nebyl ty, změň si heslo.":
+    "The right password last came with a wrong code {kdy}. If that wasn't you, change your password.",
+  "správné heslo, špatný kód": "right password, wrong code",
+  "správné heslo, kódy zablokované brzdou": "right password, codes held by the brake",
+  "druhý faktor zapnut": "second factor turned on",
+  "druhý faktor vypnut": "second factor turned off",
+  "nové záložní kódy": "new recovery codes",
   "Otevřít projekt": "Open project",
   // Notifications (Push.tsx, lib/push/client.ts)
   "Zapnout se nepovedlo. Zkus to znovu.": "Couldn't turn them on. Try again.",

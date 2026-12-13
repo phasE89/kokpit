@@ -129,6 +129,9 @@ denní přírůstky (přírůstek dne = hodnota dne − hodnota předchozího dn
   panelu otevře klepnutí na název projektu / jinam do jeho řádku (výchozí `ted` / `zpravy`); server přijme jen známou
   kartu, neznámou uloženou hodnotu při čtení zahodí. Bez migrace (klíče JSON).
 - `settings.session_epoch` — „odhlásit všude“ ho zvýší; cookie nese epochu, server ji porovnává.
+- `settings.totp_secret`, `totp_pending`, `totp_on_at`, `totp_last_step` a tabulka `second_factor_codes (code_hash,
+  used_at)` (migrace `030`) — druhý faktor při přihlášení: zašifrované tajemství aplikace, poslední přijatý krok,
+  otisky záložních kódů (`docs/bezpecnost.md`).
 - `settings.visit_mark` (migrace `024`) — hranice bloku „Od tvé poslední návštěvy“ v Přehledu: posune ji jen Martinovo
   „Mám přečteno“ (`markVisitAction`, na čas dat, která stránka ukazovala; nikdy dozadu ani do budoucna), načtení stránky
   ne; `null` = první načtení ji nastaví na teď (`src/lib/data/visit.ts`).
@@ -161,6 +164,7 @@ dává `/media/item/<id>/<n>?w=96`), u termínů a úkolů `co`/`proc`/`kroky` a
 `body` a průběh z auditu.
 
 `login_attempts.ok`: `null` = právě se ověřuje (počítá se proti IP), `false` špatně, `true` přihlášen.
+`login_attempts.code_fail` (migrace `030`): heslo sedělo, kód druhého faktoru ne — počítá brzda druhého faktoru.
 
 ## `settings.claude_usage` (migrace `010`)
 

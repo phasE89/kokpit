@@ -43,7 +43,9 @@ zástupné obrázky).
 | `KOKPIT_TRUST_PROXY_HEADERS` | nepovinné, jen mimo Vercel: `1` = věřit `x-real-ip`/`x-forwarded-for` (důvěryhodná proxy, lokální testy). Na Vercelu se nenastavuje — IP dává `ipAddress()` |
 | `KOKPIT_QUIET` | nepovinné; klidné dotazy hlídačů bez databáze (níž). Na Vercelu zapnuté samy, `0` je vypne; jinde vypnuté, `1` je zapne **jen pro jeden proces serveru** (paměť procesu) |
 
-Změna `KOKPIT_PASSWORD_HASH` nebo `KOKPIT_SESSION_SECRET` odhlásí všechna zařízení.
+Změna `KOKPIT_PASSWORD_HASH` nebo `KOKPIT_SESSION_SECRET` odhlásí všechna zařízení. Změna `KOKPIT_SESSION_SECRET`
+navíc znečitelní uložené tajemství druhého faktoru: kódy z aplikace přestanou platit, přihlásit se jde záložním
+kódem a druhý faktor se nastaví znovu (`docs/bezpecnost.md`; poslední záchrana `npm run second-factor-off`).
 
 **Jen Production.** Databázi a tajemství nastav jen pro prostředí Production; Preview a Development k produkční
 databázi přístup mít nemají. Staré adresy nasazení chrání Deployment Protection (`docs/bezpecnost.md`).

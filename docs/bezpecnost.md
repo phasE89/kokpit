@@ -1,7 +1,7 @@
 # Bezpečnostní model
 
-Jeden uživatel (Martin), jedno heslo. Cíl: bez přihlášení neodejde ani bajt dat, token projektu nedosáhne mimo svůj
-projekt, relace nesmí provést odpověď, kterou Martin mezitím změnil.
+Jeden uživatel (Martin), jedno heslo a volitelně druhý faktor (kód z aplikace, níž). Cíl: bez přihlášení neodejde ani
+bajt dat, token projektu nedosáhne mimo svůj projekt, relace nesmí provést odpověď, kterou Martin mezitím změnil.
 
 ## Přihlášení
 
@@ -28,6 +28,44 @@ projekt, relace nesmí provést odpověď, kterou Martin mezitím změnil.
 - IP: na Vercelu `ipAddress()` z `@vercel/functions` (platforma `x-real-ip` nastavuje sama a hlavičku od klienta
   nepustí). Mimo Vercel se hlavičkám klienta nevěří — všichni jsou „local“ — pokud to výslovně nezapne
   `KOKPIT_TRUST_PROXY_HEADERS=1` (důvěryhodná reverzní proxy, lokální testy). Každý pokus jde do auditu.
+
+## Druhý faktor (13. 12. 2026)
+
+Přihlášení do Kokpitu je víc než čtení: zpráva v něm má pro agenty váhu pokynu. Jedno heslo na veřejné adrese proto
+jde doplnit druhým faktorem (Nastavení → Druhý faktor; migrace `030`, `src/lib/auth/totp.ts`,
+`src/lib/data/secondFactor.ts`):
+
+- **Kód z aplikace** (TOTP, RFC 6238: SHA-1, 6 číslic, 30 s — mluví jím každá aplikace s kódy, na iPhonu vestavěná
+  Hesla). Platí kód tohoto kroku, předchozího a následujícího. **Kód platí jednou**: `settings.totp_last_step` se
+  posouvá jedním podmíněným `UPDATE` (`… where totp_last_step < krok`), takže ani dva souběžné požadavky se stejným
+  kódem neprojdou oba.
+- **Zapnutí:** tajemství (160 bitů) se ukáže jednou — QR kód (sestaví ho server, stránka jen kreslí čtverce), odkaz
+  `otpauth://` pro telefon a text. Zapne ho až kód z aplikace. V téže transakci vznikne 10 záložních kódů a **zvýší se
+  epocha relací**: každá relace otevřená jen heslem končí, prohlížeč, který zapínal, dostane novou.
+- **Při každém přihlášení** chce Kokpit heslo i kód — žádné „důvěryhodné zařízení“, které by si kód pamatovalo
+  (relace sama vydrží 60 dní od poslední návštěvy, takže se na kód ptá jen nové zařízení, odhlášené zařízení nebo
+  zařízení po dvou měsících bez návštěvy). Špatné heslo, špatný kód i kód odmítnutý brzdou (níž) se hlásí stejně
+  („Heslo nebo kód nesedí.“): odpověď nikdy neřekne, že heslo bylo správné. Která z těch tří věcí to byla, ví jen
+  audit (`login.fail`, `login.code_fail`, `login.code_locked`).
+- **Záložní kódy:** 10 kusů po 80 bitech (`XXXX-XXXX-XXXX-XXXX`), ukážou se jednou, každý platí jednou
+  (`second_factor_codes`, v databázi jen sha256; utracení je jeden podmíněný `UPDATE … where used_at is null`).
+- **Brzda druhého faktoru:** pokus se správným heslem a špatným kódem se zapíše (`login_attempts.code_fail`, pod
+  stejným zámkem, pod kterým se kód ověřil — souběžné pokusy se ověřují po jednom). Od 5 takových od posledního
+  přihlášení se kódy z aplikace odmítají na 1, 2, 4 … nejvýš 60 minut; to je kolem 35 pokusů denně, každý se šancí
+  3 : 1 000 000 (platí tři sousední kódy) — zhruba 1 : 10 000 za den souvislého útoku někoho, kdo už heslo zná.
+  Záložní kód (80 bitů se uhodnout nedá) projde i během té čekací doby, takže majitele nezamkne někdo, kdo zná
+  heslo — formulář to pod každým nepovedeným přihlášením připomíná stejnou větou. Každý takový pokus je v auditu
+  a Nastavení ukáže, kdy přišel poslední — znamení, že heslo zná někdo cizí.
+  Brzdy podle IP a globální (výš) platí dál i pro tyhle pokusy.
+- **Tajemství v databázi je zašifrované** (AES-256-GCM, klíč z `KOKPIT_SESSION_SECRET`): kopie databáze sama druhý
+  faktor nevydá. Když se `KOKPIT_SESSION_SECRET` změní, uložené tajemství nejde přečíst — kódy z aplikace přestanou
+  platit (nikdy naopak), záložní kódy platí dál a majitel nastaví druhý faktor znovu (přes nečitelné tajemství to jde
+  bez vypnutí).
+- **Vypnutí a nové záložní kódy** chtějí kód (z aplikace nebo záložní) — otevřená relace sama nestačí.
+- **Poslední záchrana** (telefon i záložní kódy jsou pryč): `npm run second-factor-off` s adresou databáze vypne druhý
+  faktor a ukončí všechny relace. Kdo má databázi, je tak jako tak kořen důvěry instalace.
+- Co druhý faktor **neřeší**: ukradené odemčené zařízení s otevřenou relací a podvodnou stránku, která heslo i kód
+  hned přepošle (kód z aplikace není vázaný na adresu jako passkey).
 
 ## Obrana do hloubky
 

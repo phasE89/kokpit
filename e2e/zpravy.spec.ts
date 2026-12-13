@@ -292,6 +292,7 @@ test("zprávy: přečteno = 👍 na bublině — předtím „odesláno · ček�
     await sql`update projects set heartbeat_at = now() - interval '2 hours' where slug = 'vyletnik'`;
     await login(page);
     await page.goto("/p/vyletnik/zpravy");
+    await page.waitForLoadState("networkidle"); // hydrated: a text typed before would be lost to React and never sent
     const field = page.getByLabel("Zpráva pro Clauda");
     await field.fill("Dorazila ti ta zpráva?");
     await page.getByRole("button", { name: "Odeslat" }).click();
