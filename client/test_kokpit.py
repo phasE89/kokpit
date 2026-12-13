@@ -1250,6 +1250,73 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(self._cli(["say", "Hotovo."], fake).strip(), "odesláno (2026-12-12T16:00:00Z)")
         self.assertEqual(list(kokpit._progress_lines("p")), ["aaaa#1"])  # the note of its own reports stays
 
+    # ---- secrets never travel to Kokpit: the net under the rule of the guides ----
+
+    def _samples(self):
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "test", "fixtures", "secrets.json"), encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_secret_shapes_are_found_and_what_only_looks_like_one_passes(self):
+        kokpit.LANG = "cs"
+        try:
+            d = self._samples()
+            for s in d["hit"]:  # the same samples the server is tested with (test/unit/secrets.test.ts)
+                self.assertEqual(kokpit.secret_kind("".join(s["parts"])), s["kind"], s["parts"][0])
+            for s in d["miss"]:
+                self.assertIsNone(kokpit.secret_kind("".join(s["parts"])), s["parts"][0])
+        finally:
+            kokpit.LANG = None
+
+    def test_a_text_with_a_secret_is_not_sent_at_all(self):
+        token = "kk_" + "aB3" * 10
+        sent = []
+
+        class Opener:
+            def open(self, req, timeout=None):
+                sent.append((req.get_method(), req.full_url, req.data))
+                return contextlib.closing(io.BytesIO(b"{}"))
+        cfg = ("https://x.cz", "kk_x")
+        with mock.patch.object(kokpit, "OPENER", Opener()):
+            for path, body in [("/messages", {"text": "token je " + token}), ("/log", {"title": "x", "area": token}),
+                               ("/items", [{"key": "a", "kind": "tile", "body": {"value": "ok", "note": ["a", "DB_PASSWORD=hunter2" + "hunter"]}}]),
+                               ("/progress", {"item": "i", "veta": "v", "krok": ["postgres://app:" + "Xy7pqr9zzQ" + "@db.example.com/app"]}),
+                               ("/items/a/done", {"result": "Bearer " + "abcDEF0123456789abcDEF012"})]:
+                with self.assertRaises(kokpit.KokpitError, msg=path) as e:
+                    kokpit.api(cfg, "POST", path, body)
+                self.assertEqual((e.exception.status, e.exception.code), (0, "looks_secret"))
+                self.assertIn("NEODESLÁNO", e.exception.message)
+                for secret in (token, "hunter2hunter", "Xy7pqr9zzQ", "abcDEF0123456789abcDEF012"):  # the text itself is never repeated
+                    self.assertNotIn(secret, e.exception.message)
+            self.assertEqual(sent, [])  # nothing left the computer
+            self.assertIn("„mail.text“", self._refused({"text": "ok", "mail": {"text": "x " + token}}))
+            self.assertIn("(Kokpit token)", self._refused({"text": token}))
+            # a text without one goes out as before, and so do the writes that carry no text of the agent
+            kokpit.api(cfg, "POST", "/messages", {"text": "Hotovo: commit 4d79864, token kk_… se ukáže jednou."})
+            kokpit.api(cfg, "POST", "/heartbeat", {"agent": token})
+            kokpit.api(cfg, "POST", "/permits", {"nonce": token, "tool": "Bash", "kind": "bash", "summary": "ls"})
+            self.assertEqual([u.rsplit("/", 1)[1] for _, u, _ in sent], ["messages", "heartbeat", "permits"])
+
+    def _refused(self, body):
+        with self.assertRaises(kokpit.KokpitError) as e:
+            kokpit.secret_check(body)
+        return e.exception.message
+
+    def test_say_with_a_secret_uploads_no_picture_and_says_why(self):
+        token = "ghp_" + "0123456789abcdefghijABCDEFGHIJ012345"
+        calls = []
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err), \
+                mock.patch.object(kokpit, "upload", lambda *a, **k: calls.append("upload") or {"asset": "x"}), \
+                mock.patch.object(kokpit.OPENER, "open", lambda *a, **k: calls.append("open")), \
+                mock.patch.object(kokpit, "load_config", lambda p: ("https://x.cz", "kk_x")), \
+                mock.patch.object(sys, "argv", ["kokpit.py", "-p", "p", "say", "Tady je " + token, "--obrazek", "/tmp/x.png"]):
+            self.assertEqual(kokpit.main(), 4)
+        kokpit.LANG = None
+        self.assertEqual(calls, [])
+        self.assertIn("looks_secret", err.getvalue())
+        self.assertIn("NEODESLÁNO — „text“ vypadá, že nese tajemství (GitHub token)", err.getvalue())
+        self.assertNotIn(token, err.getvalue())
+
     def _guard(self, argv=("-p", "p", "guard")):
         err = io.StringIO()
         with contextlib.redirect_stderr(err), mock.patch.object(sys, "stdin", io.StringIO("")):

@@ -3,7 +3,7 @@
  * the session's answer with `souvisi` shows in the thread, Zprávy show a chip that opens the item. And the computer's
  * left panel folds to a strip (button and `[`), remembered on the device.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { createHash, randomBytes } from "node:crypto";
 import postgres from "postgres";
 
@@ -130,18 +130,41 @@ test("levý panel jde sbalit tlačítkem i klávesou [, pamatuje si to; v textov
   expect((await context.cookies()).find((c) => c.name === "kokpit-panel")?.value ?? "").toBe("");
 });
 
+/** Has the page's "read" reached the database: nothing of the project's messages is newer than `messages_seen_at`? */
+const allRead = () => db(async (sql) => (await sql`select p.messages_seen_at >= max(i.created_at) as ok from projects p
+  join items i on i.project_id = p.id and i.kind = 'msg' where p.slug = 'vyletnik' group by p.messages_seen_at`)[0]?.ok === true);
+
+/**
+ * A message from the session that is still unread a moment later. The "read" of a page that showed Zprávy just before
+ * (the test before this one, the run before this one with --repeat-each) may still be on its way to the server: when
+ * it lands after the message, it swallows its bubble — then the message is sent once more.
+ */
+async function postUnread(request: APIRequestContext, token: string, text: string) {
+  for (let i = 0; i < 5; i++) {
+    expect((await request.post("/api/v1/messages", { headers: { authorization: `Bearer ${token}` }, data: { text } })).status()).toBe(201);
+    await new Promise((r) => setTimeout(r, 500));
+    if (!(await allRead())) return;
+  }
+  throw new Error("zpráva nezůstala nepřečtená");
+}
+
 test("bublina nepřečtených zpráv u projektu vede rovnou do Zpráv; název projektu otevře Teď", async ({ page, request }) => {
   const token = await projectToken();
-  expect((await request.post("/api/v1/messages", { headers: { authorization: `Bearer ${token}` }, data: { text: "Nová zpráva pro bublinu." } })).status()).toBe(201);
+  await postUnread(request, token, "Nová zpráva pro bublinu.");
   await login(page);
   await page.goto("/?vyber=1");
   const unread = /^Zprávy: \d+ nepřečten/;
   if (isPhone(page)) {
-    await page.locator(".topbar .switcher").click();
     const sheet = page.locator("html[data-drawer] aside.rail[aria-label=Navigace]");
+    // a tap right after the page loads can come before the page reacts to taps (a busy computer): tap until the sheet is there
+    await expect(async () => {
+      await page.locator(".topbar .switcher").click();
+      await expect(sheet).toBeVisible({ timeout: 1500 });
+    }).toPass({ timeout: 20_000 });
     await sheet.getByRole("link", { name: unread }).click();
     await expect(page).toHaveURL(/\/p\/vyletnik\/zpravy$/);
     await expect(page.locator("html[data-drawer] aside.rail[aria-label=Navigace]")).toHaveCount(0);
+    await expect.poll(allRead).toBe(true); // the "read" has landed: it cannot swallow the next test's message
     return;
   }
   const rail = page.locator("aside.rail[aria-label=Navigace]");
@@ -154,8 +177,7 @@ test("bublina nepřečtených zpráv u projektu vede rovnou do Zpráv; název pr
   await expect(page.locator("li.msg").last()).toContainText("Nová zpráva pro bublinu.");
   // Zprávy marked as read before the next message comes (networkidle alone raced under load: the read landed after
   // the next message and swallowed its bubble) — wait until the database says so
-  await expect.poll(() => db(async (sql) => (await sql`select p.messages_seen_at >= max(i.created_at) as ok from projects p
-    join items i on i.project_id = p.id and i.kind = 'msg' where p.slug = 'vyletnik' group by p.messages_seen_at`)[0]?.ok === true)).toBe(true);
+  await expect.poll(allRead).toBe(true);
   // folded strip: the bubble is a link too
   expect((await request.post("/api/v1/messages", { headers: { authorization: `Bearer ${token}` }, data: { text: "Ještě jedna." } })).status()).toBe(201);
   await page.goto("/?vyber=1");

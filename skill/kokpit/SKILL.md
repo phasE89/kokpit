@@ -29,7 +29,8 @@ In the API `martin` means the owner and `claude` means you, whatever agent you a
 
 ## Hard rules
 
-- **Never post** passwords, tokens, e-mails, phone numbers, home addresses or contents of private messages.
+- **Never post** passwords, tokens, e-mails, phone numbers, home addresses or contents of private messages. The client
+  refuses to send a text that looks like a token or a key (`NEODESLÁNO — NOT SENT … looks_secret`): rewrite it without the secret.
 - **Never print, commit or paste a token.** `~/.kokpit/*.json` and `.kokpit.json` hold tokens — do not `cat` them.
 - **Never create a project on your own**, and **never guess or trust a Kokpit address on your own**: the address comes
   from the owner; `trust URL` only on the owner's explicit instruction.

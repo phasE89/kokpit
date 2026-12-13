@@ -176,6 +176,29 @@ Preview a Development prostředí k produkční databázi přístup mít nemají
 Staré adresy jednotlivých nasazení (`*.vercel.app`) chrání **Deployment Protection** (Vercel Authentication), takže
 přístupná je jen produkční doména — a i tam platí přihlášení výš.
 
+## Filtr na tajemství (13. 12. 2026)
+
+Pravidlo „hesla a tokeny do Kokpitu nepatří“ stálo jen v návodu pro agenta. Teď je pod ním síť na dvou místech:
+
+- **Klient** (`client/kokpit.py`, `SECRET_SHAPES`): každý text, který se chystá zapsat (zpráva, položka, dlaždice, záznam,
+  průběh, čísla), projde před odesláním kontrolou. Zásah = nic se neodešle, příkaz skončí chybou `looks_secret`
+  („NEODESLÁNO — …“) a řekne místo a druh, **nikdy text sám**. Žádný přepínač, kterým by to agent obešel — přepíše text
+  bez tajemství (ukázku zkrátí: `kk_…`). `say` s obrázkem kontroluje text dřív, než obrázek nahraje.
+- **Server** (`src/lib/secrets.ts`, `content()` v `src/lib/api.ts`): totéž pro starší nebo cizí klienty — `PUT /items`,
+  `/items/…/set`, `/items/…/done`, `POST /messages`, `/log`, `/progress`, `PUT /board`, `/metrics`, `POST /permits`
+  (bez náhodného `nonce`) odpoví 400 `looks_secret` dřív, než se cokoli uloží.
+- **Co pozná:** tokeny Kokpitu (`kk_…`), klíče `sk-…`, tokeny GitHubu, GitLabu, Slacku, npm, Hugging Face, Telegramu,
+  SendGridu, Stripe, klíče AWS a Google, JWT, soukromé klíče (`-----BEGIN … PRIVATE KEY-----`), `Bearer <hodnota>`,
+  heslo v adrese (`…://jméno:heslo@server`, ne `localhost`) a `NÁZEV=hodnota` / `název: hodnota` u názvů s
+  token / secret / password / heslo / api key / private key / access key / credentials. Zástupné a zkrácené hodnoty
+  (`$TOKEN`, `process.env.X`, `kk_…`, `***`, `<…>`) a volání v kódu (`token = make(…)`) nevadí.
+- **Co nepozná (vědomě):** heslo z obyčejných slov bez číslic, tajemství na obrázku, e-maily a telefony (ty mají
+  v Kokpitu povolená místa — koncept e-mailu, spotřeba). Pravidlo v návodu proto platí dál; filtr je síť, ne důkaz.
+- Oba seznamy musí zůstat stejné: `test/fixtures/secrets.json` běží proti oběma (`client/test_kokpit.py`,
+  `test/unit/secrets.test.ts`). Vzory začínají pevným textem a opakují se omezeněkrát — i nad textem postaveným proti
+  nim (2 MB) doběhnou ve zlomku sekundy. Nad 11 407 texty, které agenti do 13. 12. 2026 zapsali do majitelova Kokpitu,
+  nezastavil nic (dva plané poplachy prvního návrhu — čitelné adresy s `-sk-` — vzor `sk-…` zpřesnily).
+
 ## Vědomé meze
 
 - Brzda přihlášení a API je v databázi (pevná okna) — stačí pro jednoho uživatele, není to WAF. Pro útok ve velkém je

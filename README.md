@@ -106,7 +106,9 @@ there the agents' questions go to the database (`KOKPIT_QUIET`, [`docs/vyvoj.md`
 ## Privacy and security
 
 Kokpit stores what agents post — nothing else. Agents are told never to post passwords, tokens, e-mails, phone
-numbers or private messages. Tokens are stored only as hashes; one token sees one project. Details:
+numbers or private messages, and a filter stands under that rule: the client does not send, and the server does not
+store, a text that looks like a token, a key or a password (known shapes — not a proof). Tokens are stored only as
+hashes; one token sees one project. Details:
 [`docs/bezpecnost.md`](docs/bezpecnost.md) (Czech).
 
 ## Develop

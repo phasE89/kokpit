@@ -1,4 +1,4 @@
-import { api, body, json } from "@/lib/api";
+import { api, content, json } from "@/lib/api";
 import { createPermit } from "@/lib/data/permits";
 import { pushAfter } from "@/lib/push/after";
 
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * The push says only "<project>: Claude čeká na povolení" — never the command.
  */
 export const POST = api(async (req, { sql, project }) => {
-  const r = await createPermit(sql, project.id, await body(req));
+  const r = await createPermit(sql, project.id, await content(req, ["nonce"]));
   pushAfter(sql, project, [{ kind: "permit", itemId: r.id }]);
   return json(r, 201);
 });

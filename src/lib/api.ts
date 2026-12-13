@@ -16,6 +16,7 @@ import type { Project } from "./model.ts";
 import { requestLocale } from "./data/locale.ts";
 import { t } from "./i18n.ts";
 import { generation, generationAll, wake } from "./quiet.ts";
+import { secretIn } from "./secrets.ts";
 
 const H = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
 
@@ -102,6 +103,24 @@ export async function body(req: Request): Promise<unknown> {
   } catch {
     throw new KokpitError(400, "invalid_json", t("Tělo požadavku není platný JSON."));
   }
+}
+
+/**
+ * A body an agent writes text into: as `body`, and nothing in it may look like a secret (src/lib/secrets.ts) —
+ * answered 400 `looks_secret` before anything is stored. The answer names the place and the kind, never the text.
+ */
+export async function content(req: Request, skip: string[] = []): Promise<unknown> {
+  const b = await body(req);
+  // `skip`: fields of the body that are random by design (a permit's nonce) — never a text of the agent
+  const checked = skip.length && b && typeof b === "object" && !Array.isArray(b)
+    ? Object.fromEntries(Object.entries(b).filter(([k]) => !skip.includes(k))) : b;
+  const hit = secretIn(checked);
+  if (hit) {
+    throw new KokpitError(400, "looks_secret",
+      t("„{where}“ vypadá, že nese tajemství ({kind}). Tajemství do Kokpitu nepatří: pošli text bez něj (ukázku zkrať, např. kk_…).", { where: hit.path, kind: hit.kind }),
+      [{ path: hit.path, message: hit.kind }]);
+  }
+  return b;
 }
 
 export const keyParam = (p: Record<string, string>) => {

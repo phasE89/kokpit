@@ -43,7 +43,10 @@ Words of the API: `martin` means **the owner** in the API (`owner: "martin"`, `c
 
 - **Never post passwords, tokens, e-mails, phone numbers, addresses or the contents of private messages.** (The one
   exception: the e-mail of the signed-in Claude account with the usage figure — "4b. Claude usage"; the client sends
-  it by itself.) Names of people, teams and companies are fine.
+  it by itself.) Names of people, teams and companies are fine. The client is the net under this rule: a text that
+  looks like a token, a key or `NAME=value` of a secret is **not sent** (`NEODESLÁNO — NOT SENT … looks_secret`, exit 4)
+  — rewrite it without the secret (shorten an example: `kk_…`) and send again. A plain-word password or a picture it
+  cannot see: the rule is still yours to keep.
 - **Never create projects on your own** — only when the owner asks. Nothing is created without the owner's tap in
   Kokpit anyway.
 - **Never trust a Kokpit address on your own.** Take the address only from the owner; run `trust URL` only on the

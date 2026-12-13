@@ -11,6 +11,10 @@ export const SERVER: Record<string, string> = {
   "Chyba serveru.": "Server error.",
   "Tělo požadavku je větší než 2 MB.": "The request body is larger than 2 MB.",
   "Tělo požadavku není platný JSON.": "The request body isn't valid JSON.",
+  "„{where}“ vypadá, že nese tajemství ({kind}). Tajemství do Kokpitu nepatří: pošli text bez něj (ukázku zkrať, např. kk_…).":
+    "“{where}” looks like it holds a secret ({kind}). Secrets do not belong in Kokpit: send the text without it (shorten an example, e.g. kk_…).",
+  "heslo v adrese": "password in a URL",
+  "NÁZEV=hodnota": "NAME=value",
   "Taková položka tu není.": "There's no such item here.",
   "Taková adresa v API není.": "There's no such address in the API.",
   "Takový obrázek tu není.": "There's no such image here.",

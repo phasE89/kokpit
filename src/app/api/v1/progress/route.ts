@@ -1,4 +1,4 @@
-import { api, body, json } from "@/lib/api";
+import { api, content, json } from "@/lib/api";
 import { openProgress, reportProgress } from "@/lib/data/progress";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
  * message can carry several pieces of work (`prace`: 1, 2, …). Shown under the message in Zprávy; no push.
  */
 export const POST = api(async (req, { sql, project }) => {
-  const p = await reportProgress(sql, project.id, await body(req));
+  const p = await reportProgress(sql, project.id, await content(req));
   return json({ progress: { item: p.itemId, prace: p.slot, nazev: p.named ? p.nazev : null, stav: p.stav, veta: p.veta, pct: p.pct, kroky: p.kroky, updated_at: p.updatedAt } });
 });
 

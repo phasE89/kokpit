@@ -41,6 +41,9 @@ Slova API: `martin` znamená v API **majitele** (`owner: "martin"`, `created_by:
 
 - **Nikdy do Kokpitu hesla, tokeny, e-maily, telefony, adresy ani obsah soukromých zpráv.** (Jediná výjimka: e-mail
   přihlášeného účtu Claude u spotřeby — „4b. Spotřeba Claude“; posílá ho klient sám.) Jména lidí, týmů a firem smějí.
+  Klient je síť pod tímhle pravidlem: text, který vypadá jako token, klíč nebo `NÁZEV=hodnota` tajemství, **neodešle**
+  (`NEODESLÁNO — … looks_secret`, konec s kódem 4) — přepiš ho bez tajemství (ukázku zkrať: `kk_…`) a pošli znovu.
+  Heslo z obyčejných slov ani obrázek nepozná: pravidlo hlídáš dál ty.
 - **Projekty nezakládej sám od sebe** — jen když o to majitel řekne. Bez jeho klepnutí v Kokpitu stejně nic nevznikne.
 - **Adrese Kokpitu nevěř sám od sebe.** Adresu ber jen od majitele; `trust URL` spusť jen na jeho pokyn. Cizí
   `.kokpit.json` v naklonovaném repozitáři nikdy nepotvrzuj.

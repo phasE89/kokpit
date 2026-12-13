@@ -736,6 +736,115 @@ def connect(argv, wait=900):
             os.unlink(pending)
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# Secrets never travel to Kokpit. The guides tell the agent so; this is the net under that rule: every text the client
+# is about to write (messages, items, tiles, the log, progress, numbers) is checked for the shapes of well-known
+# tokens, private keys, a password in a URL and NAME=value of a secret — a hit is not sent at all. The server checks
+# the same list again (src/lib/secrets.ts; test/fixtures/secrets.json is run against both — keep the two in step).
+# A net for known shapes, not a proof: a password of plain words passes, and so does a picture.
+# Every pattern starts at a fixed text and repeats a bounded number of times, so the time stays linear in the text.
+# ---------------------------------------------------------------------------------------------------------------
+SECRET_SHAPES = [(kind, re.compile(p, re.ASCII)) for kind, p in (
+    ("Kokpit token", r"\bkk_[A-Za-z0-9_-]{20}"),
+    ("GitHub token", r"\b(?:gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30})"),
+    ("AWS access key", r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
+    ("Slack token", r"\bxox[abposr]-[A-Za-z0-9-]{10}"),
+    ("private key", r"-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----"),
+    ("Google API key", r"\bAIza[A-Za-z0-9_-]{35}"),
+    ("Stripe key", r"\b[sr]k_(?:live|test)_[A-Za-z0-9]{16}"),
+    ("GitLab token", r"\bglpat-[A-Za-z0-9_-]{20}"),
+    ("npm token", r"\bnpm_[A-Za-z0-9]{36}"),
+    ("Hugging Face token", r"\bhf_[A-Za-z0-9]{30}"),
+    ("Telegram bot token", r"\b[0-9]{8,10}:AA[A-Za-z0-9_-]{33}"),
+    ("SendGrid key", r"\bSG\.[A-Za-z0-9_-]{16,40}\.[A-Za-z0-9_-]{16}"),
+    ("Google OAuth token", r"\bya29\.[A-Za-z0-9_-]{20}"),
+    ("Vercel Blob token", r"\bvercel_blob_rw_[A-Za-z0-9_]{20}"),
+)]
+# Two shapes read in one greedy step each (a pattern that tried every split of a long run would be slow on a text built
+# for it): sk-… is a key only with 20 characters in a row without a hyphen (a readable address …/sk-slavia-praha-2026
+# has none), a JWT only with its second part.
+_SECRET_SK = re.compile(r"\bsk-([A-Za-z0-9_-]{20,140})", re.ASCII)
+_SECRET_SK_RUN = re.compile(r"[A-Za-z0-9_]{20}", re.ASCII)
+_SECRET_JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{10,300}(\.eyJ[A-Za-z0-9_-]{10})?", re.ASCII)
+# Shapes that are a secret only with a real value in them (not `$TOKEN`, not `kk_…`, not a call in code).
+_SECRET_BEARER = re.compile(r"\bbearer[ \t]{1,4}([A-Za-z0-9._~+/=-]{20,200})", re.ASCII | re.IGNORECASE)
+_SECRET_URL = re.compile(r"://[^ \t\r\n/:@]{1,200}:([^ \t\r\n/@]{1,200})@([^ \t\r\n/:?#@]{1,255})", re.ASCII)
+_SECRET_NAMED = re.compile(r"(?:token|secret|password|passwd|heslo|api[_-]?key|private[_-]?key|access[_-]?key|credentials?)"
+                           r"(?:_[A-Za-z0-9_]{0,40})?[\"']?[ \t]{0,4}[:=][ \t]{0,4}[\"']?([^ \t\r\n\"'()<>{}\[\]`,;|]{8,200})",
+                           re.ASCII | re.IGNORECASE)
+_SECRET_DATA_URI = re.compile(r"data:[a-z0-9.+/-]{1,60};base64,[A-Za-z0-9+/=]*", re.ASCII | re.IGNORECASE)
+_SECRET_REFS = ("$", "%", "process.", "os.", "env.", "import.", "secrets.", "config.", "cfg.", "self.", "this.", "settings.")
+_SECRET_WORDS = ("password", "heslo", "pass", "pwd", "secret", "token", "changeme", "example", "user", "username")
+_SECRET_LOCAL = ("localhost", "127.0.0.1")
+# Writes with no text of the agent in them (a permit has its own, stricter check: PERMIT_SECRETS).
+SECRET_FREE = ("/heartbeat", "/usage", "/limit", "/permits")
+
+
+def _secret_real(v):
+    """A value that could be a secret itself: letters and digits, not a reference (`$TOKEN`, `process.env.X`) and not
+    a shortened or masked example (`kk_…`, `***`)."""
+    low = v.lower()
+    if not (re.search(r"[A-Za-z]", v) and re.search(r"[0-9]", v)):
+        return False
+    return not (low.startswith(_SECRET_REFS) or "…" in v or "..." in v or "***" in v or "xxxx" in low)
+
+
+def secret_kind(s):
+    """The kind of secret the text seems to hold, or None."""
+    if len(s) < 8:
+        return None
+    s = _SECRET_DATA_URI.sub("", s)  # pictures inside an item: base64, never a token
+    for kind, rx in SECRET_SHAPES:
+        if rx.search(s):
+            return kind
+    for m in _SECRET_SK.finditer(s):
+        if _SECRET_SK_RUN.search(m.group(1)):
+            return "API key sk-…"
+    for m in _SECRET_JWT.finditer(s):
+        if m.group(1):
+            return "JWT"
+    for m in _SECRET_BEARER.finditer(s):
+        if _secret_real(m.group(1)):
+            return "Bearer token"
+    for m in _SECRET_URL.finditer(s):
+        pw, low = m.group(1), m.group(1).lower()
+        masked = low.startswith(_SECRET_REFS) or "…" in pw or "..." in pw or "***" in pw or not low.strip("x*") or low in _SECRET_WORDS
+        if not masked and m.group(2).lower() not in _SECRET_LOCAL:
+            return tr("heslo v adrese")
+    for m in _SECRET_NAMED.finditer(s):
+        if s[m.end():m.end() + 1] != "(" and _secret_real(m.group(1)):  # `token = make_token2(` is code, not a value
+            return tr("NÁZEV=hodnota")
+    return None
+
+
+def secret_in(value, path=""):
+    """(where, kind) of the first text in a JSON value that seems to hold a secret, or None."""
+    if isinstance(value, str):
+        kind = secret_kind(value)
+        return (path or "text", kind) if kind else None
+    if isinstance(value, dict):
+        for k, v in value.items():
+            where = f"{path}.{k}" if path else str(k)
+            kind = secret_kind(str(k))
+            hit = (where, kind) if kind else secret_in(v, where)
+            if hit:
+                return hit
+    elif isinstance(value, (list, tuple)):
+        for i, v in enumerate(value):
+            hit = secret_in(v, f"{path}[{i}]")
+            if hit:
+                return hit
+    return None
+
+
+def secret_check(body):
+    """Raises instead of sending a text that looks like a secret. Never prints the text itself."""
+    hit = secret_in(body)
+    if hit:
+        raise KokpitError(0, "looks_secret", tr("NEODESLÁNO — „{where}“ vypadá, že nese tajemství ({kind}). Tajemství do Kokpitu nepatří: "
+                                                "přepiš text bez něj (ukázku zkrať, např. kk_…) a pošli znovu.", where=hit[0], kind=hit[1]))
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     """Never follow a redirect — the Authorization header must not travel anywhere else."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -747,6 +856,8 @@ OPENER = urllib.request.build_opener(NoRedirect)
 
 def api(cfg, method, path, body=None, timeout=30):
     url, token = cfg
+    if body is not None and not path.startswith(SECRET_FREE):
+        secret_check(body)
     data = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(url + "/api/v1" + path, data=data, method=method, headers={
         "Authorization": "Bearer " + token, "Content-Type": "application/json", "User-Agent": "kokpit-client/1",
@@ -2950,6 +3061,7 @@ def main():
             if not msg.get("text"):
                 die(tr('kokpit.py say "text" …'))
             if imgs:
+                secret_check(msg)  # before a picture is uploaded for a message that will not be sent
                 msg["obrazky"] = [{"popis": "", "asset": upload(cfg, f)["asset"]} for f in imgs]
             r = api(cfg, "POST", "/messages", msg)
             print(tr("odesláno ({at})", at=r["created_at"]))
@@ -3052,7 +3164,7 @@ def main():
 
 
 # English for every tr() text (test_kokpit.py fails on a missing one). Markers the agent's rules key on stay Czech
-# with an English gloss: ZPRÁVA OD MAJITELE, ODPOVĚĎ MAJITELE, NEPŘEVZATO, NASTAVENÍ:.
+# with an English gloss: ZPRÁVA OD MAJITELE, ODPOVĚĎ MAJITELE, NEPŘEVZATO, NEODESLÁNO, NASTAVENÍ:.
 EN = {
     "{key}: jiný server než {url} — nevšímám si ho": "{key}: another server than {url} — ignored",
     "návod: {url}": "guide: {url}",
@@ -3272,6 +3384,12 @@ EN = {
     "přečteno {id}": "read {id}",
     "NEPŘEVZATO — odpověď se mezitím změnila nebo byla vzata zpět. Nic neprovádět.":
         "NEPŘEVZATO — NOT CLAIMED: the answer changed or was taken back meanwhile. Do nothing.",
+    "NEODESLÁNO — „{where}“ vypadá, že nese tajemství ({kind}). Tajemství do Kokpitu nepatří: "
+    "přepiš text bez něj (ukázku zkrať, např. kk_…) a pošli znovu.":
+        "NEODESLÁNO — NOT SENT: “{where}” looks like it holds a secret ({kind}). Secrets do not belong in Kokpit: "
+        "rewrite the text without it (shorten an example, e.g. kk_…) and send again.",
+    "heslo v adrese": "password in a URL",
+    "NÁZEV=hodnota": "NAME=value",
     'kokpit.py done KLÍČ "výsledek"': 'kokpit.py done KEY "result"',
     "hotovo {key}": "done {key}",
     "staženo {key}": "dropped {key}",

@@ -8,7 +8,7 @@ požadavku. JSON tam i zpět, `Cache-Control: no-store`. Chyby:
            "details": [{"path": "items[1].body.options[0].id", "message": "krátký řetězec …"}]}}
 ```
 
-Kódy: 400 (`invalid_*`, `invalid_json`), 401 `unauthorized`, 404 `not_found`, 409 (`conflict`, `not_claimed`,
+Kódy: 400 (`invalid_*`, `invalid_json`, `looks_secret` — text vypadá jako tajemství, nic se neuloží; `docs/bezpecnost.md`), 401 `unauthorized`, 404 `not_found`, 409 (`conflict`, `not_claimed`,
 `not_working`, `already_closed`, `locked`, `invalid_transition`, `martin_item`, `unknown_asset`, `owner_logo`), 413 (`too_large` — tělo > 2 MB,
 `limit_*` — stropy projektu), 429 `rate_limited`
 (+ `Retry-After`), 500 `server_error`.
