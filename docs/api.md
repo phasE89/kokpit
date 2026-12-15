@@ -37,6 +37,7 @@ nesmí. Hlídá to i databáze (`docs/bezpecnost.md`).
 | `GET /pending` | — | `{pending: [...]}` — zodpovězená rozhodnutí, návrhy s volbou **Udělat** (`type: "idea"`) (`answer`, `answer_label`, `answer_note`, `answered_at`) a Martinovy otevřené úkoly pro Clauda; u každého `model`, jen když ho Martin zvolil (níž „Kdo to udělá“) |
 | `POST /messages` | `{text, obrazky?, odkaz?, souvisi?, odpovedi?, odpoved_na?}` | 201 `{id, created_at}` — zpráva Martinovi (karta Zprávy) |
 | `POST /messages/{id}/seen` | — | `{id, seen: true}` — Martinova zpráva přečtená, z `/pending` zmizí (opakovaně 200) |
+| `POST /messages/{id}/answered` | — | `{id, answered: true}` — na vlastní otázku (zprávu s `odpovedi`) má relace odpověď: majiteli přestane čekat (opakovaně 200). 409 `not_answered`, dokud majitel od otázky nic nenapsal; 404, když to není otázka tohoto projektu |
 | `GET /assets/{id}` | — | 200 uložený obrázek (WebP) projektu; cizí/neexistující id = 404. Takhle `watch` stahuje obrázky z Martinových zpráv |
 | `POST /assets` | soubor obrázku (surové bajty, PNG/JPEG/WebP ≤ 4 MB) | 201 `{asset, width, height, bytes}` |
 | `POST /items/{key}/claim` | `{answered_at}` | odpověď k provedení (`answer`, `answer_label`, `answer_note`; u rozhodnutí i `co` a `text`, pokud je má — co majitel při volbě viděl, pro relaci, která rozhodnutí sama nepsala); 409 `not_claimed` = **nic neprovádět** |
@@ -99,11 +100,25 @@ Při čtení jde s odpovědí malý náhled, ať čtenář původní zprávu na�
 bez Markdownu, obrázek bez textu = „Obrázek“ / „2 obrázky“, konec „…“). V `GET /pending` je u Martinovy zprávy, která
 odpovídá (jinak pole chybí — starší klient ho ignoruje); stránka ho má v `body._odpoved_na`. Zpráva, na kterou se
 odpovídalo, mezitím zmizela (drží se posledních 1 000) = `{id, created_by: null, text: null}`. Rychlá odpověď
-(`odpovedi`) se pošle jako odpověď na zprávu, která ji nabídla. **Zpráva s `odpovedi` je otázka:** v kartě Zprávy
-zůstane zvýrazněná i s odpověďmi, dokud na ni majitel neodpoví (rychlou odpovědí, vlastní zprávou jako odpovědí na
-ni, nebo ji odloží tlačítkem „Jinak…“) — další zprávy relace ji nezavřou a relace ji zavřít nemůže. Posílej
-`odpovedi` jen tam, kde na odpověď opravdu čekáš. Klient: `kokpit.py say "…" --reply-to ID`
+(`odpovedi`) se pošle jako odpověď na zprávu, která ji nabídla. Klient: `kokpit.py say "…" --reply-to ID`
 (`--odpoved-na`); hlídač u takové zprávy vypíše řádek `odpověď na: <id> — tvoje zpráva | zpráva majitele: „…“`.
+
+### Otázka — zpráva s `odpovedi` (15. 12. 2026)
+
+**Zpráva s `odpovedi` je otázka:** v kartě Zprávy zůstane zvýrazněná i s odpověďmi, dokud na ni není odpověď. Další
+zprávy relace ji nezavřou a majitelova zpráva o něčem jiném taky ne. Zavře ji:
+
+- majitel — rychlou odpovědí nebo vlastní zprávou poslanou jako odpověď na ni (přijde s `odpoved_na` = ta otázka);
+- **relace, která se ptala** — `POST /messages/{id}/answered`, když vyhodnotí, že majitel odpověděl vlastní zprávou
+  bez vazby na otázku. Stránka sama nehádá, jestli zpráva odpovědí je (zakladatel: „má u té zprávy viset, dokud agent
+  nevyhodnotí, že jsem mu odpověděl, ať už zprávou, nebo tlačítkem“). Jde to až poté, co majitel od otázky v projektu
+  něco napsal (jinak 409 `not_answered` — otázku nejde vzít zpět bez odpovědi); do auditu jde `msg.question_answered`
+  bez textu.
+
+Aby relace věděla, co čeká: Martinova zpráva v `GET /pending` nese `otazky: [{id, text}]` — otázky relace položené
+před tou zprávou, které pořád čekají (nejstarší první, nejvýš tři nejnovější; `text` úryvek jako u `odpoved_na`; žádná
+nečeká = pole chybí, starší klient ho ignoruje). Hlídač je vypíše u zprávy řádkem `čeká tvoje otázka: <id> — „…“`;
+klient: `kokpit.py answered ID [ID…]`. Posílej `odpovedi` jen tam, kde na odpověď opravdu čekáš.
 
 ## Pravidla `PUT /items`
 

@@ -287,7 +287,7 @@ test("zprávy: odpověď na konkrétní zprávu — tlačítko u bubliny, lišta
   }
 });
 
-test("zprávy: otázka čeká — možnosti drží u zprávy i po dalších zprávách, při skrolování na ni vede upozornění, zavře ji odpověď nebo „Jinak…“", async ({ page, request }) => {
+test("zprávy: otázka čeká — možnosti drží u zprávy i po dalších zprávách a po jeho jiné zprávě, při skrolování na ni vede upozornění, zavře ji odpověď na ni nebo relace", async ({ page, request }) => {
   test.setTimeout(120_000);
   const token = await projectToken();
   const auth = { authorization: `Bearer ${token}` };
@@ -302,10 +302,12 @@ test("zprávy: otázka čeká — možnosti drží u zprávy i po dalších zpr�
     await sql.end();
     return r.answered_at !== null;
   };
-  const pendingMsg = async (text: string) => ((await (await request.get("/api/v1/pending", { headers: auth })).json()).pending as { type: string; text?: string; odpoved_na?: { id: string } }[])
+  const pendingMsg = async (text: string) => ((await (await request.get("/api/v1/pending", { headers: auth })).json()).pending as { type: string; text?: string; odpoved_na?: { id: string }; otazky?: { id: string }[] }[])
     .find((p) => p.type === "msg" && p.text === text);
   const q1 = await post({ text: "Otázka první: nasadit novou verzi ještě dnes?", odpovedi: ["Nasadit", "Počkat"] });
-  for (let i = 1; i <= 24; i++) await post({ text: `Průběžná zpráva ${i}: další drobnost je hotová.` });
+  // ten tall messages (six paragraphs each) push the question off the screen in any look — and stay few: the page
+  // shows the newest 50 and the test after this one counts on its own messages being among them
+  for (let i = 1; i <= 10; i++) await post({ text: [1, 2, 3, 4, 5, 6].map((k) => `Průběžná zpráva ${i}, odstavec ${k}: další drobnost je hotová.`).join("\n\n") });
 
   await login(page);
   await page.goto("/p/vyletnik/zpravy");
@@ -314,7 +316,7 @@ test("zprávy: otázka čeká — možnosti drží u zprávy i po dalších zpr�
   const msg1 = page.locator(`li.msg[data-mid="${q1}"]`);
   const pill = page.locator(".msgs-ask");
   const field = page.getByLabel("Zpráva pro Clauda");
-  // 24 messages later the question still waits: marked, with its replies and "Jinak…" on the bubble
+  // ten messages later the question still waits: marked, with its replies and "Jinak…" on the bubble
   await expect(msg1).toHaveClass(/\bask\b/);
   await expect(msg1).toContainText("Čeká na tvou odpověď");
   const group1 = msg1.getByRole("group", { name: "Rychlá odpověď" });
@@ -330,32 +332,75 @@ test("zprávy: otázka čeká — možnosti drží u zprávy i po dalších zpr�
   await expect(msg1).toBeInViewport();
   await expect(pill).toHaveCount(0); // one of the waiting ones is on the screen: its mark says it
 
-  // "Jinak…": the question stops waiting, the field answers it in his own words
+  // "Jinak…": the field is aimed at the question, for his own words — the question waits on until they are sent
+  // (owner 15. 12. 2026: "má u té zprávy viset, dokud agent nevyhodnotí, že jsem mu odpověděl")
   await group1.getByRole("button", { name: "Jinak…" }).click();
-  await expect(msg1).not.toHaveClass(/\bask\b/);
-  await expect(group1).toHaveCount(0);
-  await expect.poll(() => answered(q1)).toBe(true);
   const bar = page.locator(".msg-replyto");
   await expect(bar).toContainText("Otázka první: nasadit novou verzi ještě dnes?");
   if (!phone) await expect(field).toBeFocused();
+  await expect(msg1).toHaveClass(/\bask\b/);
+  await expect(group1.getByRole("button")).toHaveText(["Nasadit", "Počkat", "Jinak…"]);
+  expect(await answered(q1)).toBe(false);
+  // he changes his mind and takes the reply back (Escape in the field): nothing was answered
+  await field.press("Escape");
+  await expect(bar).toHaveCount(0);
+  await expect(msg1).toHaveClass(/\bask\b/);
+  expect(await answered(q1)).toBe(false);
+  // again, and this time he writes: the reply answers the question
+  await group1.getByRole("button", { name: "Jinak…" }).click();
+  await expect(bar).toContainText("Otázka první: nasadit novou verzi ještě dnes?");
   await field.fill("Nasaď až zítra ráno.");
   await page.getByRole("button", { name: "Odeslat" }).click();
   await expect(page.locator("li.msg.me").last().locator(".msg-quote")).toContainText("Otázka první");
+  await expect(msg1).not.toHaveClass(/\bask\b/);
+  await expect(group1).toHaveCount(0);
+  await expect.poll(() => answered(q1)).toBe(true);
   await expect.poll(async () => (await pendingMsg("Nasaď až zítra ráno."))?.odpoved_na?.id).toBe(q1);
 
-  // a question right above the field: what he writes without picking a message answers it
+  // a question right above the field, and he writes about something else without picking it: no answer to it — it
+  // waits on, marked and with its replies (owner 15. 12. 2026: "když to ignoruju a nezodpovím, tak se otázka změní
+  // na normální zprávu; chci, aby mě to otravovalo, dokud neodpovím")
   const q2 = await post({ text: "Otázka druhá: poslat i shrnutí e-mailem?", odpovedi: ["Poslat", "Neposílat"] });
   await page.reload();
   await page.waitForLoadState("networkidle");
   const msg2 = page.locator(`li.msg[data-mid="${q2}"]`);
+  const group2 = msg2.getByRole("group", { name: "Rychlá odpověď" });
   await expect(msg2).toHaveClass(/\bask\b/);
   await expect(msg1).not.toHaveClass(/\bask\b/); // answered stays answered after a reload
-  await field.fill("Pošli, ale až večer.");
+  await field.fill("Mimochodem, koukni prosím na kalendář.");
   await page.getByRole("button", { name: "Odeslat" }).click();
-  await expect(page.locator("li.msg.me").last().locator(".msg-quote")).toContainText("Otázka druhá");
-  await expect(msg2).not.toHaveClass(/\bask\b/);
-  await expect.poll(() => answered(q2)).toBe(true);
-  await expect.poll(async () => (await pendingMsg("Pošli, ale až večer."))?.odpoved_na?.id).toBe(q2);
+  const aside = page.locator("li.msg.me", { hasText: "Mimochodem, koukni prosím na kalendář." });
+  await expect(aside).toBeVisible();
+  await expect(aside.locator(".msg-quote")).toHaveCount(0); // sent as a message of its own, not as a reply to the question
+  await expect.poll(async () => !!(await pendingMsg("Mimochodem, koukni prosím na kalendář."))).toBe(true);
+  expect((await pendingMsg("Mimochodem, koukni prosím na kalendář."))?.odpoved_na).toBeUndefined();
+  expect(await answered(q2)).toBe(false);
+  await expect(msg2).toHaveClass(/\bask\b/);
+  await expect(group2.getByRole("button")).toHaveText(["Poslat", "Neposílat", "Jinak…"]);
+  // still so after the page asks the server again
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  await expect(msg2).toHaveClass(/\bask\b/);
+  await expect(msg2).toContainText("Čeká na tvou odpověď");
+  // the session sees the waiting question with his message (/pending) and judges it: this one was no answer
+  // (with whatever else still waits in the project; the question he answered is not among them)
+  const waiting = (await pendingMsg("Mimochodem, koukni prosím na kalendář."))?.otazky?.map((x) => x.id) ?? [];
+  expect(waiting).toContain(q2);
+  expect(waiting).not.toContain(q1);
+  // his own words that do answer it, again without picking the question: still marked on the page …
+  await field.fill("A to shrnutí pošli, ale až večer.");
+  await page.getByRole("button", { name: "Odeslat" }).click();
+  const own = page.locator("li.msg.me", { hasText: "A to shrnutí pošli, ale až večer." });
+  await expect(own).toBeVisible();
+  await expect(own.locator(".msg-quote")).toHaveCount(0);
+  await expect(msg2).toHaveClass(/\bask\b/);
+  expect(await answered(q2)).toBe(false);
+  // … until the session says it has its answer: the page follows with its next question to the server, by itself
+  expect((await request.post(`/api/v1/messages/${q2}/answered`, { headers: auth })).status()).toBe(200);
+  await expect(msg2).not.toHaveClass(/\bask\b/, { timeout: 30_000 });
+  await expect(group2).toHaveCount(0);
+  await expect(msg2).toContainText("Otázka druhá: poslat i shrnutí e-mailem?"); // a plain bubble now, still there
+  expect(await answered(q2)).toBe(true);
 
   // a quick reply answers the question too, also when more messages came after it
   const q3 = await post({ text: "Otázka třetí: smazat starý koncept?", odpovedi: ["Smazat", "Nechat"] });

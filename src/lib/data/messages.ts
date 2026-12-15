@@ -4,13 +4,17 @@
  * reads. The session guard (002, 005) refuses a session writing, changing or deleting Martin's messages.
  *
  * A question (migration 031): a session's message with quick replies (`body.odpovedi`) waits on Martin until
- * `answered_at` is set — by his reply to it (a quick reply or his own words) or by "Jinak…" (`closeQuestion`). Only he
- * can set it (the actor guard); more messages from the session never close it.
+ * `answered_at` is set. Two things set it: his reply to it (a quick reply, or his own words sent as a reply — "Jinak…"
+ * or "Odpovědět" on its bubble), and the session itself once it has judged a message of his an answer
+ * (`markAnsweredByClaude`, migration 032) — a message he writes without picking the question closes nothing by
+ * itself, and the session can close a question only after he wrote something since it was asked. More messages from
+ * the session never close it (owner 15. 12. 2026: "má u té zprávy viset, dokud agent nevyhodnotí, že jsem mu
+ * odpověděl, ať už zprávou, nebo tlačítkem").
  */
 import { eventOfMessage, type PushEvent } from "../push/events.ts";
 import type { Q, Sql } from "../db.ts";
 import { ITEM_COLS, toItem } from "./rows.ts";
-import { asProject } from "./items.ts";
+import { actorOf, asProject } from "./items.ts";
 import { audit } from "./audit.ts";
 import { bad, conflict, notFound } from "../errors.ts";
 import { cleanLine, cleanText } from "../text.ts";
@@ -67,19 +71,27 @@ export async function openQuestions(sql: Q, projectId: string): Promise<{ id: st
 }
 
 /**
- * "Jinak…" on a question: Martin answers it some other way (his own words, later, not at all) — it stops waiting on
- * him. Idempotent (the audit notes only the time it really closed); a message that is not a question of this project = 404.
+ * POST /api/v1/messages/{id}/answered — the session has judged that Martin answered its question in his own words
+ * (a message that is no reply to it): the question stops waiting on him. Refused (409) while he has written nothing in
+ * the project since the question was asked — a session cannot take a question back unanswered. Idempotent (the audit
+ * notes only the time it really closed); a message that is not a question of this project = 404.
  */
-export async function closeQuestion(sql: Sql, projectId: string, id: unknown, ip: string | null = null): Promise<{ id: string }> {
-  if (!UUID.test(projectId) || typeof id !== "string" || !UUID.test(id)) throw notFound();
-  return sql.begin(async (tx) => {
-    const [q] = await tx`select 1 from items where id = ${id}::uuid and project_id = ${projectId} and kind = 'msg' and created_by = 'claude'
-      and body->'odpovedi'->0 is not null`;
+export async function markAnsweredByClaude(sql: Sql, project: Project, id: string) {
+  if (!UUID.test(id)) throw notFound();
+  return asProject(sql, project, async (tx) => {
+    const [q] = await tx`select q.answered_at is null as waits,
+        exists (select 1 from items m where m.project_id = q.project_id and m.kind = 'msg' and m.created_by = 'martin'
+                and m.created_at > q.created_at) as said
+      from items q where q.id = ${id}::uuid and q.project_id = ${project.id} and q.kind = 'msg' and q.created_by = 'claude'
+        and q.body->'odpovedi'->0 is not null`;
     if (!q) throw notFound(t("Taková otázka tu není."));
-    const closed = await tx`update items set answered_at = now() where id = ${id}::uuid and ${OPEN_QUESTION(tx, projectId)} returning id`;
-    if (closed.length) await audit(tx, { actor: "martin", action: "msg.question_aside", projectId, ip });
-    return { id };
-  }) as Promise<{ id: string }>;
+    if (q.waits) {
+      if (!q.said) throw conflict("not_answered", t("Majitel od té otázky nic nenapsal — zavře ji až jeho odpověď."));
+      const closed = await tx`update items set answered_at = now() where id = ${id}::uuid and ${OPEN_QUESTION(tx, project.id)} returning id`;
+      if (closed.length) await audit(tx, { actor: actorOf(project), action: "msg.question_answered", projectId: project.id });
+    }
+    return { id, answered: true };
+  });
 }
 
 /** POST /api/v1/messages — Claude writes to Martin. */
@@ -210,8 +222,44 @@ export async function itemThread(sql: Sql, projectId: string, key: string): Prom
 }
 
 /** Martin opened the Zprávy tab: Claude's messages until now are read. */
-export async function markMessagesRead(sql: Sql, projectId: string) {
+/**
+ * Martin has seen the project's messages. `upTo` = the id of the newest message his page has shown: read reaches to
+ * that message and never back — not to "now". The call may arrive late (the page's requests queue up, a slow
+ * network), and a message that came meanwhile was never on his screen: with "now" it counted as read and nothing
+ * told him about it (owner 15. 12. 2026: "jako by se ty nové zprávy hned přečetly"). Without `upTo`: now, as before.
+ */
+export async function markMessagesRead(sql: Sql, projectId: string, upTo: unknown = null) {
   if (!UUID.test(projectId)) throw notFound();
-  await sql`update projects set messages_seen_at = now() where id = ${projectId}`;
+  if (upTo === null || upTo === undefined) {
+    await sql`update projects set messages_seen_at = now() where id = ${projectId}`;
+    return {};
+  }
+  if (typeof upTo !== "string" || !UUID.test(upTo)) throw notFound();
+  await sql`update projects p set messages_seen_at = m.created_at from items m
+    where p.id = ${projectId} and m.id = ${upTo}::uuid and m.project_id = p.id and m.kind = 'msg'
+      and (p.messages_seen_at is null or p.messages_seen_at < m.created_at)`;
   return {};
+}
+
+/** A project's unread messages (the session's, after Martin's last look) — the same count as the page data carries. */
+export async function unreadMessages(sql: Q, projectId: string): Promise<number> {
+  if (!UUID.test(projectId)) throw notFound();
+  const [r] = await sql`select count(*)::int as n from items m join projects p on p.id = m.project_id
+    where p.id = ${projectId} and m.kind = 'msg' and m.created_by = 'claude'
+      and m.created_at > coalesce(p.messages_seen_at, '-infinity'::timestamptz)`;
+  return Number(r?.n ?? 0);
+}
+
+/**
+ * Unread messages of every active project and the database's time of the count — asked every 15 s by the open page
+ * (with the work settings), so a message in a project he has left shows on that project within seconds, not with
+ * the page data two minutes later.
+ */
+export async function unreadByProject(sql: Q): Promise<{ now: string; unread: Record<string, number> }> {
+  const [r] = await sql`select now() as now, coalesce(jsonb_object_agg(x.id, x.n), '{}'::jsonb) as unread from (
+      select p.id::text as id,
+        (select count(*)::int from items m where m.project_id = p.id and m.kind = 'msg' and m.created_by = 'claude'
+           and m.created_at > coalesce(p.messages_seen_at, '-infinity'::timestamptz)) as n
+      from projects p where p.archived_at is null) x`;
+  return { now: new Date(r.now as string).toISOString(), unread: r.unread as Record<string, number> };
 }

@@ -208,6 +208,12 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
   const [items, apply] = useOptimistic(all, reduce);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [msgsRead, setMsgsRead] = useState<Record<string, string>>({});
+  // Unread messages per project as the 15 s poll counted them (`at` = the database's time of the count): newer than the
+  // page data they win, so a message in a project he is not looking at shows on it within seconds (the page data
+  // comes every 2 minutes, and never while he is typing — owner 15. 12. 2026: "neupozorní mě to na novou zprávu").
+  const [liveUnread, setLiveUnread] = useState<{ at: string; n: Record<string, number> } | null>(null);
+  // when he read a project's messages here (this device's clock): a count asked for before that is old news
+  const readAt = useRef<Record<string, number>>({});
   // Work settings changed here or seen by the poll; the page data (projects[].work) is the base, the newer one wins.
   const [workSeen, setWorkSeen] = useState<Record<string, WorkSettings>>({});
   const [progress, setProgress] = useState<Progress[] | null>(null);
@@ -311,10 +317,15 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     const ask = async () => {
       if (document.visibilityState !== "visible") return;
       let r: Awaited<ReturnType<typeof workSettingsAction>>;
+      const asked = Date.now();
       try { r = await workSettingsAction(); } catch { return; }
       if (off || !r.ok) return;
       const got = r.work;
       const pr = r.progress;
+      // what he has read since this was asked is read, whatever the (older) count says
+      const n = Object.fromEntries(Object.entries(r.unread).map(([pid, c]) => [pid, (readAt.current[pid] ?? 0) >= asked ? 0 : c]));
+      const at = r.unreadAt;
+      setLiveUnread((cur) => (cur && cur.at === at ? cur : { at, n }));
       setProgress((cur) => (cur && JSON.stringify(cur) === JSON.stringify(pr) ? cur : pr));
       setWorkSeen((cur) => {
         const out = { ...cur };
@@ -426,6 +437,11 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     else window.history.pushState(null, "", url);
     if (!opts?.keepScroll) window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   };
+
+  // the newer of the two counts of unread messages: the 15 s poll's, or the page data's (`unreadSrc` names it, so
+  // "read here" holds exactly until a newer count comes)
+  const live = liveUnread && Date.parse(liveUnread.at) > Date.parse(data.now) ? liveUnread : null;
+  const unreadSrc = live ? live.at : data.now;
 
   const value: Ctx = {
     now, today: pragueDay(now), projects, active, items, byId, errors, route, go, refreshing, loadedAt: data.now,
@@ -550,8 +566,8 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
         setIdeas((x) => ({ ...x, [pid]: r.ok ? r.items : "error" }));
       });
     },
-    unreadMsgs: (pid) => (msgsRead[pid] === data.now ? 0 : byId.get(pid)?.project.unreadMsgs ?? 0),
-    markMsgsRead: (pid) => setMsgsRead((m) => (m[pid] === data.now ? m : { ...m, [pid]: data.now })),
+    unreadMsgs: (pid) => (msgsRead[pid] === unreadSrc ? 0 : live ? live.n[pid] ?? 0 : byId.get(pid)?.project.unreadMsgs ?? 0),
+    markMsgsRead: (pid) => { readAt.current[pid] = Date.now(); setMsgsRead((m) => (m[pid] === unreadSrc ? m : { ...m, [pid]: unreadSrc })); },
     answerIdea: async (it, answer, note, settings) => {
       const model = answer === "udelat" ? settings?.model ?? null : null;
       const effort = answer === "udelat" ? settings?.effort ?? null : null;

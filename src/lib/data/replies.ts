@@ -59,3 +59,27 @@ export async function withReplies(sql: Q, projectId: string, items: Item[]): Pro
     return id && by.has(id) ? { ...i, body: { ...i.body, _odpoved_na: by.get(id) } } : i;
   });
 }
+
+const ASK_HINTS = 3;
+
+/**
+ * The session's own questions that still wait on Martin, for each of his messages not yet seen by it (/pending):
+ * `{<message id>: [{id, text}]}` — the questions asked before that message, oldest first, the newest ASK_HINTS of
+ * them. The watcher shows them with the message, so the session can say whether it has its answer.
+ */
+export async function waitingQuestionsFor(sql: Q, projectId: string, messageIds: string[]): Promise<Map<string, { id: string; text: string }[]>> {
+  const out = new Map<string, { id: string; text: string }[]>();
+  const ids = messageIds.filter((x) => MSG_ID_RE.test(x));
+  if (!ids.length) return out;
+  const rows = await sql`select m.id::text as mid, q.id::text as qid, q.title, q.body->>'text' as text
+    from items m join items q on q.project_id = m.project_id and q.kind = 'msg' and q.created_by = 'claude' and q.answered_at is null
+      and q.body->'odpovedi'->0 is not null and q.created_at < m.created_at
+    where m.project_id = ${projectId} and m.id = any(${ids}::uuid[]) and m.kind = 'msg' and m.created_by = 'martin'
+    order by q.created_at`;
+  for (const r of rows) {
+    const list = out.get(String(r.mid)) ?? [];
+    list.push({ id: String(r.qid), text: replySnippet(r.text ?? r.title) });
+    out.set(String(r.mid), list.slice(-ASK_HINTS));
+  }
+  return out;
+}

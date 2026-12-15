@@ -493,8 +493,18 @@ $K say "Done, preview here." --link https://example.com/preview --link-label "Pr
   (`"body": {"mail": {...}, "options": [...]}`).
 - Keep it short (a few sentences, bullets). Quick replies (`--replies`, ≤ 4) only where a tap is enough.
 - A message with `--replies` is a **question**: it stays highlighted in the owner's Messages, buttons included, until
-  they answer it (or put it aside with "Other…") — your later messages do not close it. Use them only where you really
-  wait for an answer; send a plain notice without them.
+  it has an answer — your later messages do not close it, nor does a message of the owner's about something else.
+  What closes it: the owner tapping a button, or their reply to that very message (it arrives with the line
+  `reply to: <id> — your message`). So use `--replies` only where you really wait for an answer; send a plain notice
+  without them.
+- **The owner answered in a message of their own, not with a button.** Whether such a message answers the question
+  Kokpit does not guess: **you decide**, who asked. While a question of yours waits, the watcher prints
+  `your question waits: <id> — “snippet”` with every message of the owner's (in `/pending` the field
+  `otazky: [{id, text}]` — the questions asked before that message, the newest three at most). If the message answers
+  the question, close it: `$K answered <the question's id>` — it stops being highlighted for the owner. If it does
+  not, leave it waiting (and feel free to ask again, differently). Closing works only after the owner wrote something
+  since the question: before that it returns 409 `not_answered` (the client: `NOT CLOSED`, exit code 3) — a question
+  cannot be taken back unanswered. Closing it again is fine (200).
 - No passwords, e-mails, phone numbers or contents of private messages (as everywhere in Kokpit).
 
 ### Progress of the work on a message (`progress`)

@@ -147,6 +147,11 @@ Otázka pro každou cestu API: **nemůže se něco, co zapsala relace, tvářit 
 - Totéž hlídá **databáze**: API zapisuje v transakci s `set_config('kokpit.actor', 'token:<projekt>', true)` a trigger
   (`002_actor_guard.sql`) u tohoto aktéra odmítne změnu Martinovy položky mimo stav a výsledek, insert s
   `created_by = 'martin'`, změnu autora/druhu/klíče, zápis odpovědi a stav `answered` jinak než vrácením převzetí.
+  Jediná výjimka ze „zápisu odpovědi“ (`032_session_closes_question.sql`): relace smí zapsat `answered_at` na **vlastní
+  čekající otázku** (zpráva relace s `odpovedi`, projekt aktéra, `answered_at` dosud prázdné) a v tom samém zápisu na ní
+  nezměnit nic jiného — sloupec tam znamená „přestala čekat“, ne majitelovo slovo. `answer`, `answer_note`, stav
+  `answered` i `answered_at` rozhodnutí a návrhu zůstávají jen majiteli. Kód navíc žádá, aby majitel od otázky
+  v projektu něco napsal (409 `not_answered`), a zavření jde do auditu (`msg.question_answered`).
 - Odpověď nepřežije své rozhodnutí: kdykoli rozhodnutí opustí `answered` jinam než do `working`, nebo se vrátí do
   `open`, odpověď se smaže (`answered → working → done` ji nechá jako záznam provedeného).
 - **Model** (`items.model`, „kdo to udělá“, `fable` = svolení k nejdražšímu modelu) je slovo majitele stejně jako odpověď:

@@ -216,17 +216,50 @@ plochy, zákazy), `typeset.md`. Vynecháno: landing-page (nabídka, konverze, CT
   linkou čipy odpovědí a jako poslední tichý čip **„Jinak…“** (čárkovaný, bez výplně). Noční stůl: žlutý lístek na
   stránce, odpovědi mosazné štítky, „Jinak…“ psané inkoustem s tečkovaným podtržením; Tabulka: buňka s výplní
   zvýraznění a silným okrajem. Text na podkladu drží kontrast ≥ 4,5 : 1 ve všech vzhledech.
-- **Co otázku zavře**: klepnutí na rychlou odpověď (pošle se jako odpověď na ni), vlastní zpráva poslaná jako odpověď
-  na ni („Odpovědět“ u bubliny), vlastní zpráva bez vybraného cíle, když je otázka poslední zprávou vlákna (pošle se
-  jako odpověď na ni — tak to na obrazovce vždy vypadalo), a **„Jinak…“**: otázka přestane čekat hned, pole dostane
-  fokus a cíl odpovědi je ta otázka (odpověď vlastními slovy, nebo žádná). Další zprávy relace ji nezavřou a relace ji
-  zavřít nemůže (stráž v databázi: `answered_at` zapisuje jen majitel).
+- **Co otázku zavře** (zakladatel 15. 12. 2026 večer: „má u té zprávy viset, dokud agent nevyhodnotí, že jsem mu
+  odpověděl, ať už zprávou, nebo tlačítkem“):
+  1. klepnutí na rychlou odpověď (pošle se jako odpověď na ni);
+  2. vlastní zpráva poslaná jako odpověď na ni — „Odpovědět“ u bubliny, nebo čip **„Jinak…“**, který jen zamíří pole
+     na tu otázku (fokus, lišta „Odpověď na: …“). Otázka čeká dál, dokud se ta odpověď neodešle; zrušená lišta =
+     pořád čeká. (Pár hodin „Jinak…“ zavíralo otázku už klepnutím — tedy i bez odpovědi.)
+  3. **relace, která se ptala**, jakmile vyhodnotí, že na otázku odpověděl vlastní zprávou bez vazby na ni
+     (`POST /api/v1/messages/{id}/answered`, klient `kokpit.py answered <id>`; migrace 032). Stránka se to dozví
+     s dalším dotazem na nové zprávy (`asks`) a bublina zešedne v obyčejnou. Jde to až poté, co od otázky něco
+     napsal — relace otázku nevezme zpět bez odpovědi.
+  Další zprávy relace ji nezavřou.
+- **Co ji nezavře: zpráva napsaná do pole bez vybrané otázky**, ani když je otázka poslední zprávou vlákna. Pár hodin
+  (15. 12. 2026) se taková zpráva posílala jako odpověď na otázku nad polem; zakladatel téhož dne: „když to ignoruju
+  a nezodpovím, tak se otázka změní na normální zprávu — chci, aby mě to otravovalo, dokud neodpovím“. V datech to
+  bylo vidět: otázku zavřel text o něčem jiném, jednou odeslaný 8 vteřin po jejím příchodu (psal ho dřív, než přišla).
+  Stránka proto nikdy sama nerozhoduje, že zpráva je odpověď: buď to řekne on (bod 1 a 2), nebo relace (bod 3).
 - **Upozornění při skrolování**: čeká-li otázka a žádná z čekajících není na obrazovce (mezi horními lištami a polem,
   aspoň 28 px z ní), svítí nad polem jantarová pilulka „↑ Čeká na tebe otázka“ / „Čekají na tebe 3 otázky“ (`.msgs-ask`,
   vedle „↓ Nová zpráva“; šipka ukazuje směr k nejbližší). Klepnutí posune nejbližší doprostřed obrazovky a krátce ji
   orámuje (`.msg.flash`); starší než načtená stránka = donačtou se starší. Je-li některá čekající vidět, pilulka
   zmizí — její bublina mluví sama.
 - Vlákno v detailu položky otázky neznačí (stejná zpráva je značená ve Zprávách).
+
+### Zpráva v projektu, ze kterého odešel (15. 12. 2026, zakladatel: „neupozorní mě to na novou zprávu v předchozím — jako by se ty nové zprávy hned přečetly“)
+
+Tři příčiny, tři opravy:
+
+- **Počty nepřečtených chodily jen s daty stránky** — jednou za 2 minuty, a vůbec ne, dokud má fokus textové pole.
+  Kdo se do projektu vrátil dřív, našel zprávu bez bubliny i bez čáry „Nové“. Teď je nese 15s dotaz, kterým se stránka
+  ptá na nastavení práce a průběh (`workSettingsAction` → `unread`, `unreadAt` = čas databáze): bublina u projektu,
+  číslo na kartě i v titulku okna se objeví do pár vteřin. Platí novější z obou zdrojů (data stránky / dotaz);
+  „přečteno tady“ drží přesně do příchodu novějšího počtu a počet vyžádaný před přečtením se nebere.
+- **Karta Zprávy se při přechodu mezi projekty nevytvářela znovu** (stejné místo ve stromu, směrování přes
+  `pushState`): na okamžik ukázala zprávy předchozího projektu a nesla si jeho „kolik bylo nepřečtených při
+  otevření“ — nové zprávy se pak označily za přečtené hned a bez čáry. Teď má každý projekt kartu vlastní (`key`),
+  první stránka zpráv nese `unread` (server je spočítá s tím samým seznamem), takže čára „Nové“ stojí, i když
+  bublina ještě nestihla přijít, a odpověď dotazu, která dorazí po opuštění karty, nic neukáže ani neoznačí.
+- **„Přečteno“ znamenalo „teď“ na serveru.** Volání ale může dorazit pozdě (požadavky stránky jdou za sebou, pomalá
+  síť) a zpráva, která mezitím přišla, se spolkla, aniž byla na obrazovce. Stránka teď posílá id nejnovější zprávy,
+  kterou ukázala (`messagesReadAction(projekt, id)`), a `messages_seen_at` se posune jen k ní a nikdy zpět.
+
+Vedlejší účinek: číslo na kartě Zprávy teď přijde i tomu, kdo ve Zprávách čte starší zprávy. V úzkém okně s mnoha
+kartami zalomí řadu karet na dva řádky (to dělalo vždy, jen později); čtená zpráva na obrazovce zůstane na místě
+(`e2e/posun.spec.ts` měří ji, ne `scrollY`).
 
 ### Odpověď na konkrétní zprávu (8. 12. 2026, zakladatel: „nenápadné tlačítko odpovědět jako v Messengeru“)
 
@@ -500,6 +533,14 @@ na telefonu nad spodní lištou, s vysunutou klávesnicí těsně nad ní (`--kb
 sloupci zpráv, v detailu dole v panelu. Starší zprávy se posouvají nad ním. Pole roste s textem jen do rozumné výšky
 (telefon nejvýš 30 % výšky / 200 px, počítač 260 px), pak se posouvá uvnitř. „↓ Nová zpráva“ sedí těsně nad polem. Po
 odeslání se vždy sjede dolů na vlastní zprávu (až po vykreslení — dřív posun občas skončil o zprávu výš).
+
+**Lišta se nevrací pod stisknutým ukazatelem (15. 12. 2026).** Dokud má pole fokus, spodní lišta na telefonu ustoupí
+(`html[data-kb]`) a pole sedí dole. Stisk myší na „Odeslat“ (dotykový notebook; každé `click()` v e2e) vezme poli
+fokus hned při stisku — prst až po zvednutí. Lišta se vracela s dalším snímkem, pole i tlačítko uskočily o její výšku
+(63 px) a puštění o pár snímků později tlačítko minulo: žádný klik, nic se neodeslalo. V e2e se to pod zátěží stroje
+projevovalo jako náhodně „ztracený“ klik na telefonu. Teď návrat lišty počká na puštění ukazatele (`pointerup` /
+`pointercancel`), nejdéle 800 ms — stisk, který se nikdy nepustí, lištu natrvalo neschová. Dotyk se nemění
+(`e2e/nove.spec.ts`, „stisk na Odeslat“).
 
 ## Vzhled u účtu a ikona aplikace (4. 12. 2026, zakladatel: „při updatu se mi na mobilu vrátilo theme“)
 

@@ -30,7 +30,7 @@ import type { Sql } from "@/lib/db";
 import { approveConnect, freeSlug, getConnect, refuseConnect, type ConnectRequest } from "@/lib/data/connect";
 import { cleanLine } from "@/lib/text";
 import { itemDetail, itemFull, projectHistory, projectIdeas, projectLog, type TrailEntry } from "@/lib/data/load";
-import { closeQuestion, itemThread, listMessages, markMessagesRead, openQuestions, postMartinMessage, seenMessages } from "@/lib/data/messages";
+import { itemThread, listMessages, markMessagesRead, openQuestions, postMartinMessage, seenMessages, unreadByProject, unreadMessages } from "@/lib/data/messages";
 import type { Item, Series } from "@/lib/model";
 import { validateProject } from "@/lib/validate";
 import { KokpitError } from "@/lib/errors";
@@ -307,19 +307,18 @@ export async function ideasAction(projectId: string): Promise<Result<{ items: It
  * Zprávy: a page of messages (or what is newer than `after` — the poll) and the recent limit events. `open` = ids of
  * Martin's messages the tab still shows as waiting: `seen` says which of them the session has read since (the 👍).
  */
-export async function messagesAction(projectId: string, opt: { before?: string | null; after?: string | null; open?: string[] | null } = {}): Promise<Result<{ items: Item[]; more: boolean; limits: LimitEvent[]; seen: { id: string; at: string }[]; asks: { id: string; at: string }[] }>> {
+export async function messagesAction(projectId: string, opt: { before?: string | null; after?: string | null; open?: string[] | null } = {}): Promise<Result<{ items: Item[]; more: boolean; limits: LimitEvent[]; seen: { id: string; at: string }[]; asks: { id: string; at: string }[]; unread?: number }>> {
   return run(async () => {
     const sql = getSql();
+    const first = !opt.before && !opt.after;
+    // `unread` (the newest page only): how many of the session's messages he has not seen — counted before the list is
+    // read, so the page marks them as new whatever the page data (minutes old) says
+    const unread = first ? await unreadMessages(sql, projectId) : undefined;
     const list = await listMessages(sql, projectId, { before: opt.before, after: opt.after });
     const seen = opt.open?.length ? await seenMessages(sql, projectId, opt.open) : [];
     // `asks`: the session's questions that still wait on him, whole project (also older than the loaded page)
-    return { ...list, limits: await recentLimits(sql), seen, asks: await openQuestions(sql, projectId) };
+    return { ...list, limits: await recentLimits(sql), seen, asks: await openQuestions(sql, projectId), ...(first ? { unread } : {}) };
   }, false, false);
-}
-
-/** "Jinak…" on a question in Zprávy: it stops waiting on him (he answers in his own words, or not at all). */
-export async function closeQuestionAction(projectId: string, id: string): Promise<Result> {
-  return run(async (ip) => { await closeQuestion(getSql(), projectId, id, ip); return {}; }, false);
 }
 
 /** Show (and push) the 90 % warning of a Claude limit too (default off: only "vyčerpán" and "obnoven"). */
@@ -356,8 +355,9 @@ export async function uploadMessageImageAction(projectId: string, form: FormData
   }, false);
 }
 
-export async function messagesReadAction(projectId: string): Promise<Result> {
-  return run(async () => markMessagesRead(getSql(), projectId), false);
+/** He has seen the project's messages up to `upTo` (the newest message his page has shown; see markMessagesRead). */
+export async function messagesReadAction(projectId: string, upTo: string | null = null): Promise<Result> {
+  return run(async () => markMessagesRead(getSql(), projectId, upTo), false);
 }
 
 /** Push notifications for a project on or off (Martin's devices all at once). */
@@ -385,13 +385,16 @@ export async function setWorkSettingsAction(projectId: string, settings: { model
   return run(async (ip) => ({ work: await setWorkSettings(getSql(), projectId, settings, ip) }), false);
 }
 
-/** Every active project's work settings — the page asks every few seconds while visible (another device may switch). */
-/** Polled every 15 s: the work settings of every project and how the work on Martin's messages is going (016). */
+/**
+ * Polled every 15 s while the page is visible: the work settings of every project (another device may switch), how the
+ * work on Martin's messages is going (016) and every project's unread messages (`unread`, counted at `unreadAt`) — a
+ * message in a project he has left shows on it within seconds, not with the page data two minutes later.
+ */
 export async function workSettingsAction() {
   return run(async () => {
     const sql = getSql();
-    const [work, progress] = await Promise.all([listWorkSettings(sql), listProgress(sql)]);
-    return { work, progress };
+    const [work, progress, counts] = await Promise.all([listWorkSettings(sql), listProgress(sql), unreadByProject(sql)]);
+    return { work, progress, unread: counts.unread, unreadAt: counts.now };
   }, false, false);
 }
 

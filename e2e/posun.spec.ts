@@ -41,12 +41,18 @@ test("zprávy: odscrollováno nahoru → nic neskočí, „↓ Nová zpráva“,
   // scroll up and read an older message
   await page.evaluate(() => window.scrollTo(0, 200));
   await page.waitForTimeout(500);
-  const y0 = await page.evaluate(() => window.scrollY);
+  // "nothing jumps" = the message he is reading stays where it is on the screen. (Not `scrollY`: the count of unread
+  // messages now reaches the tab within seconds, and where its badge wraps the row of tabs — a narrow window, many
+  // tabs — the page above grows and the browser moves the scroll offset by exactly that to hold the view.)
+  const reading = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("li.msg")]
+    .find((e) => { const r = e.getBoundingClientRect(); return r.top > 160 && r.bottom < window.innerHeight - 160; })!.dataset.mid as string);
+  const where = () => page.locator(`li.msg[data-mid="${reading}"]`).evaluate((el) => el.getBoundingClientRect().top);
+  const y0 = await where();
   // the board refreshes its clock every 30 s and messages every 20 s: neither may move the position
   await say("Nová zpráva, zatímco čteš starší.");
   await expect(page.locator(".msgs-new")).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(".msgs-new")).toHaveText(/Nová zpráva/);
-  expect(Math.abs((await page.evaluate(() => window.scrollY)) - y0)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await where()) - y0)).toBeLessThanOrEqual(2);
   // the field stays docked at the bottom while reading older messages; the pill sits right above it
   const field = page.locator(".msgs-dock textarea").first();
   await expect(field).toBeInViewport();
@@ -60,10 +66,10 @@ test("zprávy: odscrollováno nahoru → nic neskočí, „↓ Nová zpráva“,
   await field.fill("");
   expect(await read()).toBe(false); // arrived, but not seen yet
   await page.waitForTimeout(12_000); // past the next clock tick
-  expect(Math.abs((await page.evaluate(() => window.scrollY)) - y0)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await where()) - y0)).toBeLessThanOrEqual(2);
   await say("A ještě jedna.");
   await expect(page.locator(".msgs-new")).toHaveText(/2 nové/, { timeout: 30_000 });
-  expect(Math.abs((await page.evaluate(() => window.scrollY)) - y0)).toBeLessThanOrEqual(2);
+  expect(Math.abs((await where()) - y0)).toBeLessThanOrEqual(2);
   // a tap goes down, the pill goes away, now read
   await page.locator(".msgs-new").click();
   await expect(page.locator("li.msg", { hasText: "A ještě jedna." })).toBeInViewport();

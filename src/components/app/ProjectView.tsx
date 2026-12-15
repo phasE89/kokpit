@@ -99,7 +99,9 @@ export function ProjectView({ p, tab: asked }: { p: ProjectData; tab: Tab }) {
       <div className="wrap" role="tabpanel" aria-label={t(TAB_LABEL[tab])} style={{ paddingTop: 18 }}>
         {tab === "ted" && <PermitCards projectId={p.project.id} />}
         {tab === "ted" && (setup ? <SetupPanel p={p} state={setup} /> : isDesk(look) ? <Desk p={p} /> : <Now p={p} />)}
-        {tab === "zpravy" && <Messages p={p} />}
+        {/* a tab of its own per project (the key): the list, the "Nové" line and what counts as read never come along
+            from the project he was in before */}
+        {tab === "zpravy" && <Messages key={p.project.id} p={p} />}
         {tab === "ukoly" && <Todos p={p} />}
         {tab === "jira" && <Jira p={p} />}
         {tab === "plan" && <Plan p={p} />}

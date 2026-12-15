@@ -16,6 +16,9 @@ import { SHEET_DOC, SHEET_EXT, SHEET_ICON, type Look } from "@/lib/look";
 import type { Appearance } from "@/lib/appearance";
 import { t } from "@/lib/i18n";
 
+/** ms a pressed pointer keeps the bottom bar from coming back under it (see `held` in useKeyboardInset). */
+const HELD_MS = 800;
+
 /**
  * --kb on <html>: how much of the layout viewport the on-screen keyboard covers (visualViewport), so a docked field
  * (Zprávy) sits right above the keyboard, not behind it; 0 without a keyboard.
@@ -33,12 +36,33 @@ function useKeyboardInset() {
         || (a instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "range", "file", "color"].includes(a.type))
         || (a instanceof HTMLElement && a.isContentEditable));
     };
+    // A pressed pointer: the bottom bar does not come back under it. A mouse press on "Odeslat" takes the focus from
+    // the field at once (a finger's tap only after it is lifted), the bar came back with the next frame and moved the
+    // dock up by its height — the release then missed the button: no click, nothing sent (found 15. 12. 2026 in
+    // browser scenarios that lost a tap now and then; a hand on a touch laptop presses longer than a frame every
+    // time). So while a pointer is held the bar's return waits for the release, HELD_MS at most — a release that never
+    // comes (a pointer let go outside the window) must not hide the bar for good.
+    let heldAt = 0;
+    let later = false;
+    let lateTimer = 0;
+    const held = () => heldAt > 0 && performance.now() - heldAt < HELD_MS;
     const set = () => {
       const kb = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
       root.style.setProperty("--kb", `${kb > 80 ? kb : 0}px`);
       // keyboard open: the bottom bar steps aside and the field sits right on the keyboard (zakladatel 4. 12. 2026)
-      if (kb > 80 || typing()) root.setAttribute("data-kb", ""); else root.removeAttribute("data-kb");
+      if (kb > 80 || typing()) { later = false; root.setAttribute("data-kb", ""); }
+      else if (held() && root.hasAttribute("data-kb")) {
+        later = true;
+        window.clearTimeout(lateTimer);
+        lateTimer = window.setTimeout(set, HELD_MS + 50);
+      } else { later = false; root.removeAttribute("data-kb"); }
     };
+    const onDown = () => { heldAt = performance.now(); };
+    // the click follows the release in the same task: the bar comes back with the next frame, after it
+    const onUp = () => { heldAt = 0; if (later) requestAnimationFrame(set); };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointerup", onUp, true);
+    document.addEventListener("pointercancel", onUp, true);
     set();
     vv?.addEventListener("resize", set);
     vv?.addEventListener("scroll", set);
@@ -60,7 +84,10 @@ function useKeyboardInset() {
     return () => {
       vv?.removeEventListener("resize", set); vv?.removeEventListener("scroll", set);
       document.removeEventListener("focusin", onFocus); document.removeEventListener("focusout", onFocus);
+      document.removeEventListener("pointerdown", onDown, true); document.removeEventListener("pointerup", onUp, true);
+      document.removeEventListener("pointercancel", onUp, true);
       timers.forEach((x) => window.clearTimeout(x));
+      window.clearTimeout(lateTimer);
     };
   }, []);
 }

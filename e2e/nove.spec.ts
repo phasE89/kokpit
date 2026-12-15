@@ -70,6 +70,38 @@ test("telefon: při psaní spodní lišta ustoupí a pole sedí dole bez prázdn
   await expect(bar).toBeVisible();
 });
 
+test("telefon: stisk na „Odeslat“, dokud má pole fokus — lišta se nevrátí pod stisknutým tlačítkem a zpráva odejde", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 1000) >= 1024, "jen telefon");
+  // A press with a mouse (a touch laptop; every `click()` of these scenarios) takes the focus from the field at once.
+  // The bar used to come back with the next frame and move the dock up by its height, so a release a few frames later
+  // missed the button: no click, nothing sent. The bar now waits for the release.
+  await login(page);
+  await page.goto("/p/vyletnik/zpravy");
+  await page.waitForLoadState("networkidle"); // hydrated: a text typed before would be lost to React and never sent
+  const bar = page.locator("nav.bottombar");
+  const send = page.getByRole("button", { name: "Odeslat" });
+  await page.getByLabel("Zpráva pro Clauda").fill("Stisk a pomalé puštění.");
+  await expect(bar).toBeHidden();
+  const frames = (n: number) => page.evaluate((k) => new Promise<void>((ok) => { const step = (i: number) => (i ? requestAnimationFrame(() => step(i - 1)) : ok()); step(k); }), n);
+  await frames(2);
+  const b = (await send.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await frames(4); // a press that lasts a few frames, as a hand's does
+  expect(Math.abs((await send.boundingBox())!.y - b.y)).toBeLessThanOrEqual(1); // nothing moved under the pointer
+  await expect(bar).toBeHidden();
+  await page.mouse.up();
+  await expect(page.locator("li.msg.me", { hasText: "Stisk a pomalé puštění." })).toBeVisible();
+  // a press that is never released (let go outside the window) does not hide the bar for good
+  await page.getByLabel("Zpráva pro Clauda").fill("Koncept");
+  await expect(bar).toBeHidden();
+  const b2 = (await send.boundingBox())!;
+  await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  await page.mouse.down();
+  await expect(bar).toBeVisible({ timeout: 3000 });
+  await page.mouse.up();
+});
+
 test("telefon: pod polem nic neprosvítá — mezi tlačítky a spodní lištou je pozadí pole", async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 1000) >= 1024, "jen telefon");
   await login(page);

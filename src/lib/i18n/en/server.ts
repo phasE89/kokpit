@@ -134,6 +134,7 @@ export const SERVER: Record<string, string> = {
   "Zpráva není v pořádku — nic se nezapsalo.": "The message isn't valid — nothing was written.",
   "Taková zpráva od majitele tu není.": "There's no such message from the owner here.",
   "Taková otázka tu není.": "There's no such question here.",
+  "Majitel od té otázky nic nenapsal — zavře ji až jeho odpověď.": "The owner has written nothing since that question — only their answer closes it.",
   "Nejvýš {n} obrázky na zprávu.": "At most {n} images per message.",
   "Obrázek není v pořádku.": "The image isn't valid.",
   "Napiš text zprávy.": "Write the message text.",

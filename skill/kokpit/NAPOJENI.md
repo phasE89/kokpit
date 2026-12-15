@@ -468,9 +468,17 @@ $K say "Hotovo, náhled tady." --odkaz https://example.com/ukazka --popis "Náhl
   u rozhodnutí pod ním běžná tlačítka (Poslat / Neposílat / Napsat jinak…). Zprávou: `$K say "Návrh mailu…" --mail
   mail.json`; rozhodnutím přes `upsert` (`"body": {"mail": {...}, "options": [...]}`).
 - Piš krátce (pár vět, odrážky). Rychlé odpovědi (`--odpovedi`, ≤ 4) jen tam, kde stačí klepnout.
-- Zpráva s `--odpovedi` je **otázka**: majiteli zůstane ve Zprávách zvýrazněná i s tlačítky, dokud neodpoví (nebo ji
-  neodloží tlačítkem „Jinak…“) — tvoje další zprávy ji nezavřou. Dávej je proto jen tam, kde na odpověď opravdu čekáš;
-  pouhé oznámení posílej bez nich.
+- Zpráva s `--odpovedi` je **otázka**: majiteli zůstane ve Zprávách zvýrazněná i s tlačítky, dokud na ni není
+  odpověď — tvoje další zprávy ji nezavřou, jeho zpráva o něčem jiném taky ne. Zavře ji jeho klepnutí na tlačítko
+  nebo jeho odpověď přímo na ni (přijde s řádkem `odpověď na: <id> — tvoje zpráva`). Dávej `--odpovedi` proto jen
+  tam, kde na odpověď opravdu čekáš; pouhé oznámení posílej bez nich.
+- **Majitel odpověděl vlastní zprávou, ne tlačítkem.** Jestli taková zpráva na otázku odpovídá, Kokpit nehádá:
+  **rozhodneš ty**, kdo ses ptal. Dokud nějaká tvoje otázka čeká, hlídač u každé jeho zprávy vypíše
+  `čeká tvoje otázka: <id> — „úryvek“` (v `/pending` pole `otazky: [{id, text}]` — otázky položené před tou zprávou,
+  nejvýš tři nejnovější). Odpovídá-li zpráva na otázku, zavři ji: `$K answered <id otázky>` — majiteli přestane
+  svítit. Neodpovídá-li, nech ji čekat (a klidně se zeptej znovu, jinak). Zavřít jde až poté, co majitel od otázky
+  něco napsal: dřív vrátí 409 `not_answered` (klient: `NEZAVŘENO`, kód 3) — otázku nejde vzít zpět bez odpovědi.
+  Opakované zavření je v pořádku (200).
 - Žádná hesla, e-maily, telefony ani obsah soukromých zpráv (stejně jako jinde v Kokpitu).
 
 ### Průběh práce u zprávy (`prubeh`)

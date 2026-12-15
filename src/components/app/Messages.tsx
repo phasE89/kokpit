@@ -5,11 +5,19 @@
  * window visible it asks every 20 s whether something newer exists (one light query, nothing else). Martin's message
  * reaches the session through /pending.
  *
- * A question: Claude's message with quick replies (`body.odpovedi`). It waits on Martin until he answers it — a quick
- * reply, his own words as a reply to it, or "Jinak…" — however many messages come after it (migration 031). While it
- * waits, its bubble is marked ("Čeká na tvou odpověď") and carries the replies; when none of the waiting ones is on
- * the screen, a pill above the field says so and leads to the nearest one (owner 15. 12. 2026: "stává se mi, že
- * přehlédnu, že po mě něco chceš").
+ * A question: Claude's message with quick replies (`body.odpovedi`). It waits on Martin until it is answered,
+ * however many messages come after it (migration 031): by a quick reply, by his own words sent as a reply to it
+ * ("Jinak…" or "Odpovědět" on its bubble), or by the session, which closes its question once it has judged a message
+ * of his an answer (migration 032; the page learns it with the next poll, `asks`). While it waits, its bubble is
+ * marked ("Čeká na tvou odpověď") and carries the replies; when none of the waiting ones is on the screen, a pill
+ * above the field says so and leads to the nearest one (owner 15. 12. 2026: "stává se mi, že přehlédnu, že po mě
+ * něco chceš").
+ *
+ * The page itself never decides that a message answers a question. What he writes in the field without picking the
+ * question is sent as a plain message, also when the question is the last one: for a few hours it was sent as a reply
+ * to it, and a text about something else — once written before the question even arrived — closed it. "Jinak…" no
+ * longer closes the question on the tap either: it only makes the field answer it (owner the same day: "má u té
+ * zprávy viset, dokud agent nevyhodnotí, že jsem mu odpověděl, ať už zprávou, nebo tlačítkem").
  */
 import { SheetFill } from "./SheetFill";
 import { PermitCards } from "./Permits";
@@ -26,7 +34,7 @@ import { KindIcon, kindOf } from "./kinds";
 import { relLabel } from "@/lib/msgrel";
 import { limitText } from "@/lib/limits";
 import type { LimitEvent } from "@/lib/data/limits";
-import { closeQuestionAction, messagesAction, messagesReadAction, sendMessageAction, uploadMessageImageAction } from "@/app/actions";
+import { messagesAction, messagesReadAction, sendMessageAction, uploadMessageImageAction } from "@/app/actions";
 import { mailOf, sessionOf, setupOf, type IdeaImage, type Item, type Project, type ProjectData } from "@/lib/model";
 import { MailCard } from "./MailCard";
 import { ago, dayHeading, pragueDay, pragueTime } from "@/lib/time";
@@ -48,7 +56,7 @@ const limitCache = new Map<string, LimitEvent[]>();
 /** Claude's questions that wait on Martin, per project (the whole project's, also older than the loaded page). */
 type Ask = { id: string; at: string };
 const askCache = new Map<string, Ask[]>();
-/** Questions answered or put aside on this page: an answer of a poll sent before that must not bring them back. */
+/** Questions answered on this page: an answer of a poll sent before that must not bring them back. */
 const askClosed = new Set<string>();
 
 /** The quick replies Claude's message offers (so: a question), or none. */
@@ -117,11 +125,8 @@ export function useFieldReply(pid: string, field: string, souvisi: string | null
   return useReplyTo(draftKey(pid, field, souvisi));
 }
 
-export function Composer({ pid, field, souvisi, onSent, label, placeholder, under = null, reply = null, tools = null, starters = false }: {
+export function Composer({ pid, field, souvisi, onSent, label, placeholder, reply = null, tools = null, starters = false }: {
   pid: string; field: string; souvisi: string | null; onSent: (it: Item) => void; label: string; placeholder: string;
-  /** Claude's question that is the last message, right above the field: what is written here without picking another
-   *  message answers it (`odpoved_na`), as it always read on the screen */
-  under?: string | null;
   /** the message the field answers (picked with "Odpovědět" on a bubble), from useFieldReply */
   reply?: ReplyTo | null;
   /** Kokpit's own project, nothing written yet: offer SELF_STARTERS while the field is empty */
@@ -195,8 +200,9 @@ export function Composer({ pid, field, souvisi, onSent, label, placeholder, unde
     const withPics = ready.map((x) => x.asset as string);
     if ((!body && !withPics.length) || sending || uploading) return;
     setSending(true); setErr(null);
-    // the draft answers the picked message; with none picked, the question right above the field
-    const r = await sendMessageAction(pid, body, withPics, souvisi, settings, target?.id ?? under);
+    // the draft answers the picked message, and only that one: with none picked it answers nothing — a question
+    // right above the field keeps waiting (see the note on questions at the top)
+    const r = await sendMessageAction(pid, body, withPics, souvisi, settings, target?.id ?? null);
     setSending(false);
     if (!r.ok) { setErr(r.error); return; }
     settleWaiting(pid); // the server settled what waited on him in this project (postMartinMessage)
@@ -658,7 +664,7 @@ export function Messages({ p }: { p: ProjectData }) {
     if (open.length === had.length && open.every((x, i) => x.id === had[i].id)) return;
     askCache.set(pid, open); setAsks(open);
   }, [pid]);
-  /** Answered or put aside here: gone from the page at once (the server knows, or is being told). */
+  /** Answered here: gone from the page at once (the server closed it with the reply). */
   const closeAsk = useCallback((id: string) => { askClosed.add(id); putAsks(askCache.get(pid) ?? []); }, [pid, putAsks]);
   const [askBusy, setAskBusy] = useState<string | null>(null);
   const [askErr, setAskErr] = useState<{ id: string; text: string } | null>(null);
@@ -671,7 +677,13 @@ export function Messages({ p }: { p: ProjectData }) {
   const markReadRef = useRef(() => {});
   useEffect(() => {
     atEndRef.current = atEnd;
-    markReadRef.current = () => { markMsgsRead(pid); void messagesReadAction(pid); };
+    // read up to the newest message shown here — the server never takes "now": this call may reach it late, and a
+    // message that came meanwhile was never on the screen
+    markReadRef.current = () => {
+      markMsgsRead(pid);
+      const newest = cache.get(pid)?.items.at(-1)?.id;
+      if (newest) void messagesReadAction(pid, newest);
+    };
   });
 
   const put = useCallback((next: { items: Item[]; more: boolean }) => { cache.set(pid, next); setState(next); }, [pid]);
@@ -709,10 +721,13 @@ export function Messages({ p }: { p: ProjectData }) {
       limitCache.set(pid, r.limits); setLimits(r.limits);
       putAsks(r.asks);
       const theirs = r.items.filter((i) => i.createdBy === "claude");
-      if (unreadAtOpen > 0 && theirs.length) {
+      // how many are unread: the server counted with this very list (the panel's count may be minutes old — a message
+      // that came while he was in another project is new here even when no badge told him yet)
+      const unreadNow = typeof r.unread === "number" ? r.unread : unreadAtOpen;
+      if (unreadNow > 0 && theirs.length) {
         // unread ones: the line at the top of the screen, read once the end comes into sight (below the line they may
         // not all fit — then "↓ N nové" waits at the field like for a message arriving while scrolled up)
-        const k = Math.max(0, theirs.length - unreadAtOpen);
+        const k = Math.max(0, theirs.length - unreadNow);
         setNewFrom(theirs[k].id);
         setUnseen(theirs.length - k);
         follow.current = "new"; setTick((n) => n + 1);
@@ -733,8 +748,9 @@ export function Messages({ p }: { p: ProjectData }) {
   const pollNow = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     let busy = false;
+    let off = false; // the tab was left: an answer that comes after that shows nothing and marks nothing as read
     const ask = async () => {
-      if (busy || document.visibilityState !== "visible") return;
+      if (off || busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
         const cur = cache.get(pid);
@@ -744,7 +760,8 @@ export function Messages({ p }: { p: ProjectData }) {
         const last = cur.items[cur.items.length - 1]?.createdAt;
         let r: Awaited<ReturnType<typeof messagesAction>>;
         // Martin's messages still waiting for the session go along: the answer says which it has read since (the 👍)
-        try { r = await messagesAction(pid, { after: last ?? "1970-01-01T00:00:00Z", open: openMine(cur.items) }); } catch { refreshRef.current(); return; }
+        try { r = await messagesAction(pid, { after: last ?? "1970-01-01T00:00:00Z", open: openMine(cur.items) }); } catch { if (!off) refreshRef.current(); return; }
+        if (off) return;
         if (!r.ok) { if (r.stale) refreshRef.current(); return; }
         // limit events come with every question (a few rows): a new or resolved one shows without a message
         if (JSON.stringify(r.limits) !== JSON.stringify(limitCache.get(pid) ?? [])) { limitCache.set(pid, r.limits); setLimits(r.limits); }
@@ -773,7 +790,7 @@ export function Messages({ p }: { p: ProjectData }) {
     const onVis = () => { if (document.visibilityState === "visible") void ask(); };
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("focus", onVis);
-    return () => { window.clearInterval(iv); window.clearInterval(quick); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onVis); };
+    return () => { off = true; window.clearInterval(iv); window.clearInterval(quick); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onVis); };
   }, [pid, put, putAsks]);
   // the panel's count of unread messages grew (the board refreshed): ask now, the list catches up with the count
   const boardUnread = unreadMsgs(pid);
@@ -817,8 +834,8 @@ export function Messages({ p }: { p: ProjectData }) {
     return !!cache.get(pid)?.items.some((i) => i.id === id);
   };
 
-  // a quick reply on a question: sent as a reply to it (which answers it); "Jinak…": the question stops waiting and the
-  // field is ready for his own words, as a reply to it
+  // a quick reply on a question: sent as a reply to it (which answers it); "Jinak…": the field is ready for his own
+  // words as a reply to it — the question waits on until that reply is sent
   const { settings } = useMsgSettings(pid);
   const answerAsk = async (q: Item, text: string) => {
     if (askBusy) return;
@@ -829,13 +846,9 @@ export function Messages({ p }: { p: ProjectData }) {
     settleWaiting(pid); // the server settled what waited on him in this project (postMartinMessage)
     onSent(r.item);
   };
-  const otherAsk = async (q: Item) => {
+  const otherAsk = (q: Item) => {
     if (askBusy) return;
-    setAskBusy(q.id); setAskErr(null);
-    const r = await closeQuestionAction(pid, q.id);
-    setAskBusy(null);
-    if (!r.ok) { setAskErr({ id: q.id, text: r.error }); return; }
-    closeAsk(q.id);
+    setAskErr(null);
     reply.pick({ id: q.id, created_by: "claude", text: replySnippet(q.body.text, Array.isArray(q.body.obrazky) ? q.body.obrazky.length : 0) });
   };
   const askIds = asks.map((x) => x.id);
@@ -854,9 +867,8 @@ export function Messages({ p }: { p: ProjectData }) {
   if (!state) return <div className="msgs" aria-busy="true" aria-label={t("Načítám zprávy")}>{[0, 1, 2].map((i) => <div key={i} className={`skeleton msg-skel${i % 2 ? " me" : ""}`} />)}</div>;
 
   const list = state.items;
-  const last = list[list.length - 1];
   const open = new Set(askIds);
-  const ask: AskHandlers = { open, busy: askBusy, err: askErr, answer: (q, text) => void answerAsk(q, text), other: (q) => void otherAsk(q) };
+  const ask: AskHandlers = { open, busy: askBusy, err: askErr, answer: (q, text) => void answerAsk(q, text), other: otherAsk };
   return (
     <div className="msgs">
       {state.more && <button type="button" className="btn btn-t btn-sm msgs-older" onClick={() => void older()}>{t("Načíst starší")}</button>}
@@ -873,7 +885,7 @@ export function Messages({ p }: { p: ProjectData }) {
                   before={askOut && <AskWaits n={asks.length} dir={askOut.dir} onGo={() => void showAsk(askOut.id)} />} />
         <NobodyReads project={p.project} />
         <Composer pid={pid} field="zprava" souvisi={null} onSent={onSent} label={t("Zpráva pro {agent4}", a)} placeholder={t("Napiš {agent3}…", a)}
-                  under={last && open.has(last.id) ? last.id : null} reply={reply}
+                  reply={reply}
                   tools={<WorkNow pid={pid} />} starters={!!p.project.isSelf && !list.some((m) => m.kind === "msg")} />
       </div>
       <div ref={end} className="msgs-end" />

@@ -19,7 +19,7 @@ import { IDEA_OPTIONS, decisionOf, setupOf, type Item, type ItemStatus, type Pro
 import { beat, contentWritten } from "./projects.ts";
 import { assetRefs } from "../validate.ts";
 import { pruneAssets } from "./assets.ts";
-import { replyIdOf, replyPreviews } from "./replies.ts";
+import { replyIdOf, replyPreviews, waitingQuestionsFor } from "./replies.ts";
 import { cleanLine, cleanText } from "../text.ts";
 import { pragueDay } from "../time.ts";
 import { eventOfChange, type PushEvent } from "../push/events.ts";
@@ -35,7 +35,7 @@ export function stable(v: unknown): string {
   return JSON.stringify(v ?? null);
 }
 
-const actorOf = (p: Project) => `project:${p.slug}` as const;
+export const actorOf = (p: Project) => `project:${p.slug}` as const;
 
 type Tx = postgres.TransactionSql<Record<string, never>>;
 
@@ -210,6 +210,8 @@ export async function listItems(sql: Sql, project: Project, q: { kind?: string |
 /**
  * What waits on the session: answered decisions (with the option label), ideas Martin chose to do ("udelat"), his open todos for Claude and his messages not yet seen (POST /messages/{id}/seen). "Později" / "Nedělat" do not wake the session.
  * `model` (sonnet | opus | fable) and `effort` (low … max) go along only when Martin picked one — absent = Auto (older clients ignore them).
+ * A message carries `otazky` when questions of the session asked before it still wait on him (`[{id, text}]`): the session says
+ * whether the message answers one (POST /messages/{id}/answered) — until then the question stays marked on his page.
  */
 export async function pending(sql: Sql, project: Project) {
   const rows = await sql`select ${sql(ITEM_COLS)} from items where project_id = ${project.id}
@@ -226,6 +228,7 @@ export async function pending(sql: Sql, project: Project) {
   }
   // Martin's reply to a message: who wrote that one and a snippet go along (the session need not have it loaded)
   const replies = await replyPreviews(sql, project.id, rows.filter((r) => r.kind === "msg").map((r) => replyIdOf((r.body ?? {}) as Record<string, unknown>)).filter((x): x is string => !!x));
+  const asks = await waitingQuestionsFor(sql, project.id, rows.filter((r) => r.kind === "msg").map((r) => String(r.id)));
   return rows.map((r) => {
     const i = toItem(r);
     if (i.kind === "decision" || i.kind === "idea") {
@@ -242,7 +245,7 @@ export async function pending(sql: Sql, project: Project) {
       const rel = typeof i.body.souvisi === "string" ? rels.get(i.body.souvisi) ?? { key: i.body.souvisi, title: null, kind: null } : null;
       const replyId = replyIdOf(i.body);
       const reply = replyId ? replies.get(replyId) ?? { id: replyId, created_by: null, text: null } : null;
-      return { type: "msg" as const, id: i.id, text: typeof i.body.text === "string" ? i.body.text : i.title, created_at: i.createdAt, ...(images.length ? { images } : {}), ...(rel ? { souvisi: rel } : {}), ...(reply ? { odpoved_na: reply } : {}), ...(i.model ? { model: i.model } : {}), ...(i.effort ? { effort: i.effort } : {}) };
+      return { type: "msg" as const, id: i.id, text: typeof i.body.text === "string" ? i.body.text : i.title, created_at: i.createdAt, ...(images.length ? { images } : {}), ...(rel ? { souvisi: rel } : {}), ...(reply ? { odpoved_na: reply } : {}), ...(asks.has(i.id) ? { otazky: asks.get(i.id) } : {}), ...(i.model ? { model: i.model } : {}), ...(i.effort ? { effort: i.effort } : {}) };
     }
     return { type: "todo" as const, key: i.key, title: i.title, note: typeof i.body.poznamka === "string" ? i.body.poznamka : null, due: i.due, area: i.area, priority: i.priority, created_at: i.createdAt, ...(i.model ? { model: i.model } : {}), ...(i.effort ? { effort: i.effort } : {}) };
   });
