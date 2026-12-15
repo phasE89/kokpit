@@ -133,6 +133,7 @@ export const SERVER: Record<string, string> = {
   "klíč položky v tomto projektu": "the key of an item in this project",
   "Zpráva není v pořádku — nic se nezapsalo.": "The message isn't valid — nothing was written.",
   "Taková zpráva od majitele tu není.": "There's no such message from the owner here.",
+  "Taková otázka tu není.": "There's no such question here.",
   "Nejvýš {n} obrázky na zprávu.": "At most {n} images per message.",
   "Obrázek není v pořádku.": "The image isn't valid.",
   "Napiš text zprávy.": "Write the message text.",

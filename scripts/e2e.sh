@@ -29,6 +29,7 @@ STATUS=0
 for P in ${E2E_PROJECTS:-telefon pocitac}; do
   node scripts/seed-dev.ts >/dev/null
   psql_ -d kokpit_e2e -c "delete from login_attempts; delete from rate_buckets; update settings set appearance = jsonb_build_object('look', '${E2E_LOOK:-klasicky}', 'lang', '${E2E_LANG:-cs}')" >/dev/null 2>&1 || docker exec -i kokpit-pg psql -U kokpit -d kokpit_e2e -q -c "delete from login_attempts; delete from rate_buckets; update settings set appearance = jsonb_build_object('look', '${E2E_LOOK:-klasicky}', 'lang', '${E2E_LANG:-cs}')"
-  npx playwright test -c e2e/playwright.config.ts "$@" --project "$P" || STATUS=1
+  # each size keeps its own traces: the next size's run would otherwise wipe the folder with a failure's trace in it
+  npx playwright test -c e2e/playwright.config.ts "$@" --project "$P" --output "e2e/test-results/$P" || STATUS=1
 done
 exit $STATUS

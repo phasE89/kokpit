@@ -468,6 +468,9 @@ $K say "Hotovo, náhled tady." --odkaz https://example.com/ukazka --popis "Náhl
   u rozhodnutí pod ním běžná tlačítka (Poslat / Neposílat / Napsat jinak…). Zprávou: `$K say "Návrh mailu…" --mail
   mail.json`; rozhodnutím přes `upsert` (`"body": {"mail": {...}, "options": [...]}`).
 - Piš krátce (pár vět, odrážky). Rychlé odpovědi (`--odpovedi`, ≤ 4) jen tam, kde stačí klepnout.
+- Zpráva s `--odpovedi` je **otázka**: majiteli zůstane ve Zprávách zvýrazněná i s tlačítky, dokud neodpoví (nebo ji
+  neodloží tlačítkem „Jinak…“) — tvoje další zprávy ji nezavřou. Dávej je proto jen tam, kde na odpověď opravdu čekáš;
+  pouhé oznámení posílej bez nich.
 - Žádná hesla, e-maily, telefony ani obsah soukromých zpráv (stejně jako jinde v Kokpitu).
 
 ### Průběh práce u zprávy (`prubeh`)

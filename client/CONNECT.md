@@ -492,6 +492,9 @@ $K say "Done, preview here." --link https://example.com/preview --link-label "Pr
   Write differently…). As a message: `$K say "Draft e-mail…" --mail mail.json`; as a decision through `upsert`
   (`"body": {"mail": {...}, "options": [...]}`).
 - Keep it short (a few sentences, bullets). Quick replies (`--replies`, ≤ 4) only where a tap is enough.
+- A message with `--replies` is a **question**: it stays highlighted in the owner's Messages, buttons included, until
+  they answer it (or put it aside with "Other…") — your later messages do not close it. Use them only where you really
+  wait for an answer; send a plain notice without them.
 - No passwords, e-mails, phone numbers or contents of private messages (as everywhere in Kokpit).
 
 ### Progress of the work on a message (`progress`)

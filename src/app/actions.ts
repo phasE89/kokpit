@@ -30,7 +30,7 @@ import type { Sql } from "@/lib/db";
 import { approveConnect, freeSlug, getConnect, refuseConnect, type ConnectRequest } from "@/lib/data/connect";
 import { cleanLine } from "@/lib/text";
 import { itemDetail, itemFull, projectHistory, projectIdeas, projectLog, type TrailEntry } from "@/lib/data/load";
-import { itemThread, listMessages, markMessagesRead, postMartinMessage, seenMessages } from "@/lib/data/messages";
+import { closeQuestion, itemThread, listMessages, markMessagesRead, openQuestions, postMartinMessage, seenMessages } from "@/lib/data/messages";
 import type { Item, Series } from "@/lib/model";
 import { validateProject } from "@/lib/validate";
 import { KokpitError } from "@/lib/errors";
@@ -307,13 +307,19 @@ export async function ideasAction(projectId: string): Promise<Result<{ items: It
  * Zprávy: a page of messages (or what is newer than `after` — the poll) and the recent limit events. `open` = ids of
  * Martin's messages the tab still shows as waiting: `seen` says which of them the session has read since (the 👍).
  */
-export async function messagesAction(projectId: string, opt: { before?: string | null; after?: string | null; open?: string[] | null } = {}): Promise<Result<{ items: Item[]; more: boolean; limits: LimitEvent[]; seen: { id: string; at: string }[] }>> {
+export async function messagesAction(projectId: string, opt: { before?: string | null; after?: string | null; open?: string[] | null } = {}): Promise<Result<{ items: Item[]; more: boolean; limits: LimitEvent[]; seen: { id: string; at: string }[]; asks: { id: string; at: string }[] }>> {
   return run(async () => {
     const sql = getSql();
     const list = await listMessages(sql, projectId, { before: opt.before, after: opt.after });
     const seen = opt.open?.length ? await seenMessages(sql, projectId, opt.open) : [];
-    return { ...list, limits: await recentLimits(sql), seen };
+    // `asks`: the session's questions that still wait on him, whole project (also older than the loaded page)
+    return { ...list, limits: await recentLimits(sql), seen, asks: await openQuestions(sql, projectId) };
   }, false, false);
+}
+
+/** "Jinak…" on a question in Zprávy: it stops waiting on him (he answers in his own words, or not at all). */
+export async function closeQuestionAction(projectId: string, id: string): Promise<Result> {
+  return run(async (ip) => { await closeQuestion(getSql(), projectId, id, ip); return {}; }, false);
 }
 
 /** Show (and push) the 90 % warning of a Claude limit too (default off: only "vyčerpán" and "obnoven"). */

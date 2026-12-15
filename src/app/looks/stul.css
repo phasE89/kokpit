@@ -752,6 +752,19 @@
   background: var(--noise), linear-gradient(#f3e9d5, #efe4cd); background-size: 220px 220px, 100% 100%;
   border-radius: 0; box-shadow: 0 -1px 0 rgba(60, 44, 28, 0.35), 0 -10px 14px -10px rgba(60, 40, 20, 0.35); padding: 14px 6px 12px;
 }
+/* a question that waits: a yellow note on the page, its replies as brass plates on it, "Jinak…" in plain ink */
+:root[data-look="klubovna"][data-tema="stul"] .msg.ask:not(.me) .bubble {
+  background: var(--noise), linear-gradient(172deg, #f9e08f, #f3d377) !important; background-size: 220px 220px, 100% 100% !important;
+  border: 1px solid rgba(138, 83, 0, 0.55); border-radius: 3px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.25), 0 9px 14px -7px rgba(0, 0, 0, 0.45);
+}
+:root[data-look="klubovna"][data-tema="stul"] .msg-ask-tag { font-family: var(--serif); font-size: 13px; letter-spacing: 0.16em; color: #6a3f00; }
+:root[data-look="klubovna"][data-tema="stul"] .msg.ask .msg-replies { gap: 12px; margin-bottom: 0; padding-top: 12px; border-top-color: rgba(138, 83, 0, 0.35); }
+:root[data-look="klubovna"][data-tema="stul"] .msg-replies .chip.chip-other, :root[data-look="klubovna"][data-tema="stul"] .msg-replies .chip.chip-other:hover {
+  border: 0; border-image: none; padding: 4px 8px; background: none; color: #3d2a10; font-weight: 600; text-shadow: none; filter: none;
+  text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px;
+}
+:root[data-look="klubovna"][data-tema="stul"] .msgs-ask { background: #f3d377; color: #2a1c08; font-family: var(--serif); font-size: 16px; box-shadow: 0 0 0 1px rgba(138, 83, 0, 0.6), 0 6px 14px rgba(0, 0, 0, 0.4); }
 :root[data-look="klubovna"][data-tema="stul"] .msg-replies { gap: 12px; margin-bottom: 6px; }
 :root[data-look="klubovna"][data-tema="stul"] .msg-replies .chip, :root[data-look="klubovna"][data-tema="stul"] .msg-replies .chip:hover {
   min-height: 40px; padding: 4px 26px; border: 0 solid transparent; border-image: url("./stul/plate.webp") 30 46 fill / 10px 15px / 0 stretch;

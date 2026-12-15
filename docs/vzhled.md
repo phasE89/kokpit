@@ -197,12 +197,36 @@ plochy, zákazy), `typeset.md`. Vynecháno: landing-page (nabídka, konverze, CT
   90 s; do 12. 12. 2026 palec čekal 45 s a majitel minutu neviděl nic); odpoví-li Claude do 45 s od přečtení, palec zase
   zmizí — odpověď je sama potvrzením — „Claude přečetl
   12:51“ pro čtečku a při najetí, při příchodu naživo malé „pop“ (ne při omezeném pohybu), nic pod ním neposune. Obrázky jako miniatury (klepnutí = celá
-  obrazovka jako u návrhů), odkaz, „↗ položka“ otevře detail související položky. Rychlé odpovědi jako čipy jen pod
-  Claudovou poslední zprávou. Pole na psaní pod zprávami (na počítači Enter odešle, Shift+Enter nový řádek).
+  obrazovka jako u návrhů), odkaz, „↗ položka“ otevře detail související položky. Rychlé odpovědi jako čipy přímo
+  v bublině otázky, dokud na ni Martin neodpoví („Otázka, která čeká“ níž; do 15. 12. 2026 jen pod Claudovou poslední
+  zprávou). Pole na psaní pod zprávami (na počítači Enter odešle, Shift+Enter nový řádek).
 - Nepřečtené: číslo na kartě Zprávy, bublinka s číslem u projektu v levém panelu, v přepínači a na kartě projektu
   v Přehledu; nahoře v Přehledu jeden řádek „Nová zpráva od Clauda · Projekt ›“, nikdy text zprávy.
 - Zamítnuto: plovoucí pole přilepené k liště (na telefonu by s klávesnicí a spodní lištou ubíralo místo zprávám),
   živé spojení (WebSocket) — dotaz po 20 s jen při otevřené kartě stačí a nic nestojí, když je karta zavřená.
+
+### Otázka, která čeká (15. 12. 2026, zakladatel: „stává se mi, že přehlédnu, že po mě něco chceš“)
+
+- **Otázka** = Claudova zpráva s rychlými odpověďmi (`odpovedi`). Čeká na Martina, dokud na ni neodpoví — ať po ní
+  přijde zpráv kolik chce (dřív se čipy kreslily jen pod poslední zprávou vlákna: jedna další zpráva relace a otázka
+  byla obyčejná bublina mezi ostatními). Stav drží server (`items.answered_at`, migrace 031), takže platí na všech
+  zařízeních; stránka se ho dozví s každým dotazem na nové zprávy (`asks`).
+- **Bublina otázky** (`.msg.ask`): podklad a rámeček v barvě „čeká na tebe“ (`--amber-soft`, `--amber` — stejná barva
+  jako jinde v Kokpitu), nahoře štítek s ikonou „Čeká na tvou odpověď“ (`.msg-ask-tag`, `--amber-text`), dole pod
+  linkou čipy odpovědí a jako poslední tichý čip **„Jinak…“** (čárkovaný, bez výplně). Noční stůl: žlutý lístek na
+  stránce, odpovědi mosazné štítky, „Jinak…“ psané inkoustem s tečkovaným podtržením; Tabulka: buňka s výplní
+  zvýraznění a silným okrajem. Text na podkladu drží kontrast ≥ 4,5 : 1 ve všech vzhledech.
+- **Co otázku zavře**: klepnutí na rychlou odpověď (pošle se jako odpověď na ni), vlastní zpráva poslaná jako odpověď
+  na ni („Odpovědět“ u bubliny), vlastní zpráva bez vybraného cíle, když je otázka poslední zprávou vlákna (pošle se
+  jako odpověď na ni — tak to na obrazovce vždy vypadalo), a **„Jinak…“**: otázka přestane čekat hned, pole dostane
+  fokus a cíl odpovědi je ta otázka (odpověď vlastními slovy, nebo žádná). Další zprávy relace ji nezavřou a relace ji
+  zavřít nemůže (stráž v databázi: `answered_at` zapisuje jen majitel).
+- **Upozornění při skrolování**: čeká-li otázka a žádná z čekajících není na obrazovce (mezi horními lištami a polem,
+  aspoň 28 px z ní), svítí nad polem jantarová pilulka „↑ Čeká na tebe otázka“ / „Čekají na tebe 3 otázky“ (`.msgs-ask`,
+  vedle „↓ Nová zpráva“; šipka ukazuje směr k nejbližší). Klepnutí posune nejbližší doprostřed obrazovky a krátce ji
+  orámuje (`.msg.flash`); starší než načtená stránka = donačtou se starší. Je-li některá čekající vidět, pilulka
+  zmizí — její bublina mluví sama.
+- Vlákno v detailu položky otázky neznačí (stejná zpráva je značená ve Zprávách).
 
 ### Odpověď na konkrétní zprávu (8. 12. 2026, zakladatel: „nenápadné tlačítko odpovědět jako v Messengeru“)
 
@@ -228,7 +252,7 @@ plochy, zákazy), `typeset.md`. Vynecháno: landing-page (nabídka, konverze, CT
   obrazovky a krátce ji orámuje (`.msg.flash`, jako skok z průběhu práce); starší než načtená stránka = Zprávy
   donačtou starší (nejvýš 10 × 50), ve vlákně položky se nestane nic. Zmizelá zpráva = kurzívou „Původní zpráva už
   není k dispozici.“ (nejde kliknout).
-- **Rychlá odpověď** (čip pod Claudovou poslední zprávou) se pošle jako odpověď na tu zprávu sama.
+- **Rychlá odpověď** (čip v bublině otázky) se pošle jako odpověď na tu zprávu sama.
 - Vlákno v detailu položky má totéž (stejné komponenty `MessageList` / `Composer`, vlastní cíl odpovědi pro vlákno).
 - E2E `zpravy.spec.ts` (počítač: najetí → odpovědět → lišta → odeslat → citace → skok; telefon: bledé tlačítko a tah;
   Esc / ✕; obnovení; rychlá odpověď; starší než načtená stránka), `vlakno.spec.ts` (odpověď ve vlákně, Esc nezavře detail).

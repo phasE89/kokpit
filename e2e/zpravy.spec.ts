@@ -1,6 +1,7 @@
 /**
  * Zprávy: a message from the session (API) shows up with its image and quick replies, the unread badge goes away
  * on opening, a quick reply and Martin's own text reach the session's /pending; an open tab picks up a new message.
+ * A question (a message with quick replies) waits with its replies on the bubble until Martin answers it.
  */
 import { expect, test, type Page } from "@playwright/test";
 import { createHash, randomBytes } from "node:crypto";
@@ -51,15 +52,19 @@ test("zprávy: od Clauda s obrázkem, nepřečtené, rychlá odpověď, vlastní
   const last = page.locator("li.msg").last();
   await expect(last).toContainText("Pustit ven?");
   await expect(last.locator(".msg-img img")).toBeVisible();
-  // opened = read: the badge goes away
+  // opened and seen to the end = read: the badge goes away (two waiting questions do not fit a phone's screen at once)
+  await page.locator(".msgs-end").evaluate((el) => el.scrollIntoView({ block: "end" }));
   await expect(tab.locator(".bb-badge, .count")).toHaveCount(0);
   await noOverflow(page, "zprávy");
   // the image opens full screen
   await last.locator(".msg-img").click();
   await expect(page.locator("dialog.lightbox[open]")).toBeVisible();
   await page.getByRole("button", { name: "Zavřít obrázek" }).click();
-  // a quick reply = Martin's message, in the session's /pending
-  await page.getByRole("group", { name: "Rychlá odpověď" }).getByRole("button", { name: "Pusť" }).click();
+  // the question waits: marked, its replies on the bubble
+  await expect(last).toHaveClass(/\bask\b/);
+  await expect(last).toContainText("Čeká na tvou odpověď");
+  // a quick reply = Martin's message, in the session's /pending; the question is answered
+  await last.getByRole("group", { name: "Rychlá odpověď" }).getByRole("button", { name: "Pusť" }).click();
   await expect(page.locator("li.msg.me").last()).toContainText("Pusť");
   await expect(page.getByText(/Claude ji uvidí|přečte si ji, až poběží/)).toHaveCount(0); // no notice: the message in the thread is enough
   await expect.poll(pending).toContain("Pusť");
@@ -68,7 +73,9 @@ test("zprávy: od Clauda s obrázkem, nepřečtené, rychlá odpověď, vlastní
   await page.getByRole("button", { name: "Odeslat" }).click();
   await expect(page.locator("li.msg.me").last()).toContainText("A pak mi pošli odkaz.");
   await expect.poll(pending).toContain("A pak mi pošli odkaz.");
-  await expect(page.getByRole("group", { name: "Rychlá odpověď" })).toHaveCount(0); // replies only under Claude's last message
+  const asked = page.locator("li.msg", { hasText: "Pustit ven?" }).first();
+  await expect(asked.getByRole("group", { name: "Rychlá odpověď" })).toHaveCount(0); // answered: a plain bubble again
+  await expect(asked).not.toHaveClass(/\bask\b/);
   // the open tab picks up a new message by itself (poll every ~20 s)
   await request.post("/api/v1/messages", { headers: auth, data: { text: "Odkaz: hotovo.", odkaz: { label: "Náhled", href: "https://vyletnik.example" } } });
   await expect(page.locator("li.msg").last()).toContainText("Odkaz: hotovo.", { timeout: 35_000 });
@@ -158,7 +165,7 @@ test("zprávy: odpověď na konkrétní zprávu — tlačítko u bubliny, lišta
   const bar = page.locator(".msg-replyto");
 
   // a quick reply answers the message that offered it, by itself
-  await page.getByRole("group", { name: "Rychlá odpověď" }).getByRole("button", { name: "Přidat" }).click();
+  await msgB.getByRole("group", { name: "Rychlá odpověď" }).getByRole("button", { name: "Přidat" }).click();
   await expect(page.locator("li.msg.me").last().locator(".msg-quote")).toContainText("A ještě: přidat do patičky odkaz na podmínky?");
   await expect.poll(async () => (await pendingMsg("Přidat"))?.odpoved_na?.id).toBe(bId);
   expect((await pendingMsg("Přidat"))?.odpoved_na).toEqual({ id: bId, created_by: "claude", text: "A ještě: přidat do patičky odkaz na podmínky?" });
@@ -278,6 +285,98 @@ test("zprávy: odpověď na konkrétní zprávu — tlačítko u bubliny, lišta
     await sql`delete from items where kind = 'msg' and (title like 'Výplň %' or title in ('Stará otázka', 'Na tu starou'))`;
     await sql.end();
   }
+});
+
+test("zprávy: otázka čeká — možnosti drží u zprávy i po dalších zprávách, při skrolování na ni vede upozornění, zavře ji odpověď nebo „Jinak…“", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const token = await projectToken();
+  const auth = { authorization: `Bearer ${token}` };
+  const post = async (data: object) => {
+    const r = await request.post("/api/v1/messages", { headers: auth, data });
+    expect(r.status()).toBe(201);
+    return (await r.json()).id as string;
+  };
+  const answered = async (id: string) => {
+    const sql = postgres(process.env.DATABASE_URL as string, { max: 1 });
+    const [r] = await sql`select answered_at from items where id = ${id}`;
+    await sql.end();
+    return r.answered_at !== null;
+  };
+  const pendingMsg = async (text: string) => ((await (await request.get("/api/v1/pending", { headers: auth })).json()).pending as { type: string; text?: string; odpoved_na?: { id: string } }[])
+    .find((p) => p.type === "msg" && p.text === text);
+  const q1 = await post({ text: "Otázka první: nasadit novou verzi ještě dnes?", odpovedi: ["Nasadit", "Počkat"] });
+  for (let i = 1; i <= 24; i++) await post({ text: `Průběžná zpráva ${i}: další drobnost je hotová.` });
+
+  await login(page);
+  await page.goto("/p/vyletnik/zpravy");
+  await page.waitForLoadState("networkidle"); // hydrated: a tap before that is lost
+  const phone = isPhone(page);
+  const msg1 = page.locator(`li.msg[data-mid="${q1}"]`);
+  const pill = page.locator(".msgs-ask");
+  const field = page.getByLabel("Zpráva pro Clauda");
+  // 24 messages later the question still waits: marked, with its replies and "Jinak…" on the bubble
+  await expect(msg1).toHaveClass(/\bask\b/);
+  await expect(msg1).toContainText("Čeká na tvou odpověď");
+  const group1 = msg1.getByRole("group", { name: "Rychlá odpověď" });
+  await expect(group1.getByRole("button")).toHaveText(["Nasadit", "Počkat", "Jinak…"]);
+  await noOverflow(page, "zprávy s otázkou");
+
+  // at the end of the thread it is far above: the pill above the field says so and leads to it
+  await page.locator(".msgs-end").evaluate((el) => el.scrollIntoView({ block: "end" }));
+  await expect(msg1).not.toBeInViewport();
+  await expect(pill).toBeVisible();
+  await expect(pill).toContainText(/Ček(á|ají) na tebe/);
+  await pill.click();
+  await expect(msg1).toBeInViewport();
+  await expect(pill).toHaveCount(0); // one of the waiting ones is on the screen: its mark says it
+
+  // "Jinak…": the question stops waiting, the field answers it in his own words
+  await group1.getByRole("button", { name: "Jinak…" }).click();
+  await expect(msg1).not.toHaveClass(/\bask\b/);
+  await expect(group1).toHaveCount(0);
+  await expect.poll(() => answered(q1)).toBe(true);
+  const bar = page.locator(".msg-replyto");
+  await expect(bar).toContainText("Otázka první: nasadit novou verzi ještě dnes?");
+  if (!phone) await expect(field).toBeFocused();
+  await field.fill("Nasaď až zítra ráno.");
+  await page.getByRole("button", { name: "Odeslat" }).click();
+  await expect(page.locator("li.msg.me").last().locator(".msg-quote")).toContainText("Otázka první");
+  await expect.poll(async () => (await pendingMsg("Nasaď až zítra ráno."))?.odpoved_na?.id).toBe(q1);
+
+  // a question right above the field: what he writes without picking a message answers it
+  const q2 = await post({ text: "Otázka druhá: poslat i shrnutí e-mailem?", odpovedi: ["Poslat", "Neposílat"] });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  const msg2 = page.locator(`li.msg[data-mid="${q2}"]`);
+  await expect(msg2).toHaveClass(/\bask\b/);
+  await expect(msg1).not.toHaveClass(/\bask\b/); // answered stays answered after a reload
+  await field.fill("Pošli, ale až večer.");
+  await page.getByRole("button", { name: "Odeslat" }).click();
+  await expect(page.locator("li.msg.me").last().locator(".msg-quote")).toContainText("Otázka druhá");
+  await expect(msg2).not.toHaveClass(/\bask\b/);
+  await expect.poll(() => answered(q2)).toBe(true);
+  await expect.poll(async () => (await pendingMsg("Pošli, ale až večer."))?.odpoved_na?.id).toBe(q2);
+
+  // a quick reply answers the question too, also when more messages came after it
+  const q3 = await post({ text: "Otázka třetí: smazat starý koncept?", odpovedi: ["Smazat", "Nechat"] });
+  await post({ text: "Mezitím běží záloha." });
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+  const msg3 = page.locator(`li.msg[data-mid="${q3}"]`);
+  await expect(msg3).toHaveClass(/\bask\b/);
+  // what he writes now is no answer to it (another message came after the question): it keeps waiting
+  await field.fill("Díky za zálohu.");
+  await page.getByRole("button", { name: "Odeslat" }).click();
+  await expect(page.locator("li.msg.me").last()).toContainText("Díky za zálohu.");
+  await expect(page.locator("li.msg.me").last().locator(".msg-quote")).toHaveCount(0);
+  await expect(msg3).toHaveClass(/\bask\b/);
+  expect(await answered(q3)).toBe(false);
+  await msg3.getByRole("group", { name: "Rychlá odpověď" }).getByRole("button", { name: "Nechat" }).click();
+  await expect(page.locator("li.msg.me").last()).toContainText("Nechat");
+  await expect(msg3).not.toHaveClass(/\bask\b/);
+  await expect.poll(() => answered(q3)).toBe(true);
+  await expect.poll(async () => (await pendingMsg("Nechat"))?.odpoved_na?.id).toBe(q3);
+  await noOverflow(page, "zprávy po odpovědích");
 });
 
 test("zprávy: přečteno = 👍 na bublině — předtím „odesláno · čeká na Clauda“ (relace neběží: „Claude teď neběží“), naživo, nic neposune", async ({ page, request }) => {

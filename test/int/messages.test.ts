@@ -5,10 +5,11 @@
  */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { getSql } from "../../src/lib/db.ts";
 import { createProject } from "../../src/lib/data/projects.ts";
-import { itemThread, listMessages, markMessagesRead, postMartinMessage, seenMessages } from "../../src/lib/data/messages.ts";
+import { closeQuestion, itemThread, listMessages, markMessagesRead, openQuestions, postMartinMessage, seenMessages } from "../../src/lib/data/messages.ts";
 import { loadDashboard } from "../../src/lib/data/load.ts";
 
 const BASE = process.env.TEST_BASE ?? "http://localhost:57472";
@@ -225,4 +226,77 @@ test("reply to one message: same project only, a preview on every read (page, th
   const p2 = (await call(A.token, "GET", "/pending")).json.pending as { type: string; id: string; odpoved_na?: Prev }[];
   assert.ok(!p2.some((x) => x.id === m.id));
   assert.deepEqual(p2.find((x) => x.id === m2.id)!.odpoved_na, { id: qid, created_by: null, text: null });
+});
+
+test("a question waits until Martin answers it: his reply or \"Jinak…\" closes it, nothing the session does", async () => {
+  await sql`delete from items where kind = 'msg'`;
+  const say = async (tok: string, body: object) => { const r = await call(tok, "POST", "/messages", body); assert.equal(r.status, 201); return r.json.id as string; };
+  const open = async (pid: string) => (await openQuestions(sql, pid)).map((x) => x.id);
+  const q1 = await say(A.token, { text: "Pustit ven?", odpovedi: ["Pusť", "Počkej"] });
+  const plain = await say(A.token, { text: "Mezitím jsem opravil překlep." });
+  const q2 = await say(A.token, { text: "A přidat odkaz do patičky?", odpovedi: ["Přidat", "Nepřidávat"] });
+  const qB = await say(B.token, { text: "Jiný projekt: smazat koncept?", odpovedi: ["Smazat"] });
+  // more messages from the session never close a question; each project has its own
+  await say(A.token, { text: "Ještě jedna zpráva po otázkách." });
+  assert.deepEqual(await open(A.id), [q1, q2]); // oldest first
+  assert.deepEqual(await open(B.id), [qB]);
+  assert.ok((await openQuestions(sql, A.id)).every((x) => !Number.isNaN(Date.parse(x.at))));
+
+  // Martin writes without answering a question, or answers a plain message: both still wait
+  await postMartinMessage(sql, A.id, "Jen tak mimochodem", null);
+  await postMartinMessage(sql, A.id, "K tomu překlepu: díky", null, [], null, null, plain);
+  assert.deepEqual(await open(A.id), [q1, q2]);
+
+  // his reply to a question (a quick reply or his own words) answers that one only
+  await postMartinMessage(sql, A.id, "Pusť", null, [], null, null, q1);
+  assert.deepEqual(await open(A.id), [q2]);
+  const [a1] = await sql`select answered_at, status from items where id = ${q1}`;
+  assert.ok(a1.answered_at);
+  assert.equal(a1.status, "done"); // still a closed message of the session, never open work
+  // a second reply to it changes nothing (the first answer's time stays)
+  await postMartinMessage(sql, A.id, "Vlastně ještě počkej", null, [], null, null, q1);
+  assert.equal(String((await sql`select answered_at from items where id = ${q1}`)[0].answered_at), String(a1.answered_at));
+
+  // "Jinak…": the question stops waiting; again = the same; only a question of that project
+  const asides = async () => Number((await sql`select count(*)::int as n from audit_log where action = 'msg.question_aside' and project_id = ${A.id}`)[0].n);
+  const before = await asides();
+  assert.deepEqual(await closeQuestion(sql, A.id, q2, "10.9.9.9"), { id: q2 });
+  assert.deepEqual(await closeQuestion(sql, A.id, q2), { id: q2 });
+  assert.deepEqual(await open(A.id), []);
+  assert.equal(await asides(), before + 1); // noted once, with no text of the question
+  await closeQuestion(sql, A.id, q1); // answered already: nothing to note
+  assert.equal(await asides(), before + 1);
+  await assert.rejects(closeQuestion(sql, A.id, plain), /otázka/);
+  await assert.rejects(closeQuestion(sql, A.id, qB), /otázka/);
+  await assert.rejects(closeQuestion(sql, B.id, q1), /otázka/);
+  for (const bad of ["x", 42, null]) await assert.rejects(closeQuestion(sql, A.id, bad));
+  assert.deepEqual(await open(B.id), [qB]);
+
+  // a session can ask, never answer for him: the database guard refuses a token actor
+  await assert.rejects(sql.begin(async (tx) => {
+    await tx`select set_config('kokpit.actor', 'token:theta', true)`;
+    await tx`update items set answered_at = now() where id = ${qB}`;
+  }));
+  assert.deepEqual(await open(B.id), [qB]);
+
+  // empty quick replies are no question
+  const none = await say(B.token, { text: "Bez možností.", odpovedi: [] });
+  assert.ok(!(await open(B.id)).includes(none));
+});
+
+test("migration 031: of the questions asked before it, only the last message of a project still waits", async () => {
+  await sql`delete from items where kind = 'msg'`;
+  const say = async (tok: string, body: object) => { const r = await call(tok, "POST", "/messages", body); assert.equal(r.status, 201); return r.json.id as string; };
+  const oldQ = await say(A.token, { text: "Stará otázka?", odpovedi: ["Ano", "Ne"] });
+  await say(A.token, { text: "Zpráva po ní." });
+  const lastQ = await say(A.token, { text: "Poslední otázka?", odpovedi: ["Ano", "Ne"] });
+  const bQ = await say(B.token, { text: "Otázka, po které psal majitel?", odpovedi: ["Ano"] });
+  await postMartinMessage(sql, B.id, "Odpověď bez citace", null);
+  const update = /\nupdate items q[^;]+;/.exec(readFileSync(new URL("../../db/migrations/031_open_questions.sql", import.meta.url), "utf8"));
+  assert.ok(update, "the migration's update was found");
+  await sql.unsafe(update[0]);
+  assert.deepEqual((await openQuestions(sql, A.id)).map((x) => x.id), [lastQ]);
+  assert.deepEqual(await openQuestions(sql, B.id), []);
+  assert.ok((await sql`select answered_at from items where id = ${oldQ}`)[0].answered_at);
+  assert.ok((await sql`select answered_at from items where id = ${bQ}`)[0].answered_at);
 });

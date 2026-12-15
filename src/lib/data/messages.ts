@@ -2,6 +2,10 @@
  * Messages between Martin and a project's Claude session (items of kind 'msg', text in body.text). Claude's are stored
  * closed ('done' — never open work); Martin's stay 'open' until the session marks them seen, which is what /pending
  * reads. The session guard (002, 005) refuses a session writing, changing or deleting Martin's messages.
+ *
+ * A question (migration 031): a session's message with quick replies (`body.odpovedi`) waits on Martin until
+ * `answered_at` is set — by his reply to it (a quick reply or his own words) or by "Jinak…" (`closeQuestion`). Only he
+ * can set it (the actor guard); more messages from the session never close it.
  */
 import { eventOfMessage, type PushEvent } from "../push/events.ts";
 import type { Q, Sql } from "../db.ts";
@@ -49,6 +53,33 @@ async function withRel(sql: Q, projectId: string, list: Item[]): Promise<Item[]>
     where project_id = ${projectId} and kind <> 'msg' and key = any(${keys}::text[])`;
   const by = new Map(rows.map((r) => [String(r.key), { key: String(r.key), id: String(r.id), title: String(r.title), kind: String(r.kind), jira: r.jira ? String(r.jira) : null }]));
   return items.map((i) => (typeof i.body.souvisi === "string" && by.has(i.body.souvisi) ? { ...i, body: { ...i.body, _rel: by.get(i.body.souvisi) } } : i));
+}
+
+/** A question of the session that still waits on Martin, as a condition on `items` (matches the index of 031). */
+const OPEN_QUESTION = (sql: Q, projectId: string) => sql`project_id = ${projectId} and kind = 'msg' and created_by = 'claude'
+  and answered_at is null and body->'odpovedi'->0 is not null`;
+
+/** The questions of a project that wait on Martin, oldest first (the newest 50): `{id, at}`. */
+export async function openQuestions(sql: Q, projectId: string): Promise<{ id: string; at: string }[]> {
+  if (!UUID.test(projectId)) throw notFound();
+  const rows = await sql`select id::text, created_at from items where ${OPEN_QUESTION(sql, projectId)} order by created_at desc limit 50`;
+  return rows.map((r) => ({ id: String(r.id), at: new Date(r.created_at as string).toISOString() })).reverse();
+}
+
+/**
+ * "Jinak…" on a question: Martin answers it some other way (his own words, later, not at all) — it stops waiting on
+ * him. Idempotent (the audit notes only the time it really closed); a message that is not a question of this project = 404.
+ */
+export async function closeQuestion(sql: Sql, projectId: string, id: unknown, ip: string | null = null): Promise<{ id: string }> {
+  if (!UUID.test(projectId) || typeof id !== "string" || !UUID.test(id)) throw notFound();
+  return sql.begin(async (tx) => {
+    const [q] = await tx`select 1 from items where id = ${id}::uuid and project_id = ${projectId} and kind = 'msg' and created_by = 'claude'
+      and body->'odpovedi'->0 is not null`;
+    if (!q) throw notFound(t("Taková otázka tu není."));
+    const closed = await tx`update items set answered_at = now() where id = ${id}::uuid and ${OPEN_QUESTION(tx, projectId)} returning id`;
+    if (closed.length) await audit(tx, { actor: "martin", action: "msg.question_aside", projectId, ip });
+    return { id };
+  }) as Promise<{ id: string }>;
 }
 
 /** POST /api/v1/messages — Claude writes to Martin. */
@@ -119,7 +150,11 @@ export async function postMartinMessage(sql: Sql, projectId: string, rawText: un
       if (images.some((x) => !found.has(x))) throw bad("invalid_message", t("Obrázek se nenašel — nahraj ho znovu."));
     }
     const rel = souvisi ? await relOf(tx, projectId, souvisi) : null;
-    if (replyTo) await checkReply(tx, projectId, replyTo);
+    if (replyTo) {
+      await checkReply(tx, projectId, replyTo);
+      // a reply to a question of the session answers it: it stops waiting on him (migration 031)
+      await tx`update items set answered_at = now() where id = ${replyTo}::uuid and ${OPEN_QUESTION(tx, projectId)}`;
+    }
     const body = { text, ...(images.length ? { obrazky: images.map((asset) => ({ popis: "", asset })) } : {}), ...(rel ? { souvisi: rel.key } : {}), ...(replyTo ? { odpoved_na: replyTo } : {}) };
     const [r] = await tx`insert into items (project_id, kind, title, body, status, model, effort, created_by)
       values (${projectId}, 'msg', ${text ? titleOf(text) : t("Obrázek")}, ${tx.json(body as never)}, 'open', ${model}, ${effort}, 'martin') returning ${tx(ITEM_COLS)}`;

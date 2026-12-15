@@ -99,7 +99,10 @@ Při čtení jde s odpovědí malý náhled, ať čtenář původní zprávu na�
 bez Markdownu, obrázek bez textu = „Obrázek“ / „2 obrázky“, konec „…“). V `GET /pending` je u Martinovy zprávy, která
 odpovídá (jinak pole chybí — starší klient ho ignoruje); stránka ho má v `body._odpoved_na`. Zpráva, na kterou se
 odpovídalo, mezitím zmizela (drží se posledních 1 000) = `{id, created_by: null, text: null}`. Rychlá odpověď
-(`odpovedi`) se pošle jako odpověď na zprávu, která ji nabídla. Klient: `kokpit.py say "…" --reply-to ID`
+(`odpovedi`) se pošle jako odpověď na zprávu, která ji nabídla. **Zpráva s `odpovedi` je otázka:** v kartě Zprávy
+zůstane zvýrazněná i s odpověďmi, dokud na ni majitel neodpoví (rychlou odpovědí, vlastní zprávou jako odpovědí na
+ni, nebo ji odloží tlačítkem „Jinak…“) — další zprávy relace ji nezavřou a relace ji zavřít nemůže. Posílej
+`odpovedi` jen tam, kde na odpověď opravdu čekáš. Klient: `kokpit.py say "…" --reply-to ID`
 (`--odpoved-na`); hlídač u takové zprávy vypíše řádek `odpověď na: <id> — tvoje zpráva | zpráva majitele: „…“`.
 
 ## Pravidla `PUT /items`

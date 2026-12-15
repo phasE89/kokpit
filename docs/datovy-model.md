@@ -100,7 +100,9 @@ písmena, mezery, řídicí znaky ani `<>&"'`); řádek s neplatnou ikonou se č
 - **log** `{}`.
 - **msg** `{text, obrazky?, odkaz?, souvisi?, odpovedi?, odpoved_na?}` — zpráva v kartě Zprávy; autor = `created_by`, `title` = první
   řádek (jen pro výpisy). Claudovy zprávy se ukládají rovnou `done` (nikdy nejsou otevřená práce), Martinovy `open`, dokud
-  je relace nepřečte (`/seen` → `done`). `projects.messages_seen_at` = kdy Martin naposled otevřel Zprávy; nepřečtené =
+  je relace nepřečte (`/seen` → `done`). Claudova zpráva s `odpovedi` je **otázka**: `answered_at` = kdy na ni majitel
+  odpověděl nebo ji odložil („Jinak…“), `null` = pořád čeká (migrace `031_open_questions.sql`, index
+  `items_open_questions`; zapisuje jen majitel, stráž aktéra). `projects.messages_seen_at` = kdy Martin naposled otevřel Zprávy; nepřečtené =
   Claudovy zprávy po něm (počet jde s úvodním načtením, zprávy samy ne). Migrace `005_messages.sql` (druh, index,
   sloupec, trigger `items_before_delete`: relace nesmaže Martinovu položku).
   `odpoved_na` (8. 12. 2026) = id zprávy, na kterou tahle odpovídá — jen zpráva **téhož projektu** (kontroluje se při

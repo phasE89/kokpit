@@ -87,6 +87,8 @@ export const IconUndo = (p: P) => <Svg {...p}><path d="M9 14 4 9l5-5" /><path d=
 export const IconDecision = (p: P) => <Svg {...p}><path d="M12 3.2 20.8 12 12 20.8 3.2 12Z" /><path d="M10 10a2 2 0 1 1 2.6 1.9c-.4.2-.6.5-.6.9v.4" /><circle cx="12" cy="15.6" r="0.4" fill="currentColor" /></Svg>;
 export const IconStep = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="m10.5 8.5 3.5 3.5-3.5 3.5" /></Svg>;
 /** Reply to one message (Zprávy): an arrow back with a tail, like Messenger's. */
+/** A question that waits for an answer (Zprávy: the tag of an open question and the pill that leads to it). */
+export const IconAsk = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.5-1.2 1-1.2 1.8" /><path d="M12 16.8h.01" /></Svg>;
 export const IconReplyTo = (p: P) => <Svg {...p}><path d="M10 7.5 5 12l5 4.5" /><path d="M5 12h8.5a5.5 5.5 0 0 1 5.5 5.5V19" /></Svg>;
 export const IconReply = (p: P) => <Svg {...p}><path d="M4 5.5h16v10H9l-5 4Z" /><path d="M8 9.5h8M8 12.5h5" /></Svg>;
 export const IconTile = (p: P) => <Svg {...p}><rect x="3.5" y="5" width="17" height="14" rx="2.5" /><path d="M7 15l3-3.5 2.5 2 4.5-5" /></Svg>;
