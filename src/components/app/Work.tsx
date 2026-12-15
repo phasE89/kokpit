@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useBoard } from "./state";
 import { IconChevron, IconClose, IconDone, IconRight } from "../Icons";
-import { STAV_LABEL, activeList, foldedDone, isActive, pctOf, silentMin, type Progress } from "@/lib/progress";
+import { STAV_LABEL, foldedDone, nowGroups, pctOf, silentMin, type Progress } from "@/lib/progress";
 import { ago, pragueTime, pragueDay, dayHeading } from "@/lib/time";
 import { t } from "@/lib/i18n";
 
@@ -105,20 +105,17 @@ export function WorkLines({ itemId }: { itemId: string }) {
  * po kliknutí se teprve zobrazí rozbalený task tracker"): a small ring button, only while something runs; a tap opens
  * the tracker above it — every running piece of work with its sentence, percentage and steps; a row goes to its
  * message. A small amber dot on the button when a running one has been quiet for half an hour.
+ * The button is there while something runs, waits or is queued, or finished within two hours (then the panel says how
+ * it ended). Work put aside never brings it by itself; in the panel it has a group of its own, "Odloženo", for a day
+ * (`nowGroups`).
  */
 export function WorkNow({ pid }: { pid: string }) {
   const { progress, now } = useBoard();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
-  const mine = (progress ?? []).filter((p) => p.projectId === pid);
-  const list = activeList(mine);
-  // three groups (zakladatel 7. 12. 2026): what waits on Martin apart from what runs, then what is queued
-  const waiting = list.filter((p) => p.stav === "ceka-na-tebe");
-  const running = list.filter((p) => p.stav === "dela");
-  const queued = list.filter((p) => p.stav === "ceka");
-  // finished in the last day: under "Nedávno hotovo" in the panel (the thread itself shows no progress — zakladatel 5. 12.)
-  const recent = mine.filter((p) => !isActive(p) && Date.parse(now) - Date.parse(p.updatedAt) < 86_400_000)
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  // three groups (zakladatel 7. 12. 2026): what waits on Martin apart from what runs, then what is queued; finished in
+  // the last day under "Nedávno hotovo" (the thread itself shows no progress — zakladatel 5. 12.), put aside under "Odloženo"
+  const { waiting, running, queued, done, aside, fresh, top } = nowGroups((progress ?? []).filter((p) => p.projectId === pid), now);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
@@ -128,18 +125,15 @@ export function WorkNow({ pid }: { pid: string }) {
     window.addEventListener("pointerdown", onDown);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onDown); };
   }, [open]);
-  // the button is there while something runs or waits, or finished within two hours (then the panel says how it ended)
-  const fresh = recent.filter((p) => Date.parse(now) - Date.parse(p.updatedAt) < 7_200_000);
-  if (!list.length && !fresh.length) return null;
   // the button shows the ring of what is being done; waiting on you = an amber dot
-  const top = running[0] ?? waiting[0] ?? queued[0] ?? fresh[0];
+  if (!top) return null;
   const go = (p: Progress) => {
     const el = document.getElementById(`m-${p.itemId}`);
     if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); }
     setOpen(false);
   };
   const label = [t("Právě se dělá: {n}", { n: running.length }), waiting.length ? t("čeká na tebe {n}", { n: waiting.length }) : "", queued.length ? t("ve frontě {n}", { n: queued.length }) : "",
-    fresh.length ? t("nedávno hotovo {n}", { n: fresh.length }) : ""].filter(Boolean).join(", ");
+    fresh.length ? t("nedávno hotovo {n}", { n: fresh.length }) : "", aside.length ? t("odloženo {n}", { n: aside.length }) : ""].filter(Boolean).join(", ");
   return (
     <span className={`wk-now${open ? " open" : ""}`} ref={wrap}>
       <button type="button" className="btn btn-o wk-now-btn" aria-expanded={open} aria-controls="wk-now-pop" onClick={() => setOpen((v) => !v)}
@@ -167,10 +161,16 @@ export function WorkNow({ pid }: { pid: string }) {
               <ul className="wk-now-list queued">{queued.map((p) => <NowRow key={p.id} p={p} go={go} />)}</ul>
             </>
           )}
-          {recent.length > 0 && (
+          {done.length > 0 && (
             <>
               <p className="wk-now-head">{t("Nedávno hotovo")}</p>
-              <ul className="wk-now-list done">{recent.slice(0, 6).map((p) => <NowRow key={p.id} p={p} go={go} />)}</ul>
+              <ul className="wk-now-list done">{done.slice(0, 6).map((p) => <NowRow key={p.id} p={p} go={go} />)}</ul>
+            </>
+          )}
+          {aside.length > 0 && (
+            <>
+              <p className="wk-now-head">{t("Odloženo")}</p>
+              <ul className="wk-now-list aside">{aside.slice(0, 6).map((p) => <NowRow key={p.id} p={p} go={go} />)}</ul>
             </>
           )}
         </div>

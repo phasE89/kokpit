@@ -80,3 +80,26 @@ export function activeList<T extends Progress>(all: T[]): T[] {
   return all.filter(isActive).sort((a, b) =>
     Number(b.stav === "ceka-na-tebe") - Number(a.stav === "ceka-na-tebe") || b.updatedAt.localeCompare(a.updatedAt));
 }
+
+const HOUR = 3_600_000;
+
+/**
+ * What the ring button by the field and its panel show for one project's work.
+ *  - `waiting` / `running` / `queued`: what is going on (activeList).
+ *  - `done`: finished within a day, newest first — "Nedávno hotovo" in the panel.
+ *  - `aside`: put aside within a day — its own group "Odloženo". It used to stand under "Nedávno hotovo", though it
+ *    was not done, and to keep the button on screen for two hours with a grey dash as its sign (owner 15. 12. 2026,
+ *    over work put aside till January: "chceme mít na ty dlouhodobý úkoly věčně v Kokpitu to mínus?").
+ *  - `top`: the ring the button shows — what runs, else what waits on him, else what is queued, else what finished
+ *    within two hours; `null` = no button. Work put aside never brings the button by itself.
+ */
+export function nowGroups<T extends Progress>(mine: T[], now: string) {
+  const list = activeList(mine);
+  const age = (p: T) => Date.parse(now) - Date.parse(p.updatedAt);
+  const latest = (stav: Stav) => mine.filter((p) => p.stav === stav && age(p) < 24 * HOUR).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const waiting = list.filter(waitsOnYou), running = list.filter((p) => p.stav === "dela"), queued = list.filter((p) => p.stav === "ceka");
+  const done = latest("hotovo"), aside = latest("odlozeno");
+  const fresh = done.filter((p) => age(p) < 2 * HOUR);
+  const top: T | null = running[0] ?? waiting[0] ?? queued[0] ?? fresh[0] ?? null;
+  return { waiting, running, queued, done, aside, fresh, top };
+}

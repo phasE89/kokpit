@@ -1,7 +1,7 @@
 /** Progress under Martin's messages: percentage, staleness, folding, the "Právě se dělá" order, request validation. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeList, foldedDone, pctOf, silentMin, type Progress } from "../../src/lib/progress.ts";
+import { activeList, foldedDone, nowGroups, pctOf, silentMin, type Progress } from "../../src/lib/progress.ts";
 import { mergeSteps, validateProgress } from "../../src/lib/data/progress.ts";
 
 const NOW = "2026-12-04T18:00:00.000Z";
@@ -27,6 +27,31 @@ test("done folds after an hour; the active list puts waiting-on-you first, then 
   const l = activeList([p({ id: "a", updatedAt: "2026-12-04T17:00:00Z" }), p({ id: "b", stav: "hotovo" }), p({ id: "c", stav: "ceka-na-tebe", updatedAt: "2026-12-04T12:00:00Z" }),
     p({ id: "d", stav: "ceka", updatedAt: "2026-12-04T17:50:00Z" })]);
   assert.deepEqual(l.map((x) => x.id), ["c", "d", "a"]);
+});
+
+test("the ring button: work put aside never brings it; in the panel it has its own group, apart from what is done", () => {
+  const at = (h: number, m = 0) => new Date(Date.parse(NOW) - h * 3_600_000 - m * 60_000).toISOString();
+  const ids = (l: Progress[]) => l.map((x) => x.id);
+  // put aside ten minutes ago and nothing else: no button (it used to show a grey dash for two hours)
+  const alone = nowGroups([p({ id: "o", stav: "odlozeno", updatedAt: at(0, 10) })], NOW);
+  assert.equal(alone.top, null);
+  assert.deepEqual([ids(alone.aside), ids(alone.done), ids(alone.fresh)], [["o"], [], []]);
+  // with something finished an hour ago: the button shows the tick, the panel lists both, each in its group
+  const mixed = nowGroups([p({ id: "o", stav: "odlozeno", updatedAt: at(0, 10) }), p({ id: "h", stav: "hotovo", updatedAt: at(1) }),
+    p({ id: "h3", stav: "hotovo", updatedAt: at(3) }), p({ id: "o2", stav: "odlozeno", updatedAt: at(5) }),
+    p({ id: "old", stav: "odlozeno", updatedAt: at(25) }), p({ id: "hOld", stav: "hotovo", updatedAt: at(30) })], NOW);
+  assert.equal(mixed.top?.id, "h");
+  assert.deepEqual([ids(mixed.done), ids(mixed.fresh), ids(mixed.aside)], [["h", "h3"], ["h"], ["o", "o2"]]); // a day, newest first
+  // finished three hours ago and put aside now: nothing fresh, no button
+  assert.equal(nowGroups([p({ id: "h3", stav: "hotovo", updatedAt: at(3) }), p({ id: "o", stav: "odlozeno", updatedAt: at(0, 1) })], NOW).top, null);
+  // what runs comes first on the button, then what waits on him, then what is queued — never the one put aside
+  const live = [p({ id: "q", stav: "ceka", updatedAt: at(0, 1) }), p({ id: "w", stav: "ceka-na-tebe", updatedAt: at(2) }), p({ id: "o", stav: "odlozeno", updatedAt: at(0) })];
+  assert.equal(nowGroups([...live, p({ id: "r", stav: "dela", updatedAt: at(4) })], NOW).top?.id, "r");
+  assert.equal(nowGroups(live, NOW).top?.id, "w");
+  assert.equal(nowGroups(live.filter((x) => x.id !== "w"), NOW).top?.id, "q");
+  const g = nowGroups([...live, p({ id: "r", stav: "dela", updatedAt: at(4) })], NOW);
+  assert.deepEqual([ids(g.waiting), ids(g.running), ids(g.queued), ids(g.aside)], [["w"], ["r"], ["q"], ["o"]]);
+  assert.equal(nowGroups([], NOW).top, null);
 });
 
 test("validateProgress: fixed fields, short sentence, percentage 0–100, steps by name", () => {

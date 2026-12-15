@@ -76,6 +76,7 @@ export const MESSAGES: Record<string, string> = {
   "čeká na tebe {n}": "waiting on you {n}",
   "ve frontě {n}": "queued {n}",
   "nedávno hotovo {n}": "recently done {n}",
+  "odloženo {n}": "put aside {n}",
   "Právě se dělá": "In progress",
   "Zavřít": "Close",
   "Nic neběží.": "Nothing is running.",

@@ -615,6 +615,16 @@ po půl hodině bez hlášení se jen malý šedý čas změní na „před 33 m
 působilo jako zaseknutí (zakladatel 10. 12. 2026) a zmizelo, stejně jako tečka na tlačítku kvůli tichu.
 V detailu položky stejné řádky pod stavem. Data `progress` (migrace 016), klient `kokpit.py prubeh`.
 
+**Tlačítko s kroužkem u pole a jeho panel** (`WorkNow`, pravidla v `nowGroups`, `src/lib/progress.ts`): tlačítko je
+vidět, dokud něco běží, čeká na majitele nebo je ve frontě, a dvě hodiny po dokončení (panel pak řekne, jak to
+dopadlo). Ukazuje kroužek toho, co běží; jinak toho, co čeká na něj; jinak fronty; jinak čerstvě hotového. V panelu:
+Čeká na tebe · Právě se dělá · Ve frontě · Nedávno hotovo (den, nejvýš 6) · **Odloženo** (den, nejvýš 6).
+
+**Odložená práce tlačítko sama nikdy nepřivolá (15. 12. 2026).** Dřív stála pod „Nedávno hotovo“, i když hotová
+nebyla, a dvě hodiny po odložení držela u pole tlačítko se šedou čárkou — nad prací odsunutou na leden se zakladatel
+ptal: „chceme mít na ty dlouhodobý úkoly věčně v Kokpitu to mínus?“. Odložené je teď v panelu ve vlastní skupině
+„Odloženo“ a je vidět, jen když je panel otevřený kvůli něčemu jinému; dlouhodobá věc sama žije jako úkol nebo termín.
+
 
 ## Vysouvací levý panel na telefonu (4. 12. 2026, zakladatel: „swipnutelnou lištu vlevo, ať je to podobné jako na desktopu“)
 

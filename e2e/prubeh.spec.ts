@@ -19,7 +19,7 @@ async function db<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
 }
 
 test("průběh práce: jen kolečko u pole a panel po klepnutí, ve vlákně nic", async ({ page, request }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   const token = `kk_${randomBytes(32).toString("base64url")}`;
   const msgId = await db(async (sql) => {
     await sql`update projects set token_hash = ${createHash("sha256").update(token).digest("hex")}, token_hint = ${token.slice(-4)} where slug = 'vyletnik'`;
@@ -89,6 +89,23 @@ test("průběh práce: jen kolečko u pole a panel po klepnutí, ve vlákně nic
   await expect(pop).toContainText("Nic neběží.");
   await expect(pop.locator(".wk-now-list.done li")).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  // put aside (owner 15. 12. 2026: "chceme mít na ty dlouhodobý úkoly věčně v Kokpitu to mínus?"): in the panel it has
+  // a group of its own, not "Nedávno hotovo" — it is not done
+  await prubeh({ prace: "2", stav: "odlozeno", veta: "Čeká na lednový mail", pct: 70 });
+  await expect(btn).toHaveAttribute("aria-label", /Právě se dělá: 0, nedávno hotovo 1, odloženo 1/, { timeout: 25_000 });
+  await expect(pop.locator(".wk-now-list.done li")).toHaveCount(1);
+  await expect(pop.locator(".wk-now-head").last()).toHaveText("Odloženo");
+  const aside = pop.locator(".wk-now-list.aside li");
+  await expect(aside).toHaveCount(1);
+  await expect(aside.locator(".wk-ring.s-odlozeno")).toHaveCount(1);
+  await expect(aside).toContainText("Čeká na lednový mail");
+  await expect(aside).toContainText("70 %");
+  // the button shows what finished (the tick), never the dash of the one put aside
+  await expect(btn.locator(".wk-ring.s-hotovo")).toHaveCount(1);
+  // and with nothing else recent, work put aside brings no button at all
+  await page.keyboard.press("Escape");
+  await prubeh({ stav: "odlozeno", veta: "Odloženo na leden" });
+  await expect(btn).toHaveCount(0, { timeout: 25_000 });
 });
 
 test("čeká na tebe: Vyřízeno zavře jeden řádek, zpráva v projektu zavře zbytek", async ({ page }) => {
