@@ -22,7 +22,7 @@ import { KEY_RE, MSG_MAX, validateMessage } from "../validate.ts";
 import type { Item, Project } from "../model.ts";
 import { parseSettings } from "../msgsettings.ts";
 import { t } from "../i18n.ts";
-import { checkReply, parseReplyId, replyPreviews, withReplies } from "./replies.ts";
+import { answerableQuestions, checkReply, parseReplyId, replyPreviews, withReplies } from "./replies.ts";
 import { settleWaiting } from "./progress.ts";
 
 /** Messages kept per project and author (older ones are deleted when a new one arrives). */
@@ -120,7 +120,9 @@ export async function postClaudeMessage(sql: Sql, project: Project, raw: unknown
     await tx`delete from items where id in (select id from items where project_id = ${project.id} and kind = 'msg' and created_by = 'claude'
       order by created_at desc offset ${MSG_KEEP})`;
     events?.push(eventOfMessage(String(r.id), body));
-    return { id: String(r.id), created_at: String(r.created_at) };
+    // its questions he has written after and that still wait: the client reminds the session of them (replies.ts)
+    const asks = await answerableQuestions(tx, project.id);
+    return { id: String(r.id), created_at: String(r.created_at), ...(asks.length ? { otazky: asks } : {}) };
   });
 }
 

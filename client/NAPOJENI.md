@@ -472,12 +472,19 @@ $K say "Hotovo, náhled tady." --odkaz https://example.com/ukazka --popis "Náhl
   odpověď — tvoje další zprávy ji nezavřou, jeho zpráva o něčem jiném taky ne. Zavře ji jeho klepnutí na tlačítko
   nebo jeho odpověď přímo na ni (přijde s řádkem `odpověď na: <id> — tvoje zpráva`). Dávej `--odpovedi` proto jen
   tam, kde na odpověď opravdu čekáš; pouhé oznámení posílej bez nich.
-- **Majitel odpověděl vlastní zprávou, ne tlačítkem.** Jestli taková zpráva na otázku odpovídá, Kokpit nehádá:
+- **Majitel zareagoval vlastní zprávou, ne tlačítkem.** Jestli taková zpráva otázku vyřizuje, Kokpit nehádá:
   **rozhodneš ty**, kdo ses ptal. Dokud nějaká tvoje otázka čeká, hlídač u každé jeho zprávy vypíše
   `čeká tvoje otázka: <id> — „úryvek“` (v `/pending` pole `otazky: [{id, text}]` — otázky položené před tou zprávou,
-  nejvýš tři nejnovější). Odpovídá-li zpráva na otázku, zavři ji: `$K answered <id otázky>` — majiteli přestane
-  svítit. Neodpovídá-li, nech ji čekat (a klidně se zeptej znovu, jinak). Zavřít jde až poté, co majitel od otázky
-  něco napsal: dřív vrátí 409 `not_answered` (klient: `NEZAVŘENO`, kód 3) — otázku nejde vzít zpět bez odpovědi.
+  nejvýš tři nejnovější).
+  **Zavři ji, jakmile na ni zprávou zareagoval:** `$K answered <id otázky>` — majiteli přestane svítit. Reakce je víc
+  než výběr jednoho z tvých tlačítek: odpověď po svém, „nejdřív tohle změň“, „teď ne“, nebo obrat, po kterém otázka
+  ztratila smysl. Otázka, na kterou už nečekáš, nesmí zůstat zvýrazněná: majitel pak pořád vidí připomínku něčeho, co
+  už vyřídil. Budeš-li jeho slovo potřebovat znovu (třeba po změnách, o které požádal), zeptej se pak **novou**
+  otázkou — starou kvůli tomu nenechávej otevřenou. Čekat ji nech, jen když je zpráva o něčem jiném a přesně tu
+  odpověď pořád potřebuješ.
+  Po každém `say` ti klient připomene tvoje otázky, které pořád čekají, i když majitel od nich už něco napsal
+  (`TVOJE OTÁZKA POŘÁD ČEKÁ`; `otazky` v odpovědi na `POST /messages`). Zavřít jde až poté, co majitel od otázky
+  něco napsal: dřív vrátí 409 `not_answered` (klient: `NEZAVŘENO`, kód 3) — otázku nejde vzít zpět bez jeho slova.
   Opakované zavření je v pořádku (200).
 - Žádná hesla, e-maily, telefony ani obsah soukromých zpráv (stejně jako jinde v Kokpitu).
 

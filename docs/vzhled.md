@@ -222,10 +222,13 @@ plochy, zákazy), `typeset.md`. Vynecháno: landing-page (nabídka, konverze, CT
   2. vlastní zpráva poslaná jako odpověď na ni — „Odpovědět“ u bubliny, nebo čip **„Jinak…“**, který jen zamíří pole
      na tu otázku (fokus, lišta „Odpověď na: …“). Otázka čeká dál, dokud se ta odpověď neodešle; zrušená lišta =
      pořád čeká. (Pár hodin „Jinak…“ zavíralo otázku už klepnutím — tedy i bez odpovědi.)
-  3. **relace, která se ptala**, jakmile vyhodnotí, že na otázku odpověděl vlastní zprávou bez vazby na ni
+  3. **relace, která se ptala**, jakmile vyhodnotí, že na otázku zareagoval vlastní zprávou bez vazby na ni
      (`POST /api/v1/messages/{id}/answered`, klient `kokpit.py answered <id>`; migrace 032). Stránka se to dozví
      s dalším dotazem na nové zprávy (`asks`) a bublina zešedne v obyčejnou. Jde to až poté, co od otázky něco
-     napsal — relace otázku nevezme zpět bez odpovědi.
+     napsal — relace otázku nevezme zpět bez jeho slova. Reakce je víc než výběr tlačítka: odpověď po svém,
+     „nejdřív tohle změň“, „teď ne“. Relace, která by jeho slovo potřebovala později znovu, se zeptá novou otázkou
+     a starou zavře (zakladatel téhož večera nad otázkou, na kterou reagoval přáním změn a relace ji nechala čekat:
+     „pořád to tam visí“). Relaci to připomíná hlídač u každé jeho zprávy a klient po každém `say` (`docs/api.md`).
   Další zprávy relace ji nezavřou.
 - **Co ji nezavře: zpráva napsaná do pole bez vybrané otázky**, ani když je otázka poslední zprávou vlákna. Pár hodin
   (15. 12. 2026) se taková zpráva posílala jako odpověď na otázku nad polem; zakladatel téhož dne: „když to ignoruju

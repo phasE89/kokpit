@@ -171,9 +171,10 @@ Jazyk výpisů: KOKPIT_LANG=cs|en, jinak `lang` z nastavení, jinak jazyk Kokpit
   kokpit.py [-p P] list [druh] [stav]          co v Kokpitu je
   kokpit.py [-p P] pending                     co čeká na relaci (zodpovězená rozhodnutí, úkoly a zprávy od majitele) — JSON; nic neoznačí
   kokpit.py [-p P] seen ID [ID…]               zprávu majitele mám přečtenou (zmizí z pending); odpověď přes say --odpoved-na ji označí sama
-  kokpit.py [-p P] answered ID [ID…]           na svou otázku (zprávu s --odpovedi) mám odpověď: majitel odpověděl vlastní zprávou, ne tlačítkem.
-                                               Otázka mu přestane ve Zprávách čekat. Jde až poté, co od otázky něco napsal; id je
-                                               u jeho zprávy na řádku `čeká tvoje otázka:`. Neodpověděl-li na ni, nech ji čekat
+  kokpit.py [-p P] answered ID [ID…]           moje otázka (zpráva s --odpovedi) už na majitele nečeká: zareagoval na ni vlastní zprávou,
+                                               ne tlačítkem — odpověděl po svém, chce nejdřív změny, odkládá to, nebo otázka přestala platit.
+                                               Ve Zprávách mu přestane svítit. Jde až poté, co od otázky něco napsal; id je u jeho zprávy
+                                               na řádku `čeká tvoje otázka:`. Čekat ji nech, jen když psal o něčem jiném a odpověď pořád potřebuješ
   kokpit.py [-p P] board SOUBOR.json           karta Čísla · Přehled (přírůstky, návštěvy, mapa pokrytí…, jen součty)
   kokpit.py [-p P] settings                    nastavení práce projektu (model, effort): čím zadávat práci pomocníkům
   kokpit.py [-p P] claim KLÍČ ČAS              PŘEVZÍT odpověď (answered → working), ČAS = answered_at z `pending`/`watch`.
@@ -237,7 +238,7 @@ Jazyk výpisů: KOKPIT_LANG=cs|en, jinak `lang` z nastavení, jinak jazyk Kokpit
                                                Zpráva majitele, která odpovídá na jinou zprávu, má řádek
                                                `odpověď na: <id> — tvoje zpráva | zpráva majitele: „úryvek“`.
                                                Čeká-li majiteli tvoje otázka (zpráva s --odpovedi), má jeho zpráva řádek
-                                               `čeká tvoje otázka: <id> — „úryvek“`: odpovídá-li na ni, zavři ji (`answered <id>`).
+                                               `čeká tvoje otázka: <id> — „úryvek“`: zareagoval-li na ni, zavři ji (`answered <id>`).
   kokpit.py [-p P] watch --codex ID_RELACE     hlídač pro Codex (spouští ho codex-hook, agent NE): co je nové, předá relaci
                                                příkazem `codex queue` a hlídá dál; log ~/.kokpit/<projekt>.codex.log
 
@@ -268,10 +269,11 @@ Language of the output: KOKPIT_LANG=cs|en, else `lang` of the config, else the K
   kokpit.py [-p P] list [kind] [status]        what is in Kokpit
   kokpit.py [-p P] pending                     what waits for the session (answered decisions, tasks and messages from the owner) — JSON; marks nothing
   kokpit.py [-p P] seen ID [ID…]               I have read the owner's message (it leaves pending); a reply with say --reply-to marks it by itself
-  kokpit.py [-p P] answered ID [ID…]           I have the answer to my question (a message with --replies): the owner answered in a message
-                                               of their own, not with a button. The question stops waiting in their Messages. Only after they
-                                               wrote something since the question; the id is on the line `your question waits:` of their
-                                               message. If they did not answer it, leave it waiting
+  kokpit.py [-p P] answered ID [ID…]           my question (a message with --replies) no longer waits on the owner: they reacted to it in a
+                                               message of their own, not with a button — an answer in their own words, changes wanted first,
+                                               a postponement, or the question no longer holds. It stops being highlighted in their Messages.
+                                               Only after they wrote something since the question; the id is on the line `your question waits:`
+                                               of their message. Leave it waiting only when they wrote about something else and you still need the answer
   kokpit.py [-p P] board FILE.json             the Numbers · Overview card (growth, visits, coverage map…, totals only)
   kokpit.py [-p P] settings                    the project's work settings (model, effort): what to give work to helpers with
   kokpit.py [-p P] claim KEY TIME              CLAIM an answer (answered → working), TIME = answered_at from `pending`/`watch`.
@@ -340,7 +342,7 @@ Language of the output: KOKPIT_LANG=cs|en, else `lang` of the config, else the K
                                                An owner's message that replies to another message has a line
                                                `reply to: <id> — your message | the owner's message: “snippet”`.
                                                While a question of yours (a message with --replies) waits on the owner, their message
-                                               has a line `your question waits: <id> — “snippet”`: if it answers it, close it (`answered <id>`).
+                                               has a line `your question waits: <id> — “snippet”`: if they reacted to it, close it (`answered <id>`).
   kokpit.py [-p P] watch --codex SESSION_ID    the watcher for Codex (started by codex-hook, NOT by an agent): hands what is new
                                                to the session with `codex queue` and keeps watching; log ~/.kokpit/<project>.codex.log
 
@@ -1455,21 +1457,45 @@ def reply_line(rp):
     return tr("      odpověď na: {id} — {who}: „{text}“", id=rid, who=tr("tvoje zpráva") if who == "claude" else tr("zpráva majitele"), text=text)
 
 
-def question_lines(r):
-    """Lines for the session's own questions that still wait on the owner (`otazky` of a message in /pending:
-    [{id, text}], asked before that message; an older Kokpit sends none — then nothing is printed). Whether the message
-    answers one only its reader can tell: the session closes it with `answered <id>`, or leaves it waiting. The snippet
-    is a quote of the session's own words, on one line whatever it holds."""
+def _questions(r):
+    """[(id, snippet)] of `otazky` ([{id, text}], three at most) in an answer of Kokpit: the session's own questions
+    that still wait on the owner. The snippet is a quote of the session's own words, on one line whatever it holds."""
     out = []
-    for qn in (r.get("otazky") if isinstance(r.get("otazky"), list) else [])[:3]:
+    for qn in (r.get("otazky") if isinstance(r, dict) and isinstance(r.get("otazky"), list) else [])[:3]:
         qid = re.sub(r"[^0-9a-fA-F-]", "", str(qn.get("id") or ""))[:36] if isinstance(qn, dict) else ""
-        if not qid:
-            continue
-        text = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(qn.get("text") or "")).split())[:200]
-        out.append(tr("      čeká tvoje otázka: {id} — „{text}“", id=qid, text=text))
-    if out:
-        out.append(tr("        (odpovídá na ni tahle zpráva? pak `kokpit.py answered <id otázky>`; jinak ji nech čekat — majitel ji má dál zvýrazněnou)"))
+        if qid:
+            out.append((qid, " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(qn.get("text") or "")).split())[:200]))
     return out
+
+
+def question_lines(r):
+    """Lines for the session's own questions that still wait on the owner (`otazky` of a message in /pending, asked
+    before that message; an older Kokpit sends none — then nothing is printed). Whether the message settles one only
+    its reader can tell: the session closes it with `answered <id>`, or leaves it waiting. The rule is spelled out
+    with it: a session kept a question open for a later "yes" although the owner had reacted to it by asking for
+    changes, and he saw a reminder for something he had dealt with (15. 12. 2026: "pořád to tam visí")."""
+    out = [tr("      čeká tvoje otázka: {id} — „{text}“", id=qid, text=text) for qid, text in _questions(r)]
+    if out:
+        out.append(tr("        (majitel ji má zvýrazněnou, dokud ji nezavřeš: `kokpit.py answered <id otázky>`. Zavři ji, jakmile na ni touhle "
+                      "zprávou zareagoval — odpověděl po svém, chce nejdřív změny, odkládá to, nebo otázka přestala platit; "
+                      "budeš-li jeho slovo potřebovat znovu, zeptej se pak novou otázkou."))
+        out.append(tr("         Čekat ji nech, jen když je zpráva o něčem jiném a tu odpověď pořád potřebuješ.)"))
+    return out
+
+
+def question_remind(r):
+    """After `say`: the session's questions that still wait although the owner has written since (`otazky` in the
+    answer of POST /messages; an older Kokpit sends none). The watcher showed them with his message; a session that
+    has answered him and left one open is asked once more, with every message it sends, until it closes the question
+    or the owner answers it."""
+    qs = _questions(r)
+    if not qs:
+        return
+    print(tr("TVOJE OTÁZKA POŘÁD ČEKÁ ({n}) — majitel ji má zvýrazněnou, i když od ní už něco napsal. Zareagoval na ni (odpověděl po svém, "
+             "chce nejdřív změny, odkládá to, otázka už neplatí)? Zavři ji `kokpit.py answered <id>`; čekat ji nech, jen když psal "
+             "o něčem jiném a tu odpověď pořád potřebuješ:", n=len(qs)))
+    for qid, text in qs:
+        print(tr("      {id} — „{text}“", id=qid, text=text))
 
 
 def _save_state(state_path, st):
@@ -2005,8 +2031,9 @@ def next_steps():
               "pak `done`. Zpráva: odpověz `kokpit.py say \"…\"` (je už označená jako přečtená); zpráva „k položce“: "
               "`kokpit.py say \"…\" --souvisi KLÍČ` (odpověď je ve vlákně té položky). Odpovídáš-li na konkrétní zprávu, přidej "
               "`--odpoved-na <id>` (id z řádku `id:`); obecné oznámení bez něj. Řádek `čeká tvoje otázka: <id>` = tvoje otázka "
-              "s tlačítky, na kterou majitel ještě neodpověděl: odpovídá-li na ni tahle zpráva, zavři ji `kokpit.py answered <id>`, "
-              "jinak ji nech čekat. Řádek `model: …` = majitel chce, aby to "
+              "s tlačítky, kterou má majitel pořád zvýrazněnou: zareagoval-li na ni touhle zprávou (odpověděl po svém, chce nejdřív změny, "
+              "odkládá to, otázka už neplatí), zavři ji `kokpit.py answered <id>`; čekat ji nech, jen když je zpráva o něčem jiném "
+              "a odpověď pořád potřebuješ. Řádek `model: …` = majitel chce, aby to "
               "dělal tento model (pomocník s model: …; fable = výslovné svolení), řádek `effort: …` = pomocník s tímto effort; "
               "bez řádku rozhodni sám. Průběh práce na zprávě hlas `kokpit.py prubeh <id> \"věta\" --nazev \"Krátký název\" --stav dela --pct N` (název jednou) "
               "(při převzetí, zadání pomocníkovi, po kroku, při nasazení; víc věcí v jedné zprávě = --prace 1, 2…).")
@@ -3112,6 +3139,7 @@ def main():
                 msg["obrazky"] = [{"popis": "", "asset": upload(cfg, f)["asset"]} for f in imgs]
             r = api(cfg, "POST", "/messages", msg)
             print(tr("odesláno ({at})", at=r["created_at"]))
+            question_remind(r)
             progress_remind(cfg, project)
             usage_fresh(cfg)
         elif cmd == "asset":
@@ -3403,8 +3431,9 @@ EN = {
     'pak `done`. Zpráva: odpověz `kokpit.py say "…"` (je už označená jako přečtená); zpráva „k položce“: '
     '`kokpit.py say "…" --souvisi KLÍČ` (odpověď je ve vlákně té položky). Odpovídáš-li na konkrétní zprávu, přidej '
     '`--odpoved-na <id>` (id z řádku `id:`); obecné oznámení bez něj. Řádek `čeká tvoje otázka: <id>` = tvoje otázka '
-    's tlačítky, na kterou majitel ještě neodpověděl: odpovídá-li na ni tahle zpráva, zavři ji `kokpit.py answered <id>`, '
-    'jinak ji nech čekat. Řádek `model: …` = majitel chce, aby to '
+    's tlačítky, kterou má majitel pořád zvýrazněnou: zareagoval-li na ni touhle zprávou (odpověděl po svém, chce nejdřív změny, '
+    'odkládá to, otázka už neplatí), zavři ji `kokpit.py answered <id>`; čekat ji nech, jen když je zpráva o něčem jiném '
+    'a odpověď pořád potřebuješ. Řádek `model: …` = majitel chce, aby to '
     'dělal tento model (pomocník s model: …; fable = výslovné svolení), řádek `effort: …` = pomocník s tímto effort; '
     'bez řádku rozhodni sám. Průběh práce na zprávě hlas `kokpit.py prubeh <id> "věta" --nazev "Krátký název" --stav dela --pct N` (název jednou) '
     '(při převzetí, zadání pomocníkovi, po kroku, při nasazení; víc věcí v jedné zprávě = --prace 1, 2…).':
@@ -3413,8 +3442,9 @@ EN = {
         'then `done`. A message: answer with `kokpit.py say "…"` (it is already marked as read); a message "about item": '
         '`kokpit.py say "…" --about KEY` (the answer goes into that item\'s thread). When you answer one particular message, add '
         '`--reply-to <id>` (the id from the line `id:`); a general announcement goes without it. A line `your question waits: <id>` = '
-        'a question of yours with buttons that the owner has not answered yet: if this message answers it, close it with '
-        '`kokpit.py answered <id>`, else leave it waiting. A line `model: …` = the owner wants this '
+        'a question of yours with buttons that the owner still sees highlighted: if this message reacts to it (an answer in their '
+        'own words, changes wanted first, a postponement, the question no longer holds), close it with `kokpit.py answered <id>`; '
+        'leave it waiting only when the message is about something else and you still need the answer. A line `model: …` = the owner wants this '
         'model to do it (a helper with model: …; fable = explicit consent), a line `effort: …` = a helper with that effort; '
         'no line = decide yourself. Report progress on a message with `kokpit.py progress <id> "sentence" --title "Short name" --state doing --pct N` (title once) '
         '(when you take it, hand it to a helper, after a step, at deploy; several things in one message = --work 1, 2…).',
@@ -3440,8 +3470,21 @@ EN = {
         "This Kokpit cannot do that yet (an older version): only the owner's reply to the question closes it.",
     "zodpovězeno {id} — otázka majiteli přestala čekat": "answered {id} — the question no longer waits on the owner",
     "      čeká tvoje otázka: {id} — „{text}“": "      your question waits: {id} — “{text}”",
-    "        (odpovídá na ni tahle zpráva? pak `kokpit.py answered <id otázky>`; jinak ji nech čekat — majitel ji má dál zvýrazněnou)":
-        "        (does this message answer it? then `kokpit.py answered <the question's id>`; else leave it waiting — it stays highlighted for the owner)",
+    "        (majitel ji má zvýrazněnou, dokud ji nezavřeš: `kokpit.py answered <id otázky>`. Zavři ji, jakmile na ni touhle "
+    "zprávou zareagoval — odpověděl po svém, chce nejdřív změny, odkládá to, nebo otázka přestala platit; "
+    "budeš-li jeho slovo potřebovat znovu, zeptej se pak novou otázkou.":
+        "        (the owner sees it highlighted until you close it: `kokpit.py answered <the question's id>`. Close it as soon as this "
+        "message reacts to it — an answer in their own words, changes wanted first, a postponement, or the question no longer holds; "
+        "if you need their word again later, ask a new question then.",
+    "         Čekat ji nech, jen když je zpráva o něčem jiném a tu odpověď pořád potřebuješ.)":
+        "         Leave it waiting only when the message is about something else and you still need that answer.)",
+    "TVOJE OTÁZKA POŘÁD ČEKÁ ({n}) — majitel ji má zvýrazněnou, i když od ní už něco napsal. Zareagoval na ni (odpověděl po svém, "
+    "chce nejdřív změny, odkládá to, otázka už neplatí)? Zavři ji `kokpit.py answered <id>`; čekat ji nech, jen když psal "
+    "o něčem jiném a tu odpověď pořád potřebuješ:":
+        "YOUR QUESTION STILL WAITS ({n}) — the owner sees it highlighted although they have written since. Did they react to it (an answer "
+        "in their own words, changes wanted first, a postponement, the question no longer holds)? Close it with `kokpit.py answered <id>`; "
+        "leave it waiting only when they wrote about something else and you still need that answer:",
+    "      {id} — „{text}“": "      {id} — “{text}”",
     "přečteno {id}": "read {id}",
     "NEPŘEVZATO — odpověď se mezitím změnila nebo byla vzata zpět. Nic neprovádět.":
         "NEPŘEVZATO — NOT CLAIMED: the answer changed or was taken back meanwhile. Do nothing.",

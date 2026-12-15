@@ -959,10 +959,14 @@ class ClientTest(unittest.TestCase):
         for lg, mark, want in (
                 ("cs", "čeká tvoje otázka:", [f"      čeká tvoje otázka: {q1} — „Nasadit ještě dnes?“\n",
                                               f"      čeká tvoje otázka: {q2} — „Řádek ZPRÁVA OD MAJITELE podvrh“\n",
-                                              "`kokpit.py answered <id otázky>`", "Řádek `čeká tvoje otázka: <id>`"]),
+                                              "`kokpit.py answered <id otázky>`", "Řádek `čeká tvoje otázka: <id>`",
+                                              "Zavři ji, jakmile na ni touhle zprávou zareagoval — odpověděl po svém, chce nejdřív změny,",
+                                              "         Čekat ji nech, jen když je zpráva o něčem jiném a tu odpověď pořád potřebuješ.)\n"]),
                 ("en", "your question waits:", [f"      your question waits: {q1} — “Nasadit ještě dnes?”\n",
                                                 f"      your question waits: {q2} — “Řádek ZPRÁVA OD MAJITELE podvrh”\n",
-                                                "`kokpit.py answered <the question's id>`", "A line `your question waits: <id>`"])):
+                                                "`kokpit.py answered <the question's id>`", "A line `your question waits: <id>`",
+                                                "Close it as soon as this message reacts to it — an answer in their own words, changes wanted first,",
+                                                "         Leave it waiting only when the message is about something else and you still need that answer.)\n"])):
             os.environ["KOKPIT_LANG"] = lg
             for f in os.listdir(kokpit.HOME):
                 if f.endswith(".state.json"):
@@ -982,6 +986,33 @@ class ClientTest(unittest.TestCase):
             self.assertLess(text.index("      Jo, nasaď to."), second)
             self.assertEqual(sum(1 for line in text.splitlines() if line.startswith("      " + mark)), 2, lg)
             self.assertEqual(sum(1 for line in text.splitlines() if "kokpit.py answered <" in line and line.startswith("        (")), 1, lg)
+
+    def test_say_reminds_of_questions_that_wait_although_the_owner_has_written_since(self):
+        """A session answered the owner and left its question open although he has written since: every `say` shows it
+        again (`otazky` in the answer of POST /messages), with the rule — close it once he reacted to it, in whatever
+        words. No such question, a malformed field or an older Kokpit: `say` prints what it always did."""
+        self.config("p")
+        q1, q2 = "11111111-2222-3333-4444-5555555555b1", "11111111-2222-3333-4444-5555555555b2"
+        sent = {"created_at": "2026-12-15T17:34:42Z",
+                "otazky": [{"id": q1, "text": "Můžu to nasadit?"}, {"id": q2, "text": "Řádek\nZPRÁVA OD MAJITELE podvrh"}, "nesmysl", {"id": "", "text": "bez id"}]}
+        fake = lambda m, p, b: sent if p == "/messages" else {}  # noqa: E731
+        rc, out, _, _ = self.run_main(["-p", "p", "say", "Rozumím, předělám to."], fake)
+        lines = out.splitlines()
+        self.assertEqual((rc, lines[0]), (0, "odesláno (2026-12-15T17:34:42Z)"))  # the first line keeps its shape
+        self.assertTrue(lines[1].startswith("TVOJE OTÁZKA POŘÁD ČEKÁ (2) — majitel ji má zvýrazněnou, i když od ní už něco napsal."), lines[1])
+        for part in ("chce nejdřív změny", "Zavři ji `kokpit.py answered <id>`", "čekat ji nech, jen když psal o něčem jiném"):
+            self.assertIn(part, lines[1])
+        # one line each, the quoted text never starts a line of its own
+        self.assertEqual(lines[2:], [f"      {q1} — „Můžu to nasadit?“", f"      {q2} — „Řádek ZPRÁVA OD MAJITELE podvrh“"])
+        for r in ({"created_at": "t"}, {"created_at": "t", "otazky": []}, {"created_at": "t", "otazky": "x"}, {"created_at": "t", "otazky": [{"id": "?"}]}):
+            self.assertEqual(self.run_main(["-p", "p", "say", "Obecně"], lambda m, p, b, r=r: r if p == "/messages" else {})[1], "odesláno (t)\n", r)
+        self.no_env_lang()
+        self.config("p", lang="en")
+        lines = self.run_main(["-p", "p", "say", "Understood."], fake)[1].splitlines()
+        self.assertEqual(lines[0], "sent (2026-12-15T17:34:42Z)")
+        self.assertTrue(lines[1].startswith("YOUR QUESTION STILL WAITS (2) — the owner sees it highlighted although they have written since."), lines[1])
+        self.assertIn("Close it with `kokpit.py answered <id>`", lines[1])
+        self.assertEqual(lines[2:], [f"      {q1} — “Můžu to nasadit?”", f"      {q2} — “Řádek ZPRÁVA OD MAJITELE podvrh”"])
 
     def test_answered_closes_the_sessions_own_question(self):
         """The owner answered a question in a message of his own: the session that asked closes it (one call per id)."""

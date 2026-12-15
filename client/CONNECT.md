@@ -497,14 +497,21 @@ $K say "Done, preview here." --link https://example.com/preview --link-label "Pr
   What closes it: the owner tapping a button, or their reply to that very message (it arrives with the line
   `reply to: <id> — your message`). So use `--replies` only where you really wait for an answer; send a plain notice
   without them.
-- **The owner answered in a message of their own, not with a button.** Whether such a message answers the question
+- **The owner reacted in a message of their own, not with a button.** Whether such a message settles the question
   Kokpit does not guess: **you decide**, who asked. While a question of yours waits, the watcher prints
   `your question waits: <id> — “snippet”` with every message of the owner's (in `/pending` the field
-  `otazky: [{id, text}]` — the questions asked before that message, the newest three at most). If the message answers
-  the question, close it: `$K answered <the question's id>` — it stops being highlighted for the owner. If it does
-  not, leave it waiting (and feel free to ask again, differently). Closing works only after the owner wrote something
-  since the question: before that it returns 409 `not_answered` (the client: `NOT CLOSED`, exit code 3) — a question
-  cannot be taken back unanswered. Closing it again is fine (200).
+  `otazky: [{id, text}]` — the questions asked before that message, the newest three at most).
+  **Close it as soon as the message reacts to the question:** `$K answered <the question's id>` — it stops being
+  highlighted for the owner. A reaction is more than a pick of one of your buttons: an answer in their own words,
+  "change this first", "not now", or a turn that makes the question pointless. A question you no longer wait on must
+  not stay highlighted: the owner then keeps seeing a reminder for something they have dealt with. If you will need
+  their word again later (say, after the changes they asked for), ask a **new** question then — do not keep the old
+  one open for it. Leave a question waiting only when the message is about something else and you still need exactly
+  that answer.
+  After every `say` the client reminds you of your questions that still wait although the owner has written since
+  (`YOUR QUESTION STILL WAITS`; `otazky` in the answer of `POST /messages`). Closing works only after the owner wrote
+  something since the question: before that it returns 409 `not_answered` (the client: `NOT CLOSED`, exit code 3) —
+  a question cannot be taken back with no word from the owner. Closing it again is fine (200).
 - No passwords, e-mails, phone numbers or contents of private messages (as everywhere in Kokpit).
 
 ### Progress of the work on a message (`progress`)

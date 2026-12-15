@@ -83,3 +83,20 @@ export async function waitingQuestionsFor(sql: Q, projectId: string, messageIds:
   }
   return out;
 }
+
+/**
+ * The session's questions that still wait although Martin has written in the project since — the ones the session may
+ * close (the same condition as `markAnsweredByClaude`): oldest first, the newest ASK_HINTS of them. They come back with
+ * every message the session sends (POST /messages `otazky`), so a session that answered him and left its question open
+ * is asked once more: a question he had reacted to in his own words stayed highlighted, because the session had kept
+ * it for a later "yes" (owner 15. 12. 2026: "pořád to tam visí").
+ */
+export async function answerableQuestions(sql: Q, projectId: string): Promise<{ id: string; text: string }[]> {
+  const rows = await sql`select q.id::text, q.title, q.body->>'text' as text from items q
+    where q.project_id = ${projectId} and q.kind = 'msg' and q.created_by = 'claude' and q.answered_at is null
+      and q.body->'odpovedi'->0 is not null
+      and exists (select 1 from items m where m.project_id = q.project_id and m.kind = 'msg' and m.created_by = 'martin'
+                  and m.created_at > q.created_at)
+    order by q.created_at desc limit ${ASK_HINTS}`;
+  return rows.reverse().map((r) => ({ id: String(r.id), text: replySnippet(r.text ?? r.title) }));
+}

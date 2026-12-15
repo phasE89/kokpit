@@ -304,6 +304,24 @@ test("a question waits until it is answered: his reply to it closes it, or the s
   assert.deepEqual(await open(A.id), [q4]);
   assert.deepEqual(await open(B.id), [qB]);
 
+  // What the session sends comes back with its questions that still wait although he has written since (`otazky`,
+  // oldest first): the client reminds it with every `say`, until it closes them or he answers. q4 was asked after
+  // his last message and B never heard from him: nothing to remind of.
+  const sent = async (tok: string, text: string) => {
+    const r = await call(tok, "POST", "/messages", { text });
+    assert.equal(r.status, 201);
+    return r.json as { id: string; created_at: string; otazky?: { id: string; text: string }[] };
+  };
+  assert.ok(!("otazky" in (await sent(A.token, "Pracuju na tom."))));
+  assert.ok(!("otazky" in (await sent(B.token, "Tady nic nového."))));
+  await postMartinMessage(sql, A.id, "Ještě to před nasazením přebarvi.", null); // a reaction to q4 in his own words
+  assert.deepEqual((await sent(A.token, "Rozumím, přebarvím.")).otazky, [{ id: q4, text: "Poslední: nasadit?" }]);
+  const q5 = await say(A.token, { text: "Přebarveno. Nasadit teď?", odpovedi: ["Nasadit", "Počkat"] }); // asked after his message
+  assert.deepEqual((await sent(A.token, "Ještě jedna věc.")).otazky, [{ id: q4, text: "Poslední: nasadit?" }]);
+  assert.equal((await answered(A.token, q4)).status, 200);
+  assert.ok(!("otazky" in (await sent(A.token, "Hotovo."))));
+  assert.deepEqual(await open(A.id), [q5]);
+
   // The database guard (032) lets a session write `answered_at` on a waiting question of its own project and on
   // nothing else: not another project's question, not with another change in the same update, not on his message,
   // a plain message or an answered question — and a decision's answer stays the owner's alone.

@@ -35,7 +35,7 @@ nesmí. Hlídá to i databáze (`docs/bezpecnost.md`).
 | `GET /items?kind=&status=` | — | `{items: [...]}` (záznamy jen 30 dní) |
 | `PUT /items` | seznam položek nebo `{items: [...]}`, nejvýš 200 | `{results: [{key, action: created|updated|reopened|unchanged, id, status}]}` |
 | `GET /pending` | — | `{pending: [...]}` — zodpovězená rozhodnutí, návrhy s volbou **Udělat** (`type: "idea"`) (`answer`, `answer_label`, `answer_note`, `answered_at`) a Martinovy otevřené úkoly pro Clauda; u každého `model`, jen když ho Martin zvolil (níž „Kdo to udělá“) |
-| `POST /messages` | `{text, obrazky?, odkaz?, souvisi?, odpovedi?, odpoved_na?}` | 201 `{id, created_at}` — zpráva Martinovi (karta Zprávy) |
+| `POST /messages` | `{text, obrazky?, odkaz?, souvisi?, odpovedi?, odpoved_na?}` | 201 `{id, created_at, otazky?}` — zpráva Martinovi (karta Zprávy); `otazky` = otázky relace, které pořád čekají, i když majitel od nich už něco napsal (viz Otázka) |
 | `POST /messages/{id}/seen` | — | `{id, seen: true}` — Martinova zpráva přečtená, z `/pending` zmizí (opakovaně 200) |
 | `POST /messages/{id}/answered` | — | `{id, answered: true}` — na vlastní otázku (zprávu s `odpovedi`) má relace odpověď: majiteli přestane čekat (opakovaně 200). 409 `not_answered`, dokud majitel od otázky nic nenapsal; 404, když to není otázka tohoto projektu |
 | `GET /assets/{id}` | — | 200 uložený obrázek (WebP) projektu; cizí/neexistující id = 404. Takhle `watch` stahuje obrázky z Martinových zpráv |
@@ -109,16 +109,27 @@ odpovídalo, mezitím zmizela (drží se posledních 1 000) = `{id, created_by: 
 zprávy relace ji nezavřou a majitelova zpráva o něčem jiném taky ne. Zavře ji:
 
 - majitel — rychlou odpovědí nebo vlastní zprávou poslanou jako odpověď na ni (přijde s `odpoved_na` = ta otázka);
-- **relace, která se ptala** — `POST /messages/{id}/answered`, když vyhodnotí, že majitel odpověděl vlastní zprávou
-  bez vazby na otázku. Stránka sama nehádá, jestli zpráva odpovědí je (zakladatel: „má u té zprávy viset, dokud agent
-  nevyhodnotí, že jsem mu odpověděl, ať už zprávou, nebo tlačítkem“). Jde to až poté, co majitel od otázky v projektu
-  něco napsal (jinak 409 `not_answered` — otázku nejde vzít zpět bez odpovědi); do auditu jde `msg.question_answered`
-  bez textu.
+- **relace, která se ptala** — `POST /messages/{id}/answered`, když vyhodnotí, že majitel na otázku zareagoval
+  vlastní zprávou bez vazby na ni. Stránka sama nehádá, jestli zpráva odpovědí je (zakladatel: „má u té zprávy viset,
+  dokud agent nevyhodnotí, že jsem mu odpověděl, ať už zprávou, nebo tlačítkem“). Jde to až poté, co majitel od otázky
+  v projektu něco napsal (jinak 409 `not_answered` — otázku nejde vzít zpět bez jeho slova); do auditu jde
+  `msg.question_answered` bez textu.
+
+**Kdy ji relace zavřít má:** jakmile na ni majitel zareagoval — odpověděl po svém, chce nejdřív změny, odkládá to,
+nebo otázka ztratila smysl. Potřebuje-li relace jeho slovo později znovu, zeptá se novou otázkou; starou kvůli tomu
+otevřenou nenechává. Čekat ji nechá, jen když je jeho zpráva o něčem jiném. (15. 12. 2026 večer relace na otázku
+„můžu nasadit?“ dostala „nejdřív tohle předělej“, odpověděla, že to předělá a zeptá se znovu — a starou otázku nechala
+čekat; majitel: „pořád to tam visí“. Pravidlo do té doby znělo jen „odpovídá-li na ni“.)
 
 Aby relace věděla, co čeká: Martinova zpráva v `GET /pending` nese `otazky: [{id, text}]` — otázky relace položené
 před tou zprávou, které pořád čekají (nejstarší první, nejvýš tři nejnovější; `text` úryvek jako u `odpoved_na`; žádná
-nečeká = pole chybí, starší klient ho ignoruje). Hlídač je vypíše u zprávy řádkem `čeká tvoje otázka: <id> — „…“`;
-klient: `kokpit.py answered ID [ID…]`. Posílej `odpovedi` jen tam, kde na odpověď opravdu čekáš.
+nečeká = pole chybí, starší klient ho ignoruje). Hlídač je vypíše u zprávy řádkem `čeká tvoje otázka: <id> — „…“`
+s pravidlem; klient: `kokpit.py answered ID [ID…]`. Posílej `odpovedi` jen tam, kde na odpověď opravdu čekáš.
+
+Druhá připomínka: odpověď na `POST /messages` nese `otazky: [{id, text}]` — otázky relace, které pořád čekají,
+**i když majitel od nich už něco napsal** (tytéž, které smí zavřít; nejstarší první, nejvýš tři nejnovější; žádná =
+pole chybí). Klient je po každém `say` vypíše (`TVOJE OTÁZKA POŘÁD ČEKÁ (n) — …`), dokud je relace nezavře nebo na ně
+majitel neodpoví. Relace, která majiteli odpověděla a otázku nechala otevřenou, se tak ptá sama sebe znovu.
 
 ## Pravidla `PUT /items`
 
