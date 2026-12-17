@@ -2,6 +2,7 @@
 export const SHELL: Record<string, string> = {
   // Frame: left panel, top and bottom bars (Shell.tsx, App.tsx)
   "Zprávy: {n} nepřečtená|Zprávy: {n} nepřečtené|Zprávy: {n} nepřečtených": "Messages: {n} unread|Messages: {n} unread",
+  "{n} zpráva čeká na tvoji odpověď|{n} zprávy čekají na tvoji odpověď|{n} zpráv čeká na tvoji odpověď": "{n} message waits for your answer|{n} messages wait for your answer",
   "čeká {n}": "{n} waiting",
   "Navigace": "Navigation",
   "Rozbalit levý panel": "Expand the left panel",

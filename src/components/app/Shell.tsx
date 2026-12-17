@@ -10,7 +10,7 @@ import { openDrawer, usePhoneDrawer } from "./drawer";
 import { RAIL_COOKIE, RAIL_FOLDED, isRailKey } from "@/lib/rail";
 import { useBoard } from "./state";
 import { useLook } from "./look";
-import { ProjectMark, sessionText, useAgent } from "./common";
+import { ProjectMark, asksLabel, sessionText, useAgent } from "./common";
 import { UsageMeter } from "./Usage";
 import { tabPath } from "./ProjectView";
 import { IconCalendar, IconChart, IconClose, IconLog, IconLogout, IconMore, IconNow, IconOverview, IconPlan, IconChat, IconIdea, IconPlus, IconPulse, IconRefresh, IconSettings, IconSidebar, IconTicket, IconTodo, Logo, IconMenu } from "../Icons";
@@ -70,13 +70,15 @@ function useCoarsePointer() {
  * default); the name is a separate link above it to the name's tab (Teď by default) — both chosen in Nastavení, a tab
  * the project does not show falls back to its first (`menuTab`). With touch, or folded to a strip, the whole row is the
  * row link. The unread bubble keeps its own link to Zprávy and is the only indicator beside the name (the name wraps to
- * two lines, nothing shortens it); the waiting count is a badge on the mark's corner; count and dot follow the row.
+ * two lines, nothing shortens it). On the mark's corner an amber dot while a question of the project waits on his
+ * answer — where the count of what waits on Teď used to be (the owner, 17. 12. 2026: "tyhle čísla v kolečkách
+ * odstraň, upozornění na Teď nepotřebujeme. Místo toho tam dej ty oranžový kolečka, ať nejsou u těch zpráv").
  */
 function RailProject({ p, current, folded }: { p: ProjectData; current: boolean; folded: boolean }) {
-  const { now, unreadMsgs, permitsWaiting } = useBoard();
+  const { now, unreadMsgs, permitsWaiting, asksWaiting } = useBoard();
   const { menu } = useLook();
   const coarse = useCoarsePointer();
-  const c = useCounts(p);
+  const asks = asksWaiting(p.project.id);
   const st = sessionText(p.project, now);
   const { slug, name } = p.project;
   const shown = projectTabs(p.project, p.items, now);
@@ -88,14 +90,14 @@ function RailProject({ p, current, folded }: { p: ProjectData; current: boolean;
   const split = !coarse && !folded;
   return (
     <div className={`rail-item proj-row${current ? " is-current" : ""}`}>
-      <NavLink href={rowHref} className="proj-link" current={current} title={folded ? `${name}${c.n ? ` · ${t("čeká {n}", { n: c.n })}` : ""}` : undefined}>
-        {/* the waiting count sits on the mark's corner (an app's badge): beside the name only unread messages remain */}
+      <NavLink href={rowHref} className="proj-link" current={current} title={folded ? `${name}${asks ? ` · ${asksLabel(asks)}` : ""}` : undefined}>
+        {/* a question waits on him: the amber dot on the mark's corner (an app's badge without a number) */}
         <span className="proj-mark">
           <ProjectMark project={p.project} size={24} />
-          {c.n > 0 && <span className={`rail-count${c.hot ? " hot" : ""}`} aria-hidden>{c.n}</span>}
+          {asks > 0 && <span className="proj-ask" aria-hidden />}
         </span>
         <span className="sr-only">{name} — {t(TAB_LABEL[rowTab])}</span>
-        {c.n > 0 && <span className="sr-only"> {t("čeká {n}", { n: c.n })}</span>}
+        {asks > 0 && <span className="sr-only"> {asksLabel(asks)}</span>}
         {setupOf(p.project, now) && <span className="sr-only"> {t("Kokpit projekt nastavuje")}</span>}
         <span className="sr-only"> {st}</span>
       </NavLink>

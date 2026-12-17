@@ -77,6 +77,8 @@ export type Project = {
   icon?: string | null;
   /** Claude's messages newer than Martin's last visit of the Zprávy tab. */
   unreadMsgs: number;
+  /** Claude's questions that wait on Martin's answer (a message with quick replies, not answered yet); missing = 0. */
+  waitingAsks?: number;
   /** Push notifications for this project (all of Martin's devices). */
   push: boolean;
   /** Kokpit's own project (migration 021): the channel to the Claude in Kokpit's folder. */

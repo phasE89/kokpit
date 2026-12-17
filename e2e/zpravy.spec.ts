@@ -304,6 +304,13 @@ test("zprávy: otázka čeká — možnosti drží u zprávy i po dalších zpr�
   };
   const pendingMsg = async (text: string) => ((await (await request.get("/api/v1/pending", { headers: auth })).json()).pending as { type: string; text?: string; odpoved_na?: { id: string }; otazky?: { id: string }[] }[])
     .find((p) => p.type === "msg" && p.text === text);
+  const asksLeft = async () => {
+    const sql = postgres(process.env.DATABASE_URL as string, { max: 1 });
+    const [r] = await sql`select count(*)::int as n from items i join projects p on p.id = i.project_id
+      where p.slug = 'vyletnik' and i.kind = 'msg' and i.created_by = 'claude' and i.answered_at is null and i.body->'odpovedi'->0 is not null`;
+    await sql.end();
+    return r.n as number;
+  };
   const q1 = await post({ text: "Otázka první: nasadit novou verzi ještě dnes?", odpovedi: ["Nasadit", "Počkat"] });
   // ten tall messages (six paragraphs each) push the question off the screen in any look — and stay few: the page
   // shows the newest 50 and the test after this one counts on its own messages being among them
@@ -318,6 +325,16 @@ test("zprávy: otázka čeká — možnosti drží u zprávy i po dalších zpr�
   const field = page.getByLabel("Zpráva pro Clauda");
   // ten messages later the question still waits: marked, with its replies and "Jinak…" on the bubble
   await expect(msg1).toHaveClass(/\bask\b/);
+  // … and the menu says so at the project (17. 12. 2026): an amber dot on the corner of its mark, where no number
+  // stands any more, and not on the message badge; the row's name says what waits
+  const projRow = page.locator(".rail .proj-row", { hasText: "Výletník" });
+  const dot = projRow.locator(".proj-mark .proj-ask");
+  if (!phone) {
+    await expect(dot).toBeVisible();
+    await expect(projRow.locator(".rail-count")).toHaveCount(0);
+    await expect(projRow.locator("a.proj-link")).toHaveAccessibleName(/ček(á|ají) na tvoji odpověď/);
+    await expect(projRow.locator(".msg-unread .proj-ask, .msg-ask")).toHaveCount(0);
+  }
   await expect(msg1).toContainText("Čeká na tvou odpověď");
   const group1 = msg1.getByRole("group", { name: "Rychlá odpověď" });
   await expect(group1.getByRole("button")).toHaveText(["Nasadit", "Počkat", "Jinak…"]);
@@ -355,6 +372,8 @@ test("zprávy: otázka čeká — možnosti drží u zprávy i po dalších zpr�
   await expect(msg1).not.toHaveClass(/\bask\b/);
   await expect(group1).toHaveCount(0);
   await expect.poll(() => answered(q1)).toBe(true);
+  // the menu's dot goes with the last waiting question — at once, not with the next count from the server
+  if (!phone) await expect(dot).toHaveCount((await asksLeft()) ? 1 : 0);
   await expect.poll(async () => (await pendingMsg("Nasaď až zítra ráno."))?.odpoved_na?.id).toBe(q1);
 
   // a question right above the field, and he writes about something else without picking it: no answer to it — it

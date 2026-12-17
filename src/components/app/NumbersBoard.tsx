@@ -1,13 +1,14 @@
 "use client";
 /**
  * Čísla · Přehled (zakladatel 5. 12. 2026: "Čísla do Kokpitu top" — the approved mockup): a project's own dashboard in
- * Kokpit's own panels. Increments (total / today / 7 d / 30 d, split by country), visits (people a day with the same
- * days a week earlier dashed), coverage (22 km hexagons of a map, districts covered by country, the top 5),
- * negotiations (states + weeks), growth over 30 days and the top pages. Drawn from the board the session sends
- * (PUT /api/v1/board, src/lib/board.ts) — aggregates only; every panel is optional, and a project that sends no
- * board never sees "Přehled".
+ * Kokpit's own panels. Increments (total / today / 7 d / 30 d, split by country), a daily count the session names
+ * (16. 12. 2026: its sum of 7 days, a line of the days with the same day a week earlier, up to three more sums beside),
+ * visits (people a day with the same days a week earlier dashed), coverage (22 km hexagons of a map, districts covered
+ * by country, the top 5), negotiations (states + weeks), growth over 30 days and the top pages. Drawn from the board
+ * the session sends (PUT /api/v1/board, src/lib/board.ts) — aggregates only; every panel is optional, and a project
+ * that sends no board never sees "Přehled".
  */
-import type { Board } from "@/lib/board";
+import { dailyView, type Board } from "@/lib/board";
 import { Panel } from "./Desk";
 import { IconRight } from "../Icons";
 import { dayMonthShort } from "@/lib/calendar";
@@ -22,8 +23,9 @@ const step = (k: number) => [...STEPS].reverse().find((s) => k >= s.from)!.c;
 
 export function NumbersBoard({ b, onTab }: { b: Board; onTab?: (t: "day" | "total") => void }) {
   return (
-    <div className="nb">
+    <div className={`nb${b.denne?.dny.length ? " nb-seven" : ""}`}>
       {b.prirustky && <Increments b={b} />}
+      {b.denne && b.denne.dny.length > 0 && <Daily b={b} />}
       {b.navstevnost && b.navstevnost.dny.length > 1 && <Visits b={b} onMore={onTab ? () => onTab("day") : undefined} />}
       {b.pokryti && <Coverage b={b} />}
       {b.domluvy && <Negotiations b={b} />}
@@ -52,6 +54,63 @@ function Increments({ b }: { b: Board }) {
           ])}
         </tbody>
       </table>
+    </Panel>
+  );
+}
+
+/** A step of the value axis that gives at most five lines: 1, 2, 5, 10, 20, 50 … */
+const axisStep = (max: number) => {
+  const raw = max / 4, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p;
+  return Math.max(1, (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p);
+};
+
+/** The change of a 7-day sum against the 7 days before, as a count (small numbers make a percentage shout). */
+function Change({ now, before }: { now: number; before: number | null }) {
+  if (before === null) return null;
+  const by = now - before;
+  return (
+    <>
+      <em className={by > 0 ? "up" : by < 0 ? "dn" : "eq"} aria-hidden="true">{by > 0 ? "▲" : by < 0 ? "▼" : "="}{by !== 0 && <>{NB}{fmt(Math.abs(by))}</>}</em>
+      <span className="sr-only">{by > 0 ? t("o {n} víc než 7 dní předtím", { n: by }) : by < 0 ? t("o {n} míň než 7 dní předtím", { n: -by }) : t("stejně jako 7 dní předtím")}</span>
+    </>
+  );
+}
+
+function Daily({ b }: { b: Board }) {
+  const d = b.denne!;
+  const { days, rady } = dailyView(d);
+  const main = rady[0], last = days.length - 1, today = days[last];
+  const max = Math.max(...days.map((x) => Math.max(x.n, x.prev ?? 0)), 1), by = axisStep(max), top = Math.ceil(max / by) * by;
+  const W = 520, H = 170, X0 = 6, X1 = W - 38, Y0 = H - 18, Y1 = 10;
+  const slot = Math.min(40, (X1 - X0) / days.length), left = X1 - slot * days.length; // few days stand at the right, by today
+  const cx = (i: number) => left + slot * (i + 0.5), y = (v: number) => Y0 - (v / top) * (Y0 - Y1);
+  const at = (i: number, v: number) => `${cx(i).toFixed(1)} ${y(v).toFixed(1)}`;
+  // drawn the way the visits are (the owner chose it of two, 16. 12. 2026: the days as a line, not as columns): the day
+  // as a line over its area, the same day a week earlier dashed — from the first day the board reaches back to
+  const line = days.map((x, i) => `${i ? "L" : "M"}${at(i, x.n)}`).join("");
+  const earlier = days.map((x, i) => (x.prev === null ? "" : `${i && days[i - 1].prev !== null ? "L" : "M"}${at(i, x.prev)}`)).join("");
+  const lines = Array.from({ length: Math.round(top / by) }, (_, i) => (i + 1) * by);
+  return (
+    <Panel id="nb-day" title={d.nazev} className="nb-day" aside={t("za 7 dní · šipka proti 7 dnům předtím")}>
+      <div className={`nb-strip nb-sums c${rady.length}`}>
+        {rady.map((r, k) => <div key={k} className={k ? undefined : "main"}><b>{fmt(r.d7)}</b><span>{r.nazev} <Change now={r.d7} before={r.pred} /></span></div>)}
+      </div>
+      <p className="nb-cap">{t("{name} za den · {n} dní", { name: main.nazev, n: days.length })}</p>
+      <svg className="nb-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("{name} za den, posledních {n} dní; dnes {today}, za 7 dní {sum}", { name: main.nazev, n: days.length, today: today.n, sum: main.d7 })}>
+        {lines.map((g) => <g key={g}><line x1={X0} x2={X1} y1={y(g)} y2={y(g)} className="grid" /><text x={W - 4} y={y(g) + 4} className="ax" textAnchor="end">{fmt(g)}</text></g>)}
+        <line x1={X0} x2={X1} y1={Y0} y2={Y0} className="base" />
+        <path d={`${line}L${cx(last).toFixed(1)} ${Y0}L${cx(0).toFixed(1)} ${Y0}Z`} className="area" />
+        {earlier && <path d={earlier} className="prev" />}
+        <path d={line} className="line" />
+        <circle cx={cx(last)} cy={y(today.n)} r="4" className="dot" />
+        {days.map((x, i) => (new Date(`${x.den}T12:00:00Z`).getUTCDay() === 1 ? <text key={x.den} x={cx(i)} y={H - 3} className="ax" textAnchor="middle">{dm(x.den)}</text> : null))}
+        {days.map((x, i) => (
+          <rect key={x.den} x={cx(i) - slot / 2} y={Y1} width={slot} height={Y0 - Y1} className="hit">
+            <title>{x.prev === null ? t("{date}: {n}", { date: dm(x.den), n: x.n }) : t("{date}: {n} · o týden dřív {prev}", { date: dm(x.den), n: x.n, prev: x.prev })}</title>
+          </rect>
+        ))}
+      </svg>
+      {earlier && <p className="nb-leg"><span><i className="l1" />{t("denně")}</span><span><i className="l2" />{t("o týden dřív")}</span></p>}
     </Panel>
   );
 }

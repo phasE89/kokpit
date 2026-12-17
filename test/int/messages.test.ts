@@ -412,3 +412,33 @@ test("read reaches to the newest message the page has shown — a late call neve
   assert.equal((await unreadByProject(sql)).unread[A.id], 0);
   void m3;
 });
+
+test("waiting questions are counted for the menu's dot: in the page data and in the 15 s poll, read or not, until answered", async () => {
+  const asks = async (id: string) => ({
+    page: (await loadDashboard(sql)).projects.find((p) => p.project.id === id)!.project.waitingAsks,
+    poll: (await unreadByProject(sql)).asks[id] ?? 0,
+  });
+  // whatever the tests above left open is closed first (answering is what closes a question)
+  await sql`update items set answered_at = now() where kind = 'msg' and created_by = 'claude' and answered_at is null and body->'odpovedi'->0 is not null`;
+  assert.deepEqual(await asks(A.id), { page: 0, poll: 0 });
+  assert.equal((await unreadByProject(sql)).asks[A.id], undefined, "a project with no question is not listed");
+
+  // a plain message is no question; a message with quick replies is
+  assert.equal((await call(A.token, "POST", "/messages", { text: "Hotovo, jen pro informaci." })).status, 201);
+  assert.deepEqual(await asks(A.id), { page: 0, poll: 0 });
+  const q1 = (await call(A.token, "POST", "/messages", { text: "Nasadit dnes?", odpovedi: ["Ano", "Ne"] })).json.id as string;
+  const q2 = (await call(A.token, "POST", "/messages", { text: "A poslat e-mail?", odpovedi: ["Poslat", "Neposílat"] })).json.id as string;
+  assert.deepEqual(await asks(A.id), { page: 2, poll: 2 });
+  assert.deepEqual(await asks(B.id), { page: 0, poll: 0 }, "the other project's dot is its own");
+
+  // reading the messages takes the number off the badge, not the dot: the questions still wait
+  await markMessagesRead(sql, A.id);
+  assert.equal(await unread(A.id), 0);
+  assert.deepEqual(await asks(A.id), { page: 2, poll: 2 });
+
+  // his reply to one closes that one; the session closes the other once he has written
+  await postMartinMessage(sql, A.id, "Ano", null, [], null, null, q1);
+  assert.deepEqual(await asks(A.id), { page: 1, poll: 1 });
+  assert.equal((await call(A.token, "POST", `/messages/${q2}/answered`)).status, 200);
+  assert.deepEqual(await asks(A.id), { page: 0, poll: 0 });
+});

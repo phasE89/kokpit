@@ -252,10 +252,15 @@ v `~/.kokpit/<projekt>.progress.state.json`, bez sítě).
 
 ## Čísla · Přehled — `PUT /board` (5. 12. 2026)
 
-Celý přehled karty Čísla jedním voláním (token projektu, jen vlastní projekt): `{stav_k, prirustky?, navstevnost?,
-pokryti?, domluvy?, rust?, stranky?}` — tvar a meze v `client/NAPOJENI.md` „Čísla · Přehled“ a `src/lib/board.ts`
+Celý přehled karty Čísla jedním voláním (token projektu, jen vlastní projekt): `{stav_k, prirustky?, denne?,
+navstevnost?, pokryti?, domluvy?, rust?, stranky?}` — tvar a meze v `client/NAPOJENI.md` „Čísla · Přehled“ a `src/lib/board.ts`
 (`validateBoard`: neznámé pole = 400 `invalid_board`). Odpověď `{stored: true, updated_at}`. Ukládá se celý
 (`number_boards`, migrace 017), stránka ho čte s kartou (`numbersBoardAction`). Klient `kokpit.py board SOUBOR.json`.
+
+`denne` (16. 12. 2026) — počet za den pod názvy, které dá relace: `{nazev, rady: [1–4 názvy], dny: [{den, n: [...]}]}`.
+`dny` nejvýš 60, vzestupně a bez mezer (jinak 400: „dny jdou po sobě, žádný nechybí“), `n` jedno celé číslo ≥ 0 ke
+každému názvu. Co z toho panel kreslí, počítá `dailyView` (`src/lib/board.ts`): posledních 30 dní první řady s týmž
+dnem o týden dřív a u každé řady součet 7 dní proti 7 dnům předtím. Bez migrace — `body` je jsonb.
 
 
 ## Připojení projektu ze složky — `POST /api/connect` (7. 12. 2026)

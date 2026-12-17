@@ -205,6 +205,8 @@
 :root[data-look="tabulka"] .xl-sheet-wrap:has(.msg-unread) .xl-sheet { padding-right: 4px; }
 :root[data-look="tabulka"] .xl-n { min-width: 17px; height: 16px; padding: 0 4px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; background: #e2e2e2; color: #2b2b2b; font-variant-numeric: tabular-nums; }
 :root[data-look="tabulka"] .xl-n.hot { background: var(--red); color: #fff; }
+/* a question of the sheet's project waits on his answer: an amber dot after its name (17. 12. 2026) */
+:root[data-look="tabulka"] .xl-ask { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); }
 :root[data-look="tabulka"] .xl-sheet-wrap .msg-unread { margin: 0 8px 0 2px; }
 
 :root[data-look="tabulka"] .xl-status { display: flex; align-items: center; gap: 0; height: 24px; padding: 0 8px; border-top: 1px solid #dcdcdc; background: var(--xl-chrome); color: #333; font-size: 12px; white-space: nowrap; }

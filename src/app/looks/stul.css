@@ -218,14 +218,10 @@
 }
 :root[data-look="klubovna"][data-tema="stul"] .rail .proj-row.is-current .proj-name { color: #fff4dc; }
 :root[data-look="klubovna"][data-tema="stul"] .rail .proj-row .pmark-mono, :root[data-look="klubovna"][data-tema="stul"] .rail .proj-row .pmark-img { box-shadow: 0 0 0 1px rgba(231, 201, 127, 0.55), 0 2px 3px rgba(0, 0, 0, 0.6) !important; }
-/* the waiting count: a small brass disc on the mark's corner; urgent = red enamel */
-:root[data-look="klubovna"][data-tema="stul"] .proj-mark .rail-count, :root[data-look="klubovna"][data-tema="stul"] .proj-mark .rail-count.hot {
-  position: absolute; top: -7px; right: -9px; min-width: 19px; height: 19px; padding: 0 3px; border-radius: 10px;
-  font-family: var(--serif); font-size: 11.5px; font-weight: 700; line-height: 19px;
-  box-shadow: 0 0 0 1.5px #1d120c; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
-}
-:root[data-look="klubovna"][data-tema="stul"] .proj-mark .rail-count.hot {
-  background: radial-gradient(circle at 40% 30%, #cf3f2c, #94201a 55%, #6e130e) !important; color: #fff !important; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+/* a question waits on him: an amber enamel dot on the mark's corner */
+:root[data-look="klubovna"][data-tema="stul"] .rail .proj-ask {
+  --ask-ring: #1d120c; top: -5px; right: -6px; width: 12px; height: 12px;
+  background: radial-gradient(circle at 40% 30%, #ffcf6b, #e0981c 60%, #b87410); filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.6));
 }
 /* unread messages: a small cream paper chip; permits waiting = red */
 :root[data-look="klubovna"][data-tema="stul"] .rail .msg-unread, :root[data-look="klubovna"][data-tema="stul"] .sheet .msg-unread {
@@ -1046,4 +1042,3 @@
 @media (min-width: 1024px) {
 }
 :root[data-look="klubovna"][data-tema="stul"] .rail .proj-row .proj-mark > :is(.pmark-mono, .pmark-img) { width: 26px !important; height: 26px !important; border-radius: 6px !important; }
-:root[data-look="klubovna"][data-tema="stul"] .rail .proj-row .proj-mark .rail-count { top: -8px; right: -10px; min-width: 18px; height: 18px; line-height: 18px; font-size: 11px; }

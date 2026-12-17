@@ -642,7 +642,7 @@ function NobodyReads({ project }: { project: Project }) {
 }
 
 export function Messages({ p }: { p: ProjectData }) {
-  const { markMsgsRead, unreadMsgs, refresh, now, settleWaiting } = useBoard();
+  const { markMsgsRead, unreadMsgs, refresh, now, settleWaiting, noteAsks } = useBoard();
   const a = useAgent(p.project.id);
   const reply = useFieldReply(p.project.id, "zprava", null);
   const refreshRef = useRef(refresh);
@@ -666,6 +666,10 @@ export function Messages({ p }: { p: ProjectData }) {
   }, [pid]);
   /** Answered here: gone from the page at once (the server closed it with the reply). */
   const closeAsk = useCallback((id: string) => { askClosed.add(id); putAsks(askCache.get(pid) ?? []); }, [pid, putAsks]);
+  // the menu's dot "a question waits on you" follows this list at once, not the count of 15 s ago — once the list is
+  // loaded (before that it is empty, and the dot would blink off)
+  const askCount = asks.length, asksKnown = state !== null;
+  useEffect(() => { if (asksKnown) noteAsks(pid, askCount); }, [pid, askCount, asksKnown, noteAsks]);
   const [askBusy, setAskBusy] = useState<string | null>(null);
   const [askErr, setAskErr] = useState<{ id: string; text: string } | null>(null);
   const dock = useRef<HTMLDivElement>(null);

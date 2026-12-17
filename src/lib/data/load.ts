@@ -178,7 +178,9 @@ export async function loadDashboard(sql: Sql): Promise<Dashboard> {
   const [projects, items, metrics, points, settings, overview, visit] = await Promise.all([
     sql`select ${sql(PROJECT_COLS)},
           (select count(*)::int from items m where m.project_id = projects.id and m.kind = 'msg' and m.created_by = 'claude'
-             and m.created_at > coalesce(projects.messages_seen_at, '-infinity'::timestamptz)) as unread_msgs
+             and m.created_at > coalesce(projects.messages_seen_at, '-infinity'::timestamptz)) as unread_msgs,
+          (select count(*)::int from items m where m.project_id = projects.id and m.kind = 'msg' and m.created_by = 'claude'
+             and m.answered_at is null and m.body->'odpovedi'->0 is not null) as waiting_asks
         from projects order by archived_at nulls first, sort, name`,
     sql`
       select ${sql(ITEM_COLS)} from items i

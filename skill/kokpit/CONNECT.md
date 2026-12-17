@@ -586,8 +586,8 @@ request. Send after every change or at least once a day — Kokpit shows "as of 
 
 ### Numbers · Overview (`board`)
 
-The Numbers card has an **Overview** on top — panels of growth, visits, a coverage map (hexagons), arrangements,
-growth over time and pages. The session sends it **whole at once** in one file:
+The Numbers card has an **Overview** on top — panels of growth, a daily count under your own names, visits, a
+coverage map (hexagons), arrangements, growth over time and pages. The session sends it **whole at once** in one file:
 
 ```bash
 $K board overview.json      # PUT /api/v1/board
@@ -599,6 +599,8 @@ Shape (all fields except `stav_k` optional; totals only — **never** names of p
 {"stav_k": "2026-12-05T10:00:00Z",
  "prirustky": {"radky": [{"nazev": "Customers", "celkem": 1450, "dnes": 29, "d7": 127, "d30": 687,
                           "rozpad": [{"kod": "CZ", "d30": 335}]}]},
+ "denne": {"nazev": "Orders", "rady": ["paid orders", "new baskets", "questions", "returns"],
+           "dny": [{"den": "2026-12-04", "n": [3, 12, 5, 0]}, {"den": "2026-12-05", "n": [4, 9, 2, 1]}]},
  "navstevnost": {"dny": [{"den": "2026-12-05", "lide": 222, "pocitac": 50, "zobrazeni": 856}], "aplikace7": 337},
  "pokryti": {"viewbox": [x, y, w, h], "obrys": "M… L… Z", "r": 26.1,
              "bunky": [{"x": 120.5, "y": 40, "k": 3, "okres": "Beroun"}],
@@ -618,7 +620,16 @@ district); `domluvy` arrangements (`ceka` waiting, `domluveno` agreed, `odmitnut
 `tydny` weeks from `od` with `zadosti` requests); `rust` growth by day (two series, `tymy` and `treneri` — fixed API
 field names: put your two main series there); `stranky` pages (`lide` people, `celkem` total).
 
-Limits: growth ≤ 12 rows, visits ≤ 60 days, cells ≤ 1,500, weeks ≤ 16, growth over time ≤ 120 days, pages ≤ 12, the
+`denne` (since 16 December 2026) is **a count a day under your own names** — the number you steer the project by:
+`nazev` is the panel's title, `rady` 1–4 names (up to 40 characters). The first series is the main one: a large sum of
+the last 7 days and a line of the days (30 days) with a dashed line "a week earlier", the way the visits are drawn;
+the other series are small 7-day sums beside it. Every sum has an arrow ▲▼ with the difference against the 7 days
+before. `dny`: at most 60, ascending and **with no gap** (send a day when nothing happened with zeros), the last one =
+today; `n` = one whole number ≥ 0 for every name, in the same order. The arrows want at least 14 days, the "a week
+earlier" line across all 30 days wants 37. A Kokpit older than 16 December 2026 does not know the field and refuses the whole overview (400) —
+send it without the field then.
+
+Limits: growth ≤ 12 rows, the daily count ≤ 60 days and ≤ 4 series, visits ≤ 60 days, cells ≤ 1,500, weeks ≤ 16, growth over time ≤ 120 days, pages ≤ 12, the
 whole ≤ 250 kB; `obrys` only of `M`, `L`, `Z` and numbers. Cells = centres of hexagons (pointy-top, radius `r`) in
 `viewbox` coordinates; Kokpit draws the colour steps 1 · 2–3 · 4–7 · 8+. The **Per day** and **Total** views from
 `metrics` stay next to it.

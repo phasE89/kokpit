@@ -8,7 +8,7 @@ import { setAppearanceAction } from "@/app/actions";
 import { headline, sessionOf, setupOf, waitingOnClaude, type Item, type Project } from "@/lib/model";
 import { useId } from "react";
 import { ago, postedAt, stamp } from "@/lib/time";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 import { markOf } from "@/lib/icon";
 import { agentOf, agentOfAll, agentVars, type Agent, type AgentVars, type Tier } from "@/lib/agent";
 
@@ -66,6 +66,9 @@ export function ProjectMark({ project, size = 20, real = false }: { project: Pro
 }
 
 /** Text of the session state: "Claude je u toho · před 2 min" / "Claude teď neběží · naposledy …" / "Relace se zatím nepřihlásila". */
+/** "A question of the project waits on your answer", in words — the name of the amber dot on a project's mark (`.proj-ask`). */
+export const asksLabel = (asks: number) => tn(asks, "{n} zpráva čeká na tvoji odpověď|{n} zprávy čekají na tvoji odpověď|{n} zpráv čeká na tvoji odpověď");
+
 export function sessionText(project: Project, now: string): string {
   const s = sessionOf(project.heartbeatAt, now);
   if (!s) return t("Relace se zatím nepřihlásila");

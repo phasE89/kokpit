@@ -60,14 +60,16 @@ test("počítač: řádek projektu → Zprávy, název → Teď; podtržení př
   await page.goto("/?vyber=1");
   await row.locator(".pmark-mono, .pmark-img").click();
   await expect(page).toHaveURL(/\/p\/ukazka\/zpravy$/);
-  // the waiting count follows the row; the session's state is not drawn in the menu (it is in the project's head)
+  // no count of what waits on Teď at a project (17. 12. 2026: "tyhle čísla v kolečkách odstraň"); the session's state
+  // is not drawn in the menu either (it is in the project's head)
   await page.goto("/?vyber=1");
   await expect(row.locator(".live-dot")).toHaveCount(0);
-  if (await row.locator(".rail-count").count()) {
-    await row.locator(".rail-count").waitFor();
-    // the count is a badge on the mark's corner, inside the row link (no target of its own): a click where it is seen
-    expect(await row.locator(".proj-mark .rail-count").count(), "počet čekajících je odznak na ikoně projektu").toBe(1);
-    const b = (await row.locator(".rail-count").boundingBox())!;
+  await expect(rail.locator(".proj-row .rail-count")).toHaveCount(0);
+  if (await row.locator(".proj-ask").count()) {
+    // a waiting question: the amber dot on the mark's corner, inside the row link (no target of its own) — a click
+    // where it is seen opens what the row opens
+    expect(await row.locator(".proj-mark .proj-ask").count(), "tečka čekající otázky je na ikoně projektu").toBe(1);
+    const b = (await row.locator(".proj-ask").boundingBox())!;
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     await expect(page).toHaveURL(/\/p\/ukazka\/zpravy$/);
     await page.goto("/?vyber=1");

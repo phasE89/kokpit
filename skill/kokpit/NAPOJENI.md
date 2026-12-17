@@ -554,8 +554,8 @@ aspoň jednou denně — Kokpit ukazuje „stav k …“.
 
 ### Čísla · Přehled (`board`)
 
-Karta Čísla má nahoře **Přehled** — panely přírůstků, návštěvnosti, mapy pokrytí (šestiúhelníky), domluv, růstu a
-stránek. Relace ho posílá **celý najednou** jedním souborem:
+Karta Čísla má nahoře **Přehled** — panely přírůstků, denního počtu pod tvými názvy, návštěvnosti, mapy pokrytí
+(šestiúhelníky), domluv, růstu a stránek. Relace ho posílá **celý najednou** jedním souborem:
 
 ```bash
 $K board prehled.json      # PUT /api/v1/board
@@ -567,6 +567,8 @@ Tvar (všechna pole kromě `stav_k` volitelná; jen součty — **nikdy** jména
 {"stav_k": "2026-12-05T10:00:00Z",
  "prirustky": {"radky": [{"nazev": "Zákazníci", "celkem": 1450, "dnes": 29, "d7": 127, "d30": 687,
                           "rozpad": [{"kod": "CZ", "d30": 335}]}]},
+ "denne": {"nazev": "Objednávky", "rady": ["zaplacené objednávky", "nové košíky", "dotazy", "vratky"],
+           "dny": [{"den": "2026-12-04", "n": [3, 12, 5, 0]}, {"den": "2026-12-05", "n": [4, 9, 2, 1]}]},
  "navstevnost": {"dny": [{"den": "2026-12-05", "lide": 222, "pocitac": 50, "zobrazeni": 856}], "aplikace7": 337},
  "pokryti": {"viewbox": [x, y, w, h], "obrys": "M… L… Z", "r": 26.1,
              "bunky": [{"x": 120.5, "y": 40, "k": 3, "okres": "Beroun"}],
@@ -578,7 +580,14 @@ Tvar (všechna pole kromě `stav_k` volitelná; jen součty — **nikdy** jména
  "stranky": {"radky": [{"nazev": "Katalog", "lide": 657}], "celkem": 2046}}
 ```
 
-Meze: přírůstky ≤ 12 řádků, návštěvnost ≤ 60 dní, buněk ≤ 1 500, týdnů ≤ 16, růst ≤ 120 dní, stránek ≤ 12, celé ≤ 250 kB;
+`denne` (od 16. 12. 2026) je **počet za den pod tvými názvy** — číslo, podle kterého projekt řídíš: `nazev` je nadpis
+panelu, `rady` 1–4 názvy (do 40 znaků). První řada je hlavní: velký součet za posledních 7 dní a čára po dnech (30 dní)
+s čárkovanou čarou „o týden dřív“, stejně jako u návštěvnosti; další řady jsou malé součty za 7 dní vedle. U každého
+součtu šipka ▲▼ s rozdílem proti 7 dnům předtím. `dny`: nejvýš 60, vzestupně a **bez mezer** (den, kdy se nic nestalo,
+pošli s nulami), poslední = dnešek; `n` = jedno celé číslo ≥ 0 ke každému názvu, ve stejném pořadí. Šipky chtějí aspoň
+14 dní, čára „o týden dřív“ přes všech 30 dní jich chce 37. Kokpit starší než 16. 12. 2026 pole nezná a odmítne celý přehled (400) — pošli ho pak bez něj.
+
+Meze: přírůstky ≤ 12 řádků, denní počet ≤ 60 dní a ≤ 4 řady, návštěvnost ≤ 60 dní, buněk ≤ 1 500, týdnů ≤ 16, růst ≤ 120 dní, stránek ≤ 12, celé ≤ 250 kB;
 `obrys` jen z `M`, `L`, `Z` a čísel. Buňky = středy šestiúhelníků (pointy-top, poloměr `r`) v souřadnicích `viewbox`;
 stupně barev 1 · 2–3 · 4–7 · 8+ kreslí Kokpit. Názvy polí (`tymy`, `treneri`, …) jsou pevná pole API — dej do nich
 své dvě hlavní řady. Pohledy **Za den** a **Celkem** z `metrics` zůstávají vedle.

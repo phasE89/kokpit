@@ -242,13 +242,12 @@ a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; 
   background: oklch(1 0 0 / 0.12); color: var(--shell-ink);
 }
 .rail-count.hot { background: var(--red); color: white; }
-/* a project's waiting count: a badge on the corner of its mark, like an app's — the name keeps the row's width */
-.proj-mark { position: relative; display: inline-flex; flex: none; margin-right: 4px; } /* room for the badge on every row: names stay in one line */
-.proj-mark .rail-count {
-  position: absolute; top: -6px; right: -7px; min-width: 15px; height: 15px; padding: 0 3.5px; border-radius: 8px;
-  font-size: 10px; font-weight: 700; line-height: 1; background: var(--shell-ink); color: var(--shell); box-shadow: 0 0 0 1.5px var(--shell);
-}
-.proj-mark .rail-count.hot { background: var(--red); color: white; }
+/* a question of the project waits on his answer: an amber dot on the corner of its mark, like an app's badge without a
+   number, ringed in the colour it lies on (17. 12. 2026 — the count of what waits on Teď stood here before) */
+.proj-mark { position: relative; display: inline-flex; flex: none; margin-right: 4px; } /* room for the dot on every row: names stay in one line */
+.pcard-mark { position: relative; display: inline-flex; flex: none; }
+.proj-ask { position: absolute; top: -4px; right: -5px; width: 11px; height: 11px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px var(--ask-ring, var(--surface)); pointer-events: none; }
+.rail .proj-ask { --ask-ring: var(--shell); }
 .rail :focus-visible { outline-color: oklch(0.8 0.1 272); }
 
 .pmark { width: 10px; height: 10px; border-radius: 3px; flex: none; box-shadow: inset 0 0 0 1px oklch(0.5 0 0 / 0.25); }
@@ -1992,7 +1991,6 @@ dialog.browse::backdrop { background: #0d0f14; }
   [data-rail="sbaleny"] .rail-item { position: relative; justify-content: center; padding: 8px 0; min-height: 44px; }
   [data-rail="sbaleny"] .rail-count { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 17px; padding: 0 4px; font-size: 11px; }
   [data-rail="sbaleny"] .proj-mark { margin-right: 0; }
-  [data-rail="sbaleny"] .proj-mark .rail-count { top: -6px; right: -7px; min-width: 15px; height: 15px; padding: 0 3.5px; font-size: 10px; }
   [data-rail="sbaleny"] .wrap { max-width: 1320px; }
 }
 
@@ -2427,6 +2425,10 @@ html:has(dialog.lightbox[open]) { overflow: hidden; scrollbar-gutter: auto; }
 .nb-dom{grid-column:span 5}
 .nb-cum{grid-column:span 5}
 .nb-top{grid-column:span 7}
+/* the daily count (16. 12. 2026) is a seventh panel: it stands by the increments, the rest pair up behind it and the pages take a whole row */
+.nb-day{grid-column:span 7}
+.nb-seven{grid-auto-flow:row dense}
+.nb-seven .nb-top{grid-column:span 12}
 .nb{--sub:color-mix(in oklch,var(--ink) 62%,transparent);--axc:color-mix(in oklch,var(--ink) 72%,transparent)}
 .nb-t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
 .nb-t th, .nb-t td{padding:5px 6px;text-align:right;border-bottom:1px solid var(--line);color:var(--ink-2)}
@@ -2468,6 +2470,15 @@ html:has(dialog.lightbox[open]) { overflow: hidden; scrollbar-gutter: auto; }
 .nb .end{font-size:11px;font-weight:800;fill:var(--ink)}
 .nb .end2{font-size:11px;font-weight:800;fill:var(--amber-text)}
 .nb .recent{fill:color-mix(in oklch,var(--ink) 5%,transparent)}
+.nb .base{stroke:color-mix(in oklch,var(--ink) 34%,transparent);stroke-width:1}
+.nb .hit{fill:transparent}
+.nb .eq{color:var(--sub)}
+.nb-sums.c1{grid-template-columns:1fr}
+.nb-sums.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.nb-sums.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.nb-sums.c4{grid-template-columns:1.25fr repeat(3,minmax(0,1fr))}
+.nb-sums .main b{font-size:28px}
+.nb-sums .main span{color:var(--ink-2);font-weight:650}
 .nb-leg{display:flex;gap:14px;margin:4px 0 0;font-size:12px;color:var(--sub)}
 .nb-leg i, .nb .kp-aside i{display:inline-block;width:14px;height:3px;border-radius:2px;margin:0 5px 0 4px;vertical-align:middle}
 .nb .l1{background:var(--accent)}
@@ -2524,7 +2535,7 @@ html:has(dialog.lightbox[open]) { overflow: hidden; scrollbar-gutter: auto; }
 .nb-wraphead .kp-aside{margin-left:0;width:100%}
 }
 @media (max-width:480px){
-.nb-strip{grid-template-columns:1fr 1fr}
+.nb-strip, .nb-sums.c3, .nb-sums.c4{grid-template-columns:1fr 1fr}
 .nb-strip>div:nth-child(3){border-left:0}
 .nb-strip>div:nth-child(n+3){border-top:1px solid var(--line)}
 .nb-t{font-size:13.5px}

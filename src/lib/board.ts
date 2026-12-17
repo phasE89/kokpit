@@ -1,6 +1,7 @@
 /**
  * "Čísla · Přehled" — the board a project's session sends whole (PUT /api/v1/board, migration 017) and the Čísla tab
- * draws in Kokpit's own panels: increments, visits, coverage hex map, negotiations, growth, top pages. Aggregates only.
+ * draws in Kokpit's own panels: increments, a daily count the session names, visits, coverage hex map, negotiations,
+ * growth, top pages. Aggregates only.
  * Validation here is strict (unknown fields refused, sizes capped) — docs/api.md "Čísla · Přehled".
  */
 import { bad } from "./errors.ts";
@@ -9,9 +10,13 @@ import { t } from "./i18n.ts";
 export type BoardRow = { nazev: string; celkem: number; dnes: number; d7: number; d30: number; rozpad?: { kod: string; d30: number }[] };
 export type BoardVisitDay = { den: string; lide: number; pocitac: number; zobrazeni?: number };
 export type BoardCell = { x: number; y: number; k: number; okres?: string };
+/** A count a day under names the session gives (16. 12. 2026): `rady` 1–4 names, the first is the one charted; every
+ *  day carries one whole number per name, in that order. Days follow each other with no gap. */
+export type BoardDaily = { nazev: string; rady: string[]; dny: { den: string; n: number[] }[] };
 export type Board = {
   stav_k: string;
   prirustky?: { radky: BoardRow[] };
+  denne?: BoardDaily;
   navstevnost?: { dny: BoardVisitDay[]; aplikace7?: number };
   pokryti?: {
     viewbox: [number, number, number, number];
@@ -46,6 +51,11 @@ const str = (v: unknown, path: string, max: number): string => {
   return v.trim();
 };
 const day = (v: unknown, path: string) => { if (typeof v !== "string" || !DAY.test(v)) throw bad("invalid_board", t("{path}: den YYYY-MM-DD", { path })); return v; };
+/** The day after `d`; "" when `d` is no day of the calendar (2026-02-30). */
+const dayAfter = (d: string): string => {
+  const ms = Date.parse(`${d}T12:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === d ? new Date(ms + 86_400_000).toISOString().slice(0, 10) : "";
+};
 const list = <T,>(v: unknown, path: string, max: number, f: (x: unknown, p: string) => T): T[] => {
   if (!Array.isArray(v) || v.length > max) throw bad("invalid_board", t("{path}: seznam nejvýš {max}", { path, max }));
   return v.map((x, i) => f(x, `${path}[${i}]`));
@@ -57,7 +67,7 @@ const obj = (v: unknown, path: string, keys: string[]) => {
 };
 
 export function validateBoard(raw: unknown, now = Date.now()): Board {
-  const o = obj(raw, "board", ["stav_k", "prirustky", "navstevnost", "pokryti", "domluvy", "rust", "stranky"]);
+  const o = obj(raw, "board", ["stav_k", "prirustky", "denne", "navstevnost", "pokryti", "domluvy", "rust", "stranky"]);
   const at = typeof o.stav_k === "string" ? Date.parse(o.stav_k) : NaN;
   if (!Number.isFinite(at) || at > now + 5 * 60_000) throw bad("invalid_board", t("stav_k: čas měření ISO 8601"));
   const b: Board = { stav_k: new Date(at).toISOString() };
@@ -67,6 +77,21 @@ export function validateBoard(raw: unknown, now = Date.now()): Board {
       const r = obj(x, q, ["nazev", "celkem", "dnes", "d7", "d30", "rozpad"]);
       return { nazev: str(r.nazev, `${q}.nazev`, 40), celkem: int(r.celkem, `${q}.celkem`), dnes: int(r.dnes, `${q}.dnes`), d7: int(r.d7, `${q}.d7`), d30: int(r.d30, `${q}.d30`),
         ...(r.rozpad !== undefined ? { rozpad: list(r.rozpad, `${q}.rozpad`, 6, (y, s) => { const z = obj(y, s, ["kod", "d30"]); return { kod: str(z.kod, `${s}.kod`, 4), d30: int(z.d30, `${s}.d30`) }; }) } : {}) };
+    }) };
+  }
+  if (o.denne !== undefined) {
+    const d = obj(o.denne, "denne", ["nazev", "rady", "dny"]);
+    const rady = list(d.rady, "denne.rady", 4, (x, q) => str(x, q, 40));
+    if (!rady.length) throw bad("invalid_board", t("denne.rady: 1–4 názvy"));
+    let expected = "";
+    b.denne = { nazev: str(d.nazev, "denne.nazev", 40), rady, dny: list(d.dny, "denne.dny", 60, (x, q) => {
+      const z = obj(x, q, ["den", "n"]);
+      const den = day(z.den, `${q}.den`), after = dayAfter(den);
+      if (!after || (expected && den !== expected)) throw bad("invalid_board", t("{path}: dny jdou po sobě, žádný nechybí", { path: `${q}.den` }));
+      expected = after;
+      const n = list(z.n, `${q}.n`, 4, (y, r) => int(y, r, 0));
+      if (n.length !== rady.length) throw bad("invalid_board", t("{path}: jedno číslo ke každému názvu v rady", { path: `${q}.n` }));
+      return { den, n };
     }) };
   }
   if (o.navstevnost !== undefined) {
@@ -104,4 +129,18 @@ export function validateBoard(raw: unknown, now = Date.now()): Board {
   }
   if (JSON.stringify(b).length > 250_000) throw bad("invalid_board", t("board je větší než 250 kB"));
   return b;
+}
+
+/**
+ * What the "denne" panel draws. `days`: the last 30 days of the first series, each with the same day a week earlier
+ * (`prev`, null where the board does not reach that far back). `rady`: every series as the sum of the last 7 days and
+ * of the 7 before (`pred`, null with fewer than 14 days — no arrow is drawn then).
+ */
+export function dailyView(d: BoardDaily): { days: { den: string; n: number; prev: number | null }[]; rady: { nazev: string; d7: number; pred: number | null }[] } {
+  const all = d.dny, L = all.length, from = Math.max(0, L - 30);
+  const sum = (k: number, a: number, z: number) => all.slice(Math.max(0, a), z).reduce((s, x) => s + x.n[k], 0);
+  return {
+    days: all.slice(from).map((x, i) => ({ den: x.den, n: x.n[0], prev: from + i >= 7 ? all[from + i - 7].n[0] : null })),
+    rady: d.rady.map((nazev, k) => ({ nazev, d7: sum(k, L - 7, L), pred: L >= 14 ? sum(k, L - 14, L - 7) : null })),
+  };
 }

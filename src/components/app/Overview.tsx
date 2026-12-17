@@ -15,7 +15,7 @@ import { Panel, PilePanel, TicketPanel } from "./Desk";
 import { useBoard } from "./state";
 import { AnyRow } from "./Rows";
 import { PermitCards } from "./Permits";
-import { Empty, Headline, ProjectMark, SessionAlert, SessionDot, WaitingOnClaude, useSentToast } from "./common";
+import { Empty, Headline, ProjectMark, SessionAlert, SessionDot, WaitingOnClaude, asksLabel, useSentToast } from "./common";
 import { Sparkline } from "./Charts";
 import { IconChat } from "../Icons";
 import { KindIcon, kindOf } from "./kinds";
@@ -119,8 +119,8 @@ export function Overview() {
 }
 
 function ProjectCard({ p }: { p: ProjectData }) {
-  const { today, now, go, unreadMsgs } = useBoard();
-  const unread = unreadMsgs(p.project.id);
+  const { today, now, go, unreadMsgs, asksWaiting } = useBoard();
+  const unread = unreadMsgs(p.project.id), asks = asksWaiting(p.project.id);
   const a = agentVars(agentOf(p.project)), long = agentVars(agentOf(p.project), "long");
   const list = nowList(p.items, today);
   const hot = list.filter((i) => urgencyOf(i, today).stripe === "red").length;
@@ -134,7 +134,11 @@ function ProjectCard({ p }: { p: ProjectData }) {
   return (
     <div className="pcard">
       <a href={href} className="pcard-link" onClick={(e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); go(href); }}>
-        <ProjectMark project={p.project} size={36} />
+        {/* a question waits on him: the amber dot on the mark's corner, as in the menu */}
+        <span className="pcard-mark">
+          <ProjectMark project={p.project} size={36} />
+          {asks > 0 && <span className="proj-ask" title={asksLabel(asks)}><span className="sr-only">{asksLabel(asks)}</span></span>}
+        </span>
         <span className="pcard-name">{p.project.name}</span>
         {unread > 0 && <span className="msg-unread" title={t("Nové zprávy od {agent2}", a)}><IconChat size={13} />{unread}</span>}
         {list.length > 0 && (

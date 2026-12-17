@@ -32,7 +32,7 @@ Tmavý režim podle systému, přepínač jen v Nastavení → Vzhled (`localSto
 
 ## Uspořádání
 
-- **Počítač**: levý panel (Přehled s počtem čekajících, projekty se značkou (na jejím rohu počet čekajících) a tečkou stavu relace, Přidat
+- **Počítač**: levý panel (Přehled s počtem čekajících, projekty se značkou (na jejím rohu jantarová tečka, když otázka čeká na odpověď) a tečkou stavu relace, Přidat
   projekt; dole spotřeba Claude, Nastavení, Odhlásit — „Spotřeba Claude“ níž). Projekt: hlavička + karty Teď · Zprávy · Úkoly · Plán · Návrhy · Čísla · Termíny ·
   Stav · Záznam (lepivé).
 - **Telefon**: nahoře přepínač projektu (list „Kam“) — uvnitř projektu je to **pruh hlavičky projektu** (logo, název ▾,
@@ -240,6 +240,18 @@ plochy, zákazy), `typeset.md`. Vynecháno: landing-page (nabídka, konverze, CT
   vedle „↓ Nová zpráva“; šipka ukazuje směr k nejbližší). Klepnutí posune nejbližší doprostřed obrazovky a krátce ji
   orámuje (`.msg.flash`); starší než načtená stránka = donačtou se starší. Je-li některá čekající vidět, pilulka
   zmizí — její bublina mluví sama.
+- **Tečka u projektu** (majitel 17. 12. 2026: „v menu vlevo je vidět upozornění na nové zprávy, ale nevidím
+  upozornění na zprávy, co čekají na moji odpověď… nechci, aby tam byla dvě čísla“; ze dvou návrhů — žlutý odznak
+  s otazníkem a jedním číslem, nebo tečka — vybral tečku): dokud v projektu čeká otázka, má **značka projektu na rohu
+  jantarovou tečku** (`.proj-mark > .proj-ask`, prsten v barvě podkladu, bez čísla). Nejdřív byla na rohu bublinky
+  zpráv; týž den ji majitel nechal přesunout na značku, místo čísla, které tam stálo („tyhle čísla v kolečkách odstraň,
+  upozornění na Teď nepotřebujeme. Místo toho tam dej ty oranžový kolečka, ať nejsou u těch zpráv“). Bublinka zpráv
+  tak znamená zase jen nepřečtené (a červená = čeká povolení). Tečka je v levém panelu (i sbaleném) a v menu na
+  telefonu, na značce karty projektu v Přehledu (`.pcard-mark`) a za názvem listu v přepínači Tabulky (`.xl-ask`);
+  slovy ji říká řádek projektu („1 zpráva čeká na tvoji odpověď“, `asksLabel`). Počet nese stránka
+  (`project.waitingAsks`) a 15s dotaz (`workSettingsAction` → `asks`, jen projekty s otázkou); otevřená karta Zprávy
+  ho stavu hlásí sama (`noteAsks`), takže tečka zmizí hned s poslední zodpovězenou otázkou, ne až s dalším dotazem.
+  Přečtení zpráv tečku nezhasne — zhasne ji jen odpověď.
 - Vlákno v detailu položky otázky neznačí (stejná zpráva je značená ve Zprávách).
 
 ### Zpráva v projektu, ze kterého odešel (15. 12. 2026, zakladatel: „neupozorní mě to na novou zprávu v předchozím — jako by se ty nové zprávy hned přečetly“)
@@ -645,6 +657,17 @@ dnes / 7 dní ▲▼ / z telefonu / aplikace iPhone, graf lidí za den a čárko
 tvarem ● ■ × ○, po týdnech domluveno / čeká / zbytek), Růst · 30 dní, Stránky (top 6 s podílem). Na telefonu pod sebou.
 Všechna pravidla pod `.nb` (žádné kolize s jinými třídami).
 
+**Denní počet** (16. 12. 2026, pole `denne`; přání majitele: graf domluvených zápasů po dnech „opět s překryvem
+předchozího týdne“): panel s nadpisem a názvy řad od relace, hned za Přírůstky. Pruh součtů za 7 dní — první řada
+velkým číslem, další menší — a u každého šipka ▲▼ s **rozdílem v kusech** proti 7 dnům předtím (u malých počtů by
+procenta křičela: 2 → 4 není „+100 %“); stejně = šedé „=“, bez 14 dní dat šipka není. Pod ním graf první řady po
+dnech (30 dní) kreslený **stejně jako Návštěvnost**: čára s plochou, tečka u dneška a čárkovaně týž den o týden dřív.
+Majitel si vybíral ze tří podob: krátká čárka „o týden dřív“ u každého sloupce („já myslel, že o týden předtím by to
+byla nějaká čára, tohle je divný“), sloupce s čárkovanou čarou, dvě čáry — vybral dvě čáry. Osa má jen celá čísla
+(krok 1, 2, 5, 10 …), pondělky mají datum, den má nápovědu `<title>` („14. 12.: 4 · o týden dřív 2“). Na počítači je
+panelů s ním sedm: stojí vedle Přírůstků, další se párují za ním (`grid-auto-flow: dense`, třída `nb-seven`) a
+Stránky zaberou celý řádek. Co se kreslí, počítá `dailyView` (`src/lib/board.ts`).
+
 
 ## Přehled, který zaplní obrazovku (8. 12. 2026, schválený návrh „Přehled, který zaplní obrazovku tím nejpodstatnějším“)
 
@@ -792,8 +815,9 @@ Pravidlo pro další panely: co je vidět v těle, nepatří do hlavičky otevř
 
 Ve všech vzhledech. Vedle názvu projektu zůstal jediný ukazatel — nepřečtené zprávy (vlastní odkaz na Zprávy).
 Tečka relace v menu není (od 10. 12. 2026, zakladatel: „není to zbytečná informace?“): jestli agent běží, říká
-kontrolka v hlavičce projektu, a když neběží a něco na něj čeká, karta projektu v Přehledu. **Počet čekajících věcí** je odznak na rohu ikony projektu (`.proj-mark > .rail-count`, jako
-u aplikací na telefonu; červený, když něco spěchá): názvu nebere žádnou šířku a ve sbaleném proužku vypadá stejně.
+kontrolka v hlavičce projektu, a když neběží a něco na něj čeká, karta projektu v Přehledu. **Počet čekajících věcí** u projektu v panelu není (do 17. 12. 2026 byl odznakem na rohu ikony projektu; majitel ho
+nechal odstranit — „upozornění na Teď nepotřebujeme“ — a na jeho místo přišla jantarová tečka čekající otázky,
+`.proj-mark > .proj-ask`): názvu nebere žádnou šířku a ve sbaleném proužku vypadá stejně. Počet u Přehledu zůstává.
 Dlouhý název se **zalomí na dva řádky** místo zkrácení třemi tečkami. Řádek „Přehled“ má svůj počet dál vpravo.
 Hlídá `e2e/menu.spec.ts` (odznak leží v odkazu řádku, klik na něj jde tam, kam řádek).
 

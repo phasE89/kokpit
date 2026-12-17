@@ -13,6 +13,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNod
 import { useBoard } from "./state";
 import { useLook } from "./look";
 import { NavLink, UnreadMsgs } from "./Shell";
+import { asksLabel } from "./common";
 import { UsageMeter } from "./Usage";
 import { tabPath } from "./ProjectView";
 import { openDrawer } from "./drawer";
@@ -281,9 +282,9 @@ function useWaiting(p: ProjectData) {
 }
 
 function SheetTab({ p, current }: { p: ProjectData; current: boolean }) {
-  const { now, unreadMsgs, permitsWaiting } = useBoard();
+  const { now, unreadMsgs, permitsWaiting, asksWaiting } = useBoard();
   const { menu } = useLook();
-  const w = useWaiting(p);
+  const asks = asksWaiting(p.project.id);
   const shown = projectTabs(p.project, p.items, now);
   const tab = setupOf(p.project, now) ? "ted" : menuTab(menu.name, shown);
   return (
@@ -291,7 +292,8 @@ function SheetTab({ p, current }: { p: ProjectData; current: boolean }) {
       <NavLink href={tabPath(p.project.slug, tab)} className="xl-sheet" current={current}>
         <span className="xl-sheet-name">{p.project.name}</span>
         <span className="sr-only"> — {t(TAB_LABEL[tab])}</span>
-        {w.n > 0 && <span className={`xl-n${w.hot ? " hot" : ""}`}><span className="sr-only">{t("čeká {n}", { n: w.n })}</span><span aria-hidden="true">{w.n}</span></span>}
+        {/* as in the left menu (17. 12. 2026): no count of what waits on Teď here, an amber dot while a question waits on him */}
+        {asks > 0 && <span className="xl-ask"><span className="sr-only">{asksLabel(asks)}</span></span>}
       </NavLink>
       <UnreadMsgs n={unreadMsgs(p.project.id)} permits={permitsWaiting(p.project.id)} slug={p.project.slug} pid={p.project.id} />
     </span>

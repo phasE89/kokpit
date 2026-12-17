@@ -96,6 +96,10 @@ type Ctx = {
   /** Claude's unread messages of a project (0 once the Zprávy tab was opened since this page data loaded). */
   unreadMsgs: (projectId: string) => number;
   markMsgsRead: (projectId: string) => void;
+  /** Claude's questions of a project that wait on Martin's answer: the dot on the messages' badge (17. 12. 2026). */
+  asksWaiting: (projectId: string) => number;
+  /** The open Zprávy tab knows its project's waiting questions first (one answered there is gone at once). */
+  noteAsks: (projectId: string, n: number) => void;
   /** Public VAPID key when the server can send push (Nastavení → Upozornění). */
   pushKey: string | null;
   /** Claude plan usage (5 h and week) sent from Martin's computer; null = none came yet (nothing is shown). */
@@ -211,9 +215,13 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
   // Unread messages per project as the 15 s poll counted them (`at` = the database's time of the count): newer than the
   // page data they win, so a message in a project he is not looking at shows on it within seconds (the page data
   // comes every 2 minutes, and never while he is typing — owner 15. 12. 2026: "neupozorní mě to na novou zprávu").
-  const [liveUnread, setLiveUnread] = useState<{ at: string; n: Record<string, number> } | null>(null);
+  const [liveUnread, setLiveUnread] = useState<{ at: string; n: Record<string, number>; asks: Record<string, number> } | null>(null);
   // when he read a project's messages here (this device's clock): a count asked for before that is old news
   const readAt = useRef<Record<string, number>>({});
+  // the waiting questions of a project as its open Zprávy tab last saw them (`src` = the count it stands in for, as
+  // with `msgsRead`), and when: a count asked for before that is old news too
+  const [asksSeen, setAsksSeen] = useState<Record<string, { src: string; n: number }>>({});
+  const asksAt = useRef<Record<string, { t: number; n: number }>>({});
   // Work settings changed here or seen by the poll; the page data (projects[].work) is the base, the newer one wins.
   const [workSeen, setWorkSeen] = useState<Record<string, WorkSettings>>({});
   const [progress, setProgress] = useState<Progress[] | null>(null);
@@ -325,7 +333,9 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
       // what he has read since this was asked is read, whatever the (older) count says
       const n = Object.fromEntries(Object.entries(r.unread).map(([pid, c]) => [pid, (readAt.current[pid] ?? 0) >= asked ? 0 : c]));
       const at = r.unreadAt;
-      setLiveUnread((cur) => (cur && cur.at === at ? cur : { at, n }));
+      const asks = { ...r.asks };
+      for (const [pid, seen] of Object.entries(asksAt.current)) if (seen.t >= asked) { if (seen.n) asks[pid] = seen.n; else delete asks[pid]; }
+      setLiveUnread((cur) => (cur && cur.at === at ? cur : { at, n, asks }));
       setProgress((cur) => (cur && JSON.stringify(cur) === JSON.stringify(pr) ? cur : pr));
       setWorkSeen((cur) => {
         const out = { ...cur };
@@ -568,6 +578,11 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     },
     unreadMsgs: (pid) => (msgsRead[pid] === unreadSrc ? 0 : live ? live.n[pid] ?? 0 : byId.get(pid)?.project.unreadMsgs ?? 0),
     markMsgsRead: (pid) => { readAt.current[pid] = Date.now(); setMsgsRead((m) => (m[pid] === unreadSrc ? m : { ...m, [pid]: unreadSrc })); },
+    asksWaiting: (pid) => (asksSeen[pid]?.src === unreadSrc ? asksSeen[pid].n : live ? live.asks[pid] ?? 0 : byId.get(pid)?.project.waitingAsks ?? 0),
+    noteAsks: (pid, n) => {
+      asksAt.current[pid] = { t: Date.now(), n };
+      setAsksSeen((m) => (m[pid]?.src === unreadSrc && m[pid].n === n ? m : { ...m, [pid]: { src: unreadSrc, n } }));
+    },
     answerIdea: async (it, answer, note, settings) => {
       const model = answer === "udelat" ? settings?.model ?? null : null;
       const effort = answer === "udelat" ? settings?.effort ?? null : null;

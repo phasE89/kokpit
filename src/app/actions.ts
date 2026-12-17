@@ -394,7 +394,7 @@ export async function workSettingsAction() {
   return run(async () => {
     const sql = getSql();
     const [work, progress, counts] = await Promise.all([listWorkSettings(sql), listProgress(sql), unreadByProject(sql)]);
-    return { work, progress, unread: counts.unread, unreadAt: counts.now };
+    return { work, progress, unread: counts.unread, asks: counts.asks, unreadAt: counts.now };
   }, false, false);
 }
 

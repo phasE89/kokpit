@@ -339,6 +339,7 @@ test("úvodní adresa otevře naposledy otevřený projekt; Přehled zůstane do
   await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === "kokpit-posledni")?.value).toBe("vyletnik");
   await page.goto("/");
   await expect(page).toHaveURL(/\/p\/vyletnik$/);
+  await page.waitForLoadState("networkidle"); // hydrated: a tap on the switcher before that is lost (a busy computer)
   // the way back to the overview, also after a reload
   if (isPhone(page)) {
     await switcher(page).click();

@@ -62,6 +62,7 @@ export function toProject(r: Row): Project {
     logoBy: r.logo_hash ? (r.logo_by === "folder" || r.logo_by === "session" ? r.logo_by : "owner") : null,
     icon: isIcon(r.icon) ? r.icon : null,
     unreadMsgs: Number(r.unread_msgs ?? 0),
+    waitingAsks: Number(r.waiting_asks ?? 0),
     push: r.push === undefined ? true : !!r.push,
     nowTickets: !!r.now_tickets,
     work: { model: isModel(r.work_model) ? r.work_model : null, effort: isEffort(r.work_effort) ? r.work_effort : null, at: r.work_settings_at ? new Date(r.work_settings_at as string).toISOString() : null },
