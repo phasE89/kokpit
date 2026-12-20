@@ -9,12 +9,13 @@ import { t, tk, tn } from "./i18n.ts";
 import { safeHref, safeImageSrc } from "./safe.ts";
 
 /** `msg` = a message between Martin and the session (written only through /api/v1/messages and the Zprávy tab). */
-export type ItemKind = "decision" | "todo" | "plan" | "event" | "tile" | "log" | "idea" | "msg" | "ticket";
+/** `post` = a post for a social network (the Příspěvky tab, migration 034; src/lib/posts.ts). */
+export type ItemKind = "decision" | "todo" | "plan" | "event" | "tile" | "log" | "idea" | "msg" | "ticket" | "post";
 export type ItemStatus = "open" | "answered" | "working" | "done" | "dropped";
 export type Owner = "martin" | "claude";
 export type Tone = "ok" | "warn" | "bad" | "info";
 
-export const KINDS: readonly ItemKind[] = ["decision", "todo", "plan", "event", "tile", "log", "idea", "ticket"];
+export const KINDS: readonly ItemKind[] = ["decision", "todo", "plan", "event", "tile", "log", "idea", "ticket", "post"];
 export const STATUSES: readonly ItemStatus[] = ["open", "answered", "working", "done", "dropped"];
 
 export type Item = {
@@ -124,7 +125,7 @@ export type ProjectData = { project: Project; items: Item[]; metrics: Metric[]; 
  *  `usage`: Claude plan usage sent from Martin's computer (left panel); null = nothing came yet. */
 /** `remotePermits`: Claude Code's permission prompts may be answered from Kokpit (Nastavení; migration 022). */
 /** `visit`: Přehled's "Od tvé poslední návštěvy" (`loadVisit`, src/lib/visit.ts; migration 024). */
-export type Dashboard = { now: string; today: string; projects: ProjectData[]; pushKey?: string | null; usage?: ClaudeUsage | null; limitWarn?: boolean; pushMessages?: boolean; remotePermits?: boolean; overview?: OverviewFeed; visit?: Visit };
+export type Dashboard = { now: string; today: string; projects: ProjectData[]; pushKey?: string | null; usage?: ClaudeUsage | null; limitWarn?: boolean; pushMessages?: boolean; remotePermits?: boolean; soundHash?: string | null; overview?: OverviewFeed; visit?: Visit };
 
 /** One thing of "Od tvé poslední návštěvy": a decision, Martin's task or an idea (light: no body but `druh`, `volby`). */
 export type VisitItem = Pick<Item, "id" | "projectId" | "kind" | "title" | "status" | "answer" | "priority" | "due" | "body" | "result"> & {
@@ -527,23 +528,25 @@ export function logByDay(items: Item[], max = 60): { day: string; entries: LogEn
 // Tabs of a project page
 // ---------------------------------------------------------------------------------------------------------------
 
-export const TABS = ["ted", "zpravy", "ukoly", "jira", "plan", "navrhy", "cisla", "terminy", "stav", "zaznam"] as const;
+export const TABS = ["ted", "zpravy", "ukoly", "jira", "prispevky", "plan", "navrhy", "cisla", "terminy", "stav", "zaznam"] as const;
 export type Tab = (typeof TABS)[number];
 export const TAB_LABEL: Record<Tab, string> = {
-  ted: tk("Teď"), zpravy: tk("Zprávy"), ukoly: tk("Úkoly"), jira: "Jira", plan: tk("Plán"), navrhy: tk("Návrhy"), cisla: tk("Čísla"), terminy: tk("Termíny"), stav: tk("Stav"), zaznam: tk("Záznam"),
+  ted: tk("Teď"), zpravy: tk("Zprávy"), ukoly: tk("Úkoly"), jira: "Jira", prispevky: tk("Příspěvky"), plan: tk("Plán"), navrhy: tk("Návrhy"), cisla: tk("Čísla"), terminy: tk("Termíny"), stav: tk("Stav"), zaznam: tk("Záznam"),
 };
 /**
- * Tabs a project shows, in TABS order. Martin's choice (`project.tabs`) wins; without it all but Jira, and Jira while
- * the project has open tickets. Teď is always there (a hidden tab's address goes to it).
+ * Tabs a project shows, in TABS order. Martin's choice (`project.tabs`) wins; without it all but Jira and Příspěvky —
+ * Jira while the project has open tickets, Příspěvky while it has a post that is not taken down. Teď is always there
+ * (a hidden tab's address goes to it).
  */
 export function visibleTabs(project: Pick<Project, "tabs">, items: Pick<Item, "kind" | "status">[]): Tab[] {
   if (project.tabs) return TABS.filter((t) => t === "ted" || project.tabs!.includes(t));
   const tickets = items.some((i) => i.kind === "ticket" && i.status !== "done" && i.status !== "dropped");
-  return TABS.filter((t) => t !== "jira" || tickets);
+  const posts = items.some((i) => i.kind === "post" && i.status !== "dropped");
+  return TABS.filter((t) => (t !== "jira" || tickets) && (t !== "prispevky" || posts));
 }
 
 /** The phone's bottom bar: Teď and the next three visible tabs by this preference; the rest go under „Víc“. */
-const BAR_PREF: Tab[] = ["ted", "zpravy", "ukoly", "jira", "cisla", "terminy", "plan", "navrhy", "stav", "zaznam"];
+const BAR_PREF: Tab[] = ["ted", "zpravy", "ukoly", "jira", "prispevky", "cisla", "terminy", "plan", "navrhy", "stav", "zaznam"];
 export function barTabs(visible: Tab[]): { bar: Tab[]; more: Tab[] } {
   const bar = BAR_PREF.filter((t) => visible.includes(t)).slice(0, 4);
   return { bar, more: visible.filter((t) => !bar.includes(t)) };

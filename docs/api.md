@@ -67,9 +67,9 @@ Návrhy nejsou v „Čeká na tebe“, v Teď ani v Přehledu.
 
 `POST /api/v1/assets` (tělo = soubor): typ podle prvních bajtů (PNG, JPEG, WebP; SVG, HTML ani přejmenovaný soubor ne),
 přečte se s limitem pixelů, zmenší na ≤ 1 600 px delší strany a znovu zakóduje do WebP ≤ 400 kB, náhled 480 px.
-Stropy na projekt: 400 obrázků a 80 MB (413 `limit_assets`). Vrácené `asset` patří do `body.obrazky[].asset` návrhu
+Stropy: 2 000 obrázků a 160 MB na projekt, 300 MB na všechny projekty dohromady (413 `limit_assets`; `ASSET_LIMITS`). Vrácené `asset` patří do `body.obrazky[].asset` návrhu
 (≤ 6) i rozhodnutí; id cizího projektu nebo neexistující = 409 `unknown_asset` a nezapíše se nic. Obrázek, na který
-žádná nestažená položka neodkazuje, se smaže po dni (při stažení položky, nebo `scripts/prune-assets.ts`).
+žádná nestažená položka neodkazuje, se smaže po dni (při stažení položky, když by se nový obrázek nevešel, nebo `scripts/prune-assets.ts`).
 
 ## Zprávy (kolo 4)
 
@@ -306,11 +306,24 @@ nemůže** (odpověď je server akce `answerPermitAction` přihlášeného majit
 Žádost čeká, dokud na ni majitel neodpoví nebo ji hook nestáhne — **žádná lhůta**. Místo ní **živost**: čekající žádost,
 na kterou se hook 45 s nezeptal (`seen_at`; odpověď v terminálu, Claude skončil, počítač spí), se na stránce neukáže
 a odpovědět na ni nejde (`answerPermitAction` → `took: false`, „Claude už na odpověď nečeká.“); není to stav — jakmile
-se hook zeptá znovu, je zase živá. Hook se ptá v první minutě každé 2 s, pak každých 5 s. `expires_at` je jen pojistka
+se hook zeptá znovu, je zase živá. Hook se ptá v první minutě každé 2 s, pak každých 5 s. Když
+dotaz někdo zodpověděl u počítače a hook se to nedozvěděl (Claude Code ve Windows, hook ve WSL: proces běží dál), pozná to
+z přepisu relace (`PermitMoved`: volání, na které se ptá, už má výsledek) a žádost stáhne. `expires_at` je jen pojistka
 (7 dní, jako mazání řádků); po ní platí žádost všude za prošlou (`expired`). Vypnutí přepínače stáhne všechny čekající.
 Nová žádost pošle upozornění „<Projekt>: Claude čeká na povolení“ (bez obsahu, brzda 2 min jako vždy). Stránka se na
 živé čekající ptá každé 3 s, dokud je vidět (`permitsAction`), a ukazuje je v Přehledu, v Teď a ve Zprávách projektu
-(nad polem pro zprávu); bublina Zpráv projektu je pak červená.
+(nad polem pro zprávu); bublina Zpráv projektu je pak červená. Po odpovědi z karty zbude jen krátké potvrzení (projekt
+a „Povoleno — předáno do terminálu“ / „Zamítnuto“, bez příkazu), které samo zmizí za 4 s a klepnutím hned (od
+17. 12. 2026; dřív celá karta 10 s — na telefonu ležela přes vlákno).
+
+**Dotaz, který smí povolit jen terminál** (17. 12. 2026, migrace 033): `POST /permits` bere i nepovinné pole
+`terminal` — proč hook dotaz k povolení z Kokpitu nepustil: `secret` (vypadá jako tajemství), `hidden` (skryté znaky),
+`long` (moc dlouhý), `sensitive` (soubory s tajemstvím), `local` (sudo, git push …), `rm` (mazání mimo složku nebo
+přes proměnnou), `other`. S `local` a `rm` nese `summary` příkaz (prošel kontrolou tajemství a skrytých znaků), s
+ostatními musí být `summary` přesně `"-"` (jinak 400). Taková žádost se chová jako každá jiná (živost, strop, stažení),
+jen **povolit ji nejde**: odpověď `allow` server nepřijme (podmínka v `UPDATE` i `check` v tabulce) a karta má jen
+„Zamítnout“. Upozornění říká „<Projekt>: Claude čeká v terminálu“. Smysl: relace nikdy nečeká nepovšimnutě (dřív hook
+u takového dotazu mlčel a majitel o něm nevěděl). Starší server pole odmítne (400) — klient pak mlčí jako dřív.
 
 ## První nastavení projektu — `PATCH /project` (9. 12. 2026)
 

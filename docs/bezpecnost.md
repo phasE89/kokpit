@@ -80,7 +80,11 @@ jde doplnit druhým faktorem (Nastavení → Druhý faktor; migrace `030`, `src/
 4. **Každá server action** `assertMartin()` sama (akce jde zavolat přes jakoukoli URL, i přes veřejné `/prihlaseni`).
 5. **Route handlery API** autentizují Bearer tokenem; cookie nehraje roli.
 6. `/verze` (otisk sestavení pro načtení nové verze, `docs/vzhled.md`) je za přihlášením jako každá stránka a vrací
-   jen 12znakový otisk — ne id nasazení.
+   jen 12znakový otisk — ne id nasazení. `/novinky` (na co se ptá záložka na pozadí, `docs/vzhled.md`) je za
+   přihlášením stejně: bez parametru vrací jen náhodný řetězec z cache, který se pohne s každým zápisem (žádná data,
+   žádná databáze — epocha přihlášení se tu proto neověřuje, jen podpis a platnost cookie v proxy); s `?cist=1` vrací
+   počty nepřečtených a čekající dotazy na povolení a ověřuje přihlášení celé (`isMartin`, i epochu). **Proxy pro
+   tuhle cestu neobnovuje klouzavou cookie** — stránka, na kterou se nikdo nedívá, přihlášení nikdy neprodlužuje.
 7. `/push/odber` a `/push/videt` (odběry upozornění) jen se session Martina a hlavičkou `Origin` téhož webu; token
    projektu k nim nemá přístup, upozornění vzniká jen zápisem relace a nese jen projekt a druh (`docs/upozorneni.md`).
    `/sw.js` je veřejný (bez dat).
@@ -99,8 +103,8 @@ jde doplnit druhým faktorem (Nastavení → Druhý faktor; migrace `030`, `src/
   z dat položky přes `safeImageSrc()` a znovu kóduje do WebP.
 
 - **Obrázky návrhů a rozhodnutí (`assets`)**: nahrává je jen token projektu (`POST /api/v1/assets`, brzda API, tělo
-  ≤ 4 MB), stejná kontrola skutečného typu a nové zakódování do WebP (≤ 1 600 px, ≤ 400 kB). Stropy 400 kusů a 80 MB na
-  projekt. Položka smí odkazovat jen na obrázek **svého** projektu (409 `unknown_asset`). Podává je `/media/asset/<id>`
+  ≤ 4 MB), stejná kontrola skutečného typu a nové zakódování do WebP (≤ 1 600 px, ≤ 400 kB). Stropy 2 000 kusů a 160 MB na
+  projekt, 300 MB na všechny projekty. Položka smí odkazovat jen na obrázek **svého** projektu (409 `unknown_asset`). Podává je `/media/asset/<id>`
   jen přihlášenému Martinovi (proxy + `isMartin()`), `private, max-age=604800, immutable` (id se nemění), ETag,
   `nosniff`, CSP `sandbox`; token projektu obrázky nečte vůbec. Nepoužívané se mažou po dni.
 
@@ -307,7 +311,23 @@ vlastní příkaz: odpovídá jen na žádost, kterou poslal hook, a jen ano / n
   `.claude/settings`, `kokpit.py`, `credentials`, `id_rsa`, `npm publish`, `vercel`, `docker push`, `chmod/chown -R`,
   `dd`, `mkfs`; řídicí, směrové a neviditelné znaky; cokoli, co vypadá jako tajemství (to by navíc odešlo na server).
   Ani v režimu `bypassPermissions`.
-- **Vlastní protokol, žádné položky:** tabulka `permit_requests` (migrace 022, 023). Token projektu žádost založí, přečte
+- **Co smí povolit jen terminál, je v Kokpitu aspoň vidět — a jde zamítnout** (17. 12. 2026, migrace 033). Dřív hook
+  u takového dotazu mlčel a relace čekala v terminálu, aniž o tom majitel věděl (jednou celý den). Teď ho založí
+  s důvodem (`terminal`): karta „čeká v terminálu“, proč to odsud povolit nejde, a jediné tlačítko **Zamítnout**.
+  Zamítnutí je bezpečné odkudkoli; **povolení z Kokpitu pro něj neexistuje** — server ho nepřijme (podmínka
+  v `UPDATE`, `check` v tabulce) a klient, který o „jen terminál“ rozhodl u sebe, by `allow` zahodil, i kdyby ho
+  server poslal. Na server jde příkaz jen u důvodů `local` a `rm` (prošel kontrolou tajemství a skrytých znaků);
+  u `secret`, `hidden`, `long`, `sensitive` a `other` nejde nic než název nástroje a důvod. Zamítnutí agentovi řekne,
+  ať totéž nezkouší jinou cestou a napíše majiteli — nenavádí ho, jak pravidla obejít.
+- **Pravidlo „32+ znaků v řadě“ nepočítá cestu, která na počítači existuje** (17. 12. 2026): dlouhé jméno složky není
+  tajemství a pravidlo kvůli němu drželo v terminálu skoro každý příkaz s delší cestou (pracovní složka relace,
+  `node_modules` …). Vynechá se jen ta část cesty, která opravdu existuje, po složkách; co za ní následuje nebo se
+  k ní lepí, se posuzuje dál, a ostatní znaky tajemství (předpony klíčů, `NÁZEV=hodnota`, Bearer …) platí všude.
+  Samotné UUID mimo existující cestu dál vypadá jako tajemství.
+- **Projekt připojený dřív, než tohle Kokpit uměl,** nemá o povolování rozhodnuto (v nastavení chybí `permits`):
+  hlídač to relaci nejvýš jednou týdně připomene a ta se majitele jednou zeptá. Zapnutí zůstává místní (`permits on`
+  a hook v `.claude/settings.json`, na majitelovo ano); server ho zapnout nemůže.
+- **Vlastní protokol, žádné položky:** tabulka `permit_requests` (migrace 022, 023, 033). Token projektu žádost založí, přečte
   a stáhne — jen ve svém projektu (cizí id = 404) — a **odpovědět nemůže** (žádná taková cesta; odpověď je server akce
   s přihlášením). Každý přechod je jeden podmíněný `UPDATE`; odpověď se vydá **jednou** (`answered → consumed` v témže
   příkazu, který ji vrací); odpověď s cizím id nebo `nonce` (≥ 128 bitů od klienta) klient zahodí. Nejvýš 10 živých
@@ -316,7 +336,9 @@ vlastní příkaz: odpovídá jen na žádost, kterou poslal hook, a jen ano / n
   (hook čeká, dokud ho Claude Code nechá — `timeout` 86400 s). Odpovědět jde jen na **živou** žádost: hook se na ni
   zeptal v posledních 45 s (`seen_at`, hodiny serveru). Když už nikdo nečeká (otázka zodpovězená v terminálu, Claude
   skončil, počítač spí), karta zmizí a odpověď se nepřijme — povolení tak nikdy nečeká na pozdější relaci, která by
-  se ptala na něco jiného (každá žádost má vlastní `nonce`). Hook při konci (i SIGTERM/SIGINT/SIGHUP) žádost stáhne.
+  se ptala na něco jiného (každá žádost má vlastní `nonce`). Hook při konci (i SIGTERM/SIGINT/SIGHUP) žádost stáhne,
+  i když z přepisu relace (`transcript_path`, čte se jen na počítači, nic z něj neodchází) pozná, že dotaz už někdo
+  zodpověděl u počítače (20. 12. 2026).
   `expires_at` zůstává jen jako pojistka 7 dní.
 - **Stránka** ukazuje `summary` jako escapovaný prostý text v `<pre>` (žádný Markdown, odkazy ani HTML). **Upozornění**
   nese jen „<Projekt>: Claude čeká na povolení“ — nikdy příkaz. Odpověď jde do záznamu projektu („Povoleno z Kokpitu:

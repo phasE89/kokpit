@@ -6,6 +6,7 @@
 import { ICONS, ICON_LABEL, ICON_NOTE, iconUrl } from "@/lib/appearance";
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { PushSettings } from "./Push";
+import { SoundSettings } from "./SoundSettings";
 import { RemotePermitsSwitch } from "./Permits";
 import { SecondFactor } from "./SecondFactor";
 import { useBoard } from "./state";
@@ -456,6 +457,7 @@ export function Settings() {
         </fieldset>
       </section>
       <PushSettings pushKey={pushKey} />
+      <SoundSettings />
       <RemotePermitsSwitch />
       <section className="section">
         <h2 className="h2" style={{ marginBottom: 8 }}>{t("Projekty")}</h2>

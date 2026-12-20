@@ -111,6 +111,36 @@ test("permits: deny", async () => {
   assert.equal(await answerPermit(sql, p.id, "maybe" as "allow", null), false);
 });
 
+test("permits: a prompt kept for the terminal — listed with why, a deny is taken, an allow never", async () => {
+  const cmd = "OUT=/tmp/x; rm -f $OUT/*";
+  const p = await create(A.token, { summary: cmd, terminal: "rm" });
+  assert.deepEqual(Object.keys(p).sort(), ["id", "nonce", "status"]);
+  const view = (await listPermits(sql)).find((x) => x.id === p.id);
+  assert.deepEqual([view?.terminal, view?.summary, view?.kind], ["rm", cmd, "command"]);
+  // an allow is refused: the request goes on waiting, the hook reads "pending"
+  assert.equal(await answerPermit(sql, p.id, "allow", null), false);
+  assert.equal(await statusOf(p.id), "pending");
+  assert.deepEqual((await read(p.id)).body, { id: p.id, status: "pending", nonce: p.nonce });
+  // … and the table itself would not hold one
+  await assert.rejects(sql`update permit_requests set status = 'answered', answer = 'allow', answered_at = now() where id = ${p.id}`);
+  assert.equal(await statusOf(p.id), "pending");
+  // a deny is taken, once, and logged like any other
+  assert.equal(await answerPermit(sql, p.id, "deny", null), true);
+  assert.equal(await answerPermit(sql, p.id, "deny", null), false);
+  assert.deepEqual((await read(p.id)).body, { id: p.id, status: "answered", nonce: p.nonce, answer: "deny" });
+  const [l] = await sql`select title from items where project_id = ${A.id} and kind = 'log' order by created_at desc limit 1`;
+  assert.equal(l.title, "Zamítnuto z Kokpitu: Bash");
+  // nothing may be shown: the summary is "-"
+  const q = await create(A.token, { summary: "-", terminal: "secret" });
+  assert.deepEqual((await listPermits(sql)).filter((x) => x.id === q.id).map((x) => [x.terminal, x.summary]), [["secret", "-"]]);
+  for (const bad of [{ terminal: "secret" }, { terminal: "sensitive", summary: "cat .env" }, { terminal: "nope", summary: "-" }, { terminal: 5 }])
+    assert.equal((await api(A.token, "POST", "/permits", { nonce: nonce(), tool: "Bash", kind: "command", summary: SECRET_CMD, ...bad })).status, 400, JSON.stringify(bad));
+  // it is withdrawn like any other when its hook ends; an ordinary request has no reason
+  assert.deepEqual(await (await api(A.token, "DELETE", `/permits/${q.id}`)).json(), { id: q.id, status: "withdrawn" });
+  const o = await create();
+  assert.equal((await listPermits(sql)).find((x) => x.id === o.id)?.terminal, null);
+});
+
 test("permits: no deadline — an hour-old request whose hook keeps asking stays listed and answerable", async () => {
   const p = await create();
   await sql`update permit_requests set created_at = now() - interval '1 hour', seen_at = now() - interval '30 minutes' where id = ${p.id}`;
@@ -289,4 +319,12 @@ test("permits: the push says only that Claude waits — never the command", asyn
   const n = decrypt(got[0]);
   assert.deepEqual(n, { title: "Povol A: Claude čeká na povolení", url: "/p/povol-a", tag: "povol-a" });
   assert.ok(!JSON.stringify(n).includes("npm"));
+  // a prompt only the terminal may allow: the push says where the session waits, and again not the command
+  await sql`delete from push_throttle`;
+  got.length = 0;
+  await create(A.token, { summary: "git push origin tajny-remote", terminal: "local" });
+  const end2 = Date.now() + 6000;
+  while (!got.length && Date.now() < end2) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(got.length, 1);
+  assert.deepEqual(decrypt(got[0]), { title: "Povol A: Claude čeká v terminálu", url: "/p/povol-a", tag: "povol-a" });
 });

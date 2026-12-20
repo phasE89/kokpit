@@ -1488,14 +1488,18 @@ dialog.browse::backdrop { background: #0d0f14; }
    it wraps (long words too) and scrolls inside its own box, never the page; the two answers sit far apart. */
 .permits { display: grid; gap: 10px; margin: 14px 0 6px; max-width: 880px; min-width: 0; }
 .permit { min-width: 0; background: var(--surface); border: 1px solid color-mix(in oklch, var(--red) 40%, var(--line)); border-left: 5px solid var(--red); border-radius: var(--radius); padding: 12px 14px 14px; }
-.permit.done { border-color: var(--line); border-left-color: var(--line-2); }
+/* answered: a short confirmation that leaves by itself; a tap anywhere on it (or its ×) sends it away at once */
+.permit.done { border-color: var(--line); border-left-color: var(--line-2); padding: 6px 6px 10px 14px; cursor: pointer; }
+.permit.done .permit-x { margin-left: auto; width: 40px; height: 40px; color: var(--mut); }
+.permit.done .permit-result { margin-top: 0; }
 .permit-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .permit-proj { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .permit-waited { margin-left: auto; flex: none; font-size: 13.5px; font-weight: 700; color: var(--red-text); background: var(--red-soft); padding: 2px 9px; border-radius: 999px; }
 .permit-title { margin-top: 6px; font-weight: 700; font-size: 16px; color: var(--red-text); }
-.permit.done .permit-title { color: var(--ink-2); }
 .permit-tool { margin-top: 2px; font-size: 13.5px; color: var(--mut); }
 .permit-tool code { color: var(--ink); }
+/* a prompt that only the terminal may allow: why, in plain words (the card then has "Zamítnout" alone) */
+.permit-why { margin-top: 8px; font-size: 14.5px; line-height: 1.45; color: var(--ink); }
 .permit-pre { margin-top: 8px; max-width: 100%; max-height: min(45vh, 420px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
   font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 13px; line-height: 1.45; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding: 10px 12px; }
 .permit-actions { display: flex; justify-content: space-between; align-items: center; gap: 48px; margin-top: 12px; }
@@ -1964,6 +1968,46 @@ dialog.browse::backdrop { background: #0d0f14; }
 .tk-open { align-self: center; flex: none; margin-right: 4px; color: var(--mut); }
 .tk-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 @media (prefers-reduced-motion: reduce) { .tk-group .tk-chev { transition: none; } }
+
+/* Karta Příspěvky (posts for a social network, src/components/app/Prispevky.tsx): groups, a card per post — picture,
+   network and time, state, title, the start of the text, numbers of a published one */
+.posts { display: grid; gap: 18px; }
+.posts-group { display: grid; gap: 8px; }
+.posts-group > .glabel { display: flex; align-items: center; gap: 8px; margin: 0; }
+.posts-list { display: grid; gap: 8px; }
+@media (min-width: 1100px) { .posts-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.post { min-width: 0; display: grid; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.post.s-ceka { box-shadow: inset 4px 0 0 var(--amber); }
+.post.late { box-shadow: inset 4px 0 0 var(--red); }
+.post-main { display: flex; gap: 12px; align-items: flex-start; padding: 12px; text-align: left; color: var(--ink); min-width: 0; }
+.post-thumb { position: relative; flex: none; width: 84px; height: 84px; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); display: grid; place-items: center; color: var(--mut); }
+.post-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.post-more { position: absolute; right: 4px; bottom: 4px; font-size: 11.5px; font-weight: 750; padding: 1px 6px; border-radius: 8px; background: oklch(0 0 0 / 0.62); color: #fff; }
+.post-body { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.post-meta, .dp-post-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; }
+.post-net { font-weight: 750; color: var(--ink-2); }
+.post-when { font-weight: 650; color: var(--ink); }
+.post-when.late { color: var(--red-text); }
+.post-stav { font-weight: 650; color: var(--mut); }
+.post-stav.s-ceka { color: var(--amber-text); }
+.post-stav.s-zverejneno { color: var(--green-text); }
+.post-title { font-size: 15.5px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.post-text { font-size: 14px; line-height: 1.45; color: var(--ink-2); white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.post-nums { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--mut); margin-top: 2px; }
+.post-num b { font-size: 15px; color: var(--ink); font-weight: 750; }
+.post-nums.big { gap: 8px 20px; font-size: 14px; }
+.post-nums.big .post-num b { font-size: 22px; display: block; }
+.post-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px 108px; }
+.post-actions .btn { min-height: 44px; }
+.post-open { display: inline-flex; align-items: center; gap: 6px; }
+.posts-numbers { justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+.dp-post-approve { margin-top: 12px; }
+.dp-post-text { white-space: pre-line; }
+@media (max-width: 520px) {
+  .post-thumb { width: 64px; height: 64px; }
+  .post-actions { padding-left: 12px; }
+}
 
 /* Detail: Napsat Claudovi k tomuhle (vlákno položky) */
 .dp-thread { display: grid; gap: 8px; }
@@ -2705,3 +2749,7 @@ button.msg-quote:hover { background: color-mix(in oklch, var(--surface-2) 80%, v
 .ask-ideas-pop .row-actions { margin-top: 2px; }
 @media (max-width: 1023px) { .ask-ideas-pop { position: fixed; left: 16px; right: 16px; top: auto; width: auto; margin-top: 6px; } }
 .dp-sent { color: var(--mut); font-size: 13px; }
+
+/* the loudspeaker in the menu (Shell.tsx SoundButton): the state in words at the row's end */
+.rail-sound { width: 100%; text-align: left; }
+.rail-sound-state { font-size: 12px; opacity: 0.75; }

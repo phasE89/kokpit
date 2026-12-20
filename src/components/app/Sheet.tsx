@@ -12,7 +12,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useBoard } from "./state";
 import { useLook } from "./look";
-import { NavLink, UnreadMsgs } from "./Shell";
+import { NavLink, SoundButton, UnreadMsgs } from "./Shell";
 import { asksLabel } from "./common";
 import { UsageMeter } from "./Usage";
 import { tabPath } from "./ProjectView";
@@ -79,6 +79,7 @@ function Top() {
         <SheetMark />
         <span className="xl-doc"><span className="xl-doc-name">{t(SHEET_DOC)}{SHEET_EXT}</span><span className="xl-doc-dash"> — </span><span className="xl-doc-sheet">{name}</span></span>
         <span className="xl-title-end">
+          <SoundButton className="xl-ic" size={16} />
           <button type="button" className="xl-ic" onClick={refresh} disabled={refreshing} aria-label={t("Obnovit")} title={t("Obnovit")}>
             <IconRefresh size={16} style={refreshing ? { opacity: 0.5 } : undefined} />
           </button>

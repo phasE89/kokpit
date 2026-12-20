@@ -191,8 +191,8 @@ Jazyk výpisů: KOKPIT_LANG=cs|en, jinak `lang` z nastavení, jinak jazyk Kokpit
   kokpit.py [-p P] metrics SOUBOR.json         čísla a historie ({"metrics": [...], "points": [...]})
   kokpit.py [-p P] heartbeat                   známka života („Claude je u toho“) se jménem agenta (Claude, Codex, Gemini, KOKPIT_AGENT)
   kokpit.py [-p P] setup                       první nastavení projektu: stav, karty, logo (nový projekt = projdi ho, CONNECT.md §1b)
-  kokpit.py [-p P] tabs [KARTA …]              karty projektu: bez argumentů vypíše, s nimi nastaví (ted zpravy ukoly jira plan
-                                               navrhy cisla terminy stav zaznam; Teď vždycky) — při prvním nastavení nebo na pokyn majitele
+  kokpit.py [-p P] tabs [KARTA …]              karty projektu: bez argumentů vypíše, s nimi nastaví (ted zpravy ukoly jira prispevky
+                                               plan navrhy cisla terminy stav zaznam; Teď vždycky) — při prvním nastavení nebo na pokyn majitele
   kokpit.py [-p P] setup-done                  první nastavení je hotové: Kokpit ukáže projekt celý (místo přesýpacích hodin)
   kokpit.py [-p P] icon [EMOJI | -]            ikona projektu: jeden emoji, který říká, o čem projekt je (🏺 ⚽ 📈 🧾), na barvě
                                                projektu, když nemá logo; `-` ji smaže, bez argumentu ji vypíše
@@ -211,7 +211,9 @@ Jazyk výpisů: KOKPIT_LANG=cs|en, jinak `lang` z nastavení, jinak jazyk Kokpit
                                                majitel (čte přihlášení Claude Code); bez jeho výslovného ano nezapínej
   kokpit.py [-p P] permit                      pro hook PermissionRequest Claude Code a Codexu: otázku „smí agent spustit …?“ pošle
                                                majiteli do Kokpitu a vypíše jeho odpověď (allow / deny) — nebo nic, a pak se
-                                               zeptá terminál. Jen s "permits": true v nastavení projektu (CONNECT.md).
+                                               zeptá terminál. Co smí povolit jen terminál (tajemství, rm přes proměnnou,
+                                               git push …), majitel v Kokpitu aspoň vidí a může to zamítnout.
+                                               Jen s "permits": true v nastavení projektu (CONNECT.md).
                                                Příkaz tohohle klienta (python3 -I <tenhle soubor> say …, bez operátorů shellu)
                                                povolí sám a hned, bez sítě i bez "permits"
   kokpit.py [-p P] codex-setup [--no-permit] [--remove]
@@ -293,7 +295,7 @@ Language of the output: KOKPIT_LANG=cs|en, else `lang` of the config, else the K
   kokpit.py [-p P] heartbeat                   a sign of life ("Claude is on it") with the agent's name (Claude, Codex, Gemini, KOKPIT_AGENT)
   kokpit.py [-p P] setup                       the project's first setup: its state, tabs, logo (a new project = look through it, CONNECT.md §1b)
   kokpit.py [-p P] tabs [TAB …]                the project's tabs: without arguments prints them, with them sets them (now messages tasks
-                                               jira plan ideas numbers dates status log, or the Czech names; Now always) — in the first
+                                               jira posts plan ideas numbers dates status log, or the Czech names; Now always) — in the first
                                                setup or on the owner's word
   kokpit.py [-p P] setup-done                  the first setup is done: Kokpit shows the whole project (instead of the hourglass)
   kokpit.py [-p P] icon [EMOJI | -]            the project's icon: one emoji that says what the project is about (🏺 ⚽ 📈 🧾), on
@@ -313,7 +315,9 @@ Language of the output: KOKPIT_LANG=cs|en, else `lang` of the config, else the K
                                                it on (it reads Claude Code's sign-in); never turn it on without their explicit yes
   kokpit.py [-p P] permit                      for a PermissionRequest hook of Claude Code and Codex: sends the question "may the
                                                agent run …?" to the owner in Kokpit and prints the answer (allow / deny) — or nothing,
-                                               and then the terminal asks. Only with "permits": true in the project's config (CONNECT.md).
+                                               and then the terminal asks. What only the terminal may allow (secrets, rm through
+                                               a variable, git push …) the owner at least sees in Kokpit and may deny there.
+                                               Only with "permits": true in the project's config (CONNECT.md).
                                                A command of this client (python3 -I <this file> say …, no shell operators) it
                                                allows by itself at once, without the network and without "permits"
   kokpit.py [-p P] codex-setup [--no-permit] [--remove]
@@ -2024,6 +2028,29 @@ def watch_item(cfg, r, folder):
         print_settings(r)
 
 
+PERMITS_HINT_EVERY = 7 * 24 * 3600
+
+
+def permits_hint(project, st, now=None):
+    """For a project whose config has never decided `permits` (it was connected before Kokpit could answer permission
+    prompts): the lines that tell the session to ask the owner — once a week at most (`st`, the watcher's state, is
+    marked). None for a project that has decided either way. Never fails."""
+    try:
+        now = time.time() if now is None else now
+        raw = _peek(os.path.join(HOME, project + ".json"))
+        if not raw or "permits" in raw or now - float(st.get("permits_hint") or 0) < PERMITS_HINT_EVERY:
+            return None
+        st["permits_hint"] = now
+    except Exception:
+        return None
+    return tr("POVOLOVÁNÍ Z KOKPITU TU NENÍ ROZHODNUTO: projekt se připojil dřív, než Kokpit uměl odpovídat na dotazy terminálu "
+              "„smí agent spustit …?“. Dokud je vypnuté, majitel se o takovém dotazu v Kokpitu nedozví a relace na něj čeká "
+              "nepovšimnutě. Zeptej se ho jednou: `kokpit.py say \"…\" --odpovedi \"Zapnout|Nechat vypnuté\"` a připiš, že "
+              "zapnutí může chtít jedno potvrzení v terminálu u počítače. Zapnout → `kokpit.py permits on` a hook "
+              "PermissionRequest podle CONNECT.md (§3, Codex §6); nechat vypnuté → `kokpit.py permits off`. Už ses ptal a otázka čeká? "
+              "Nedělej nic.")
+
+
 def next_steps():
     """What to do with what the watcher delivered (without the last sentence about the watcher)."""
     return tr("Postup: rozhodnutí NEJDŘÍV `kokpit.py claim KLÍČ \"<answered_at>\"` — provést jen to, co claim vrátí "
@@ -2223,7 +2250,10 @@ def watch(cfg, project, folder=None, codex=None):
             print("\n  " + tr("NASTAVENÍ: {line} — platí pro veškerou další práci, dokud to majitel nezmění", line=settings_line(work)))
             print(tr("      změněno: {at}", at=work.get("changed_at")))
             st["settings"] = settings_stamp(work)
+            hint = permits_hint(project, st)
             _save_state(state_path, st)
+            if hint:
+                print("\n" + hint + "\n")
             print(settings_steps() + " " + tr("Hlídač pak pusť znovu."))
             return 0
         elif fresh:
@@ -2240,7 +2270,10 @@ def watch(cfg, project, folder=None, codex=None):
                     except Exception as e:  # stays in /pending, printed again next time
                         print(tr("      (označit jako přečtenou se nepovedlo: {why})", why=e))
                 st["seen"][r.get("key") or r.get("id")] = stamp(r)
+            hint = permits_hint(project, st)
             _save_state(state_path, st)
+            if hint:
+                print("\n" + hint + "\n")
             print(next_steps() + " " + tr("Hlídač pak pusť znovu."))
             return 0
         if usage_on() and time.time() - last_usage >= usage_every(_load_usage_state()):
@@ -2293,7 +2326,11 @@ def guess_lang(argv):
 #   - local opt-in is the authority: only with `"permits": true` in the project's config (the owner ticked it at
 #     connect, or `kokpit.py permits on` on his word), never with KOKPIT_PERMITS=0;
 #   - what the owner sees (`summary`) is built here and must be the exact, complete thing: the command verbatim, or the
-#     file and a diff; anything that cannot be shown exactly or must never be approved from afar → nothing (terminal);
+#     file and a diff;
+#   - anything that cannot be shown exactly or must never be approved from afar stays the terminal's to ALLOW — but it
+#     is filed in Kokpit all the same (`terminal` = why), so that a session never waits unseen (the owner, 17. 12. 2026:
+#     a prompt hung in a terminal for a day and Kokpit said nothing). Kokpit shows that it waits and may DENY it;
+#     an "allow" for such a prompt is never taken from Kokpit, whatever it answers;
 #   - any error, unknown shape → nothing. No answer deadline: while the owner has not answered, the hook keeps asking
 #     (network errors and 5xx are asked again — each question keeps the request alive in Kokpit) until Claude Code
 #     ends it; then the request is withdrawn. Never an automatic allow, never an automatic deny.
@@ -2326,10 +2363,14 @@ PERMIT_SECRETS = [re.compile(p) for p in (
     r"\b(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[A-Z0-9]{16}\b", r"(?i)aws_secret_access_key",
     r"\bxox[abposr]-[A-Za-z0-9-]{8,}", r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}",
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
-    r"[A-Za-z0-9+/=_-]{32,}",                                   # a run of 32+ base64 / hex characters
     r"(?i)[A-Za-z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|KEY|CREDENTIAL)[A-Za-z0-9_]*\s*=\s*\S",   # NAME=value
     r"[A-Za-z][A-Za-z0-9+.-]*://[^\s/@]+@",                     # user info in a URL
 )]
+
+# A run of 32+ base64 / hex characters: a token or a key by its looks. In a command, a path that exists on this
+# computer is not judged by it (_mask_paths): a long folder name on the disk is a name, not a secret.
+PERMIT_RUN = re.compile(r"[A-Za-z0-9+/=_-]{32,}")
+_PERMIT_PATH = re.compile(r"(?:^|(?<=[\s='\"(<>|;&]))((?:~|\$HOME|\$\{HOME\})?/[^\s'\"`;|&()<>$\\*?\[\]{}]+)")
 
 # Names that are never approved from afar (commands and files).
 PERMIT_SENSITIVE = (".kokpit", ".env", ".ssh", ".aws", ".gnupg", ".claude/settings", "kokpit.py", "credentials", "id_rsa")
@@ -2367,8 +2408,40 @@ def _permit_hidden(s):
     return False
 
 
-def _permit_secret(s):
-    return any(p.search(s) for p in PERMIT_SECRETS)
+def _mask_paths(s):
+    """`s` with every absolute path (also ~/…, $HOME/…) blanked out as far as it exists on this computer, component by
+    component — for the long-run rule only. What does not exist yet is left as it is and judged like any other text,
+    so a secret cannot hide behind a real folder's name. Never fails."""
+    out = list(s)
+    try:
+        home = os.path.expanduser("~")
+        for n, m in enumerate(_PERMIT_PATH.finditer(s)):
+            if n >= 40:
+                break
+            raw = m.group(1)
+            at = raw.index("/")                      # after "~", "$HOME" or "${HOME}" (0 for a plain absolute path)
+            cur, pos, end = (home if at else "/"), at, at
+            for part in raw[at + 1:].split("/")[:60]:
+                nxt = pos + 1 + len(part)            # the "/" before the part, and the part
+                if part in ("", "."):
+                    pos = end = nxt
+                    continue
+                step = os.path.join(cur, part)
+                if part == ".." or not os.path.lexists(step):
+                    break
+                cur, pos, end = step, nxt, nxt
+            if end > at:
+                a = m.start(1)
+                out[a:a + end] = " " * end
+    except Exception:
+        return s
+    return "".join(out)
+
+
+def _permit_secret(s, paths=False):
+    """Something in `s` looks like a secret. `paths` (a Bash command): paths that exist here are not judged by the
+    long-run rule."""
+    return any(p.search(s) for p in PERMIT_SECRETS) or bool(PERMIT_RUN.search(_mask_paths(s) if paths else s))
 
 
 def _permit_mentions(s, names=PERMIT_SENSITIVE):
@@ -2527,10 +2600,23 @@ def _permit_edit(tool, ti, cwd):
     return "edit", summary
 
 
-def permit_summary(hook, cwd):
-    """What the owner sees for this prompt — (kind, summary) — or None when it may not be asked from afar.
-    Bash: the command verbatim. Write / Edit / MultiEdit / NotebookEdit: the file (relative to `cwd`) and a diff of the
-    whole change. Anything else: the tool's name and its input as JSON. Pure (reads only the edited file)."""
+# Why a prompt is kept for the terminal. With "local" and "rm" the command goes along (it passed the checks for secrets
+# and hidden characters, the owner may read it); with the others nothing is shown.
+PERMIT_TERMINAL = ("secret", "hidden", "long", "sensitive", "local", "rm", "other")
+PERMIT_NO_SUMMARY = "-"
+
+
+def permit_verdict(hook, cwd):
+    """How this prompt goes to Kokpit:
+      ("ask", kind, summary)               the owner may allow or deny it there — `summary` is what they see: a Bash
+                                           command verbatim; for Write / Edit / MultiEdit / NotebookEdit the file
+                                           (relative to `cwd`) and a diff of the whole change; for anything else the
+                                           tool's name and its input as JSON;
+      ("terminal", kind, reason, shown)    only the terminal may allow it; Kokpit shows that it waits and may deny it.
+                                           `reason` is one of PERMIT_TERMINAL; `shown` the command for "local" / "rm",
+                                           else None;
+      None                                 not a prompt this hook understands — nothing is sent.
+    Pure (reads only the edited file and which paths exist)."""
     if not isinstance(hook, dict):
         return None
     tool, ti = hook.get("tool_name"), hook.get("tool_input")
@@ -2539,24 +2625,46 @@ def permit_summary(hook, cwd):
     if tool == "Bash":
         cmd = ti.get("command")
         if set(ti) - {"command", "description", "timeout", "run_in_background"} or not isinstance(cmd, str) or not cmd.strip():
-            return None
-        if len(cmd) > PERMIT_CMD_MAX or _permit_hidden(cmd) or _permit_secret(cmd):
-            return None
-        if _permit_mentions(cmd) or any(p.search(cmd) for p in PERMIT_LOCAL_ONLY) or _rm_bad(cmd, cwd):
-            return None
-        return "command", cmd
+            return "terminal", "command", "other", None
+        if len(cmd) > PERMIT_CMD_MAX:
+            return "terminal", "command", "long", None
+        if _permit_hidden(cmd):
+            return "terminal", "command", "hidden", None
+        if _permit_secret(cmd, paths=True):
+            return "terminal", "command", "secret", None
+        if _permit_mentions(cmd):
+            return "terminal", "command", "sensitive", None
+        if any(p.search(cmd) for p in PERMIT_LOCAL_ONLY):
+            return "terminal", "command", "local", cmd
+        if _rm_bad(cmd, cwd):
+            return "terminal", "command", "rm", cmd
+        return "ask", "command", cmd
     if tool in EDIT_TOOLS:
         try:
-            return _permit_edit(tool, ti, cwd)
+            s = _permit_edit(tool, ti, cwd)
         except (OSError, ValueError, TypeError, KeyError):
-            return None
+            s = None
+        return ("ask", s[0], s[1]) if s else ("terminal", "edit", "other", None)
     try:
         summary = tool + "\n" + json.dumps(ti, ensure_ascii=False, indent=1, sort_keys=True)
     except (TypeError, ValueError):
-        return None
-    if len(summary) > PERMIT_OTHER_MAX or _permit_hidden(summary) or _permit_secret(summary) or _permit_mentions(summary):
-        return None
-    return "other", summary
+        return "terminal", "other", "other", None
+    if len(summary) > PERMIT_OTHER_MAX:
+        return "terminal", "other", "long", None
+    if _permit_hidden(summary):
+        return "terminal", "other", "hidden", None
+    if _permit_secret(summary):
+        return "terminal", "other", "secret", None
+    if _permit_mentions(summary):
+        return "terminal", "other", "sensitive", None
+    return "ask", "other", summary
+
+
+def permit_summary(hook, cwd):
+    """What the owner sees for a prompt they may allow from Kokpit — (kind, summary) — or None when only the terminal
+    may allow it (permit_verdict says why)."""
+    v = permit_verdict(hook, cwd)
+    return (v[1], v[2]) if v and v[0] == "ask" else None
 
 
 def permit_target(argv, cwd):
@@ -2606,9 +2714,13 @@ def permit_wait(raw):
     return max(10.0, min(float(PERMIT_WAIT), n if n == n else PERMIT_WAIT))
 
 
-def permit_decision(answer):
-    """The exact stdout of the hook for the owner's answer."""
-    d = {"behavior": "allow"} if answer == "allow" else {"behavior": "deny", "message": tr("Zamítnuto majitelem v Kokpitu.")}
+def permit_decision(answer, terminal=False):
+    """The exact stdout of the hook for the owner's answer. `terminal`: the deny of a prompt that only the terminal
+    could have allowed — the agent is told to write the owner, not to try the same thing another way."""
+    no = tr("Zamítnuto majitelem v Kokpitu. Tenhle příkaz jde povolit jen v terminálu u počítače, z Kokpitu ne, a majitel u něj "
+            "teď není. Nezkoušej totéž jinou cestou: napiš majiteli do Kokpitu (kokpit.py say), co potřebuješ a proč, "
+            "a počkej na odpověď.") if terminal else tr("Zamítnuto majitelem v Kokpitu.")
+    d = {"behavior": "allow"} if answer == "allow" else {"behavior": "deny", "message": no}
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": d}}, separators=(",", ":"))
 
 
@@ -2689,22 +2801,102 @@ class PermitAbort(BaseException):
     """SIGTERM / SIGINT while waiting: withdraw the request, print nothing."""
 
 
+class PermitMoved:
+    """Has the session moved on past the prompt — answered at the computer? Normally Claude Code ends the hook then; a
+    hook started from Windows through wsl.exe is not told (no signal, no end of stdin), and its card would stay in
+    Kokpit for hours. So: the tool call asked about is found in the session's transcript (same tool, same input) and
+    the prompt is over once that very call has a result — allowed, refused or interrupted. Results of other calls
+    (several tools at once) mean nothing. Only reads the file, only its end; unknown, unreadable or another format =
+    never moved on (the hook waits as before)."""
+    TAIL = 4_000_000   # bytes read at the start (a long session's transcript has hundreds of MB), and at most per look
+
+    def __init__(self, hook):
+        self.tool, self.input = hook.get("tool_name"), hook.get("tool_input")
+        self.path, self.pos, self.rest = self._path(hook), None, b""
+        self.calls, self.results, self.old = [], set(), set()
+        self._read()
+        self.old = set(self.results)  # the same call made and finished earlier is not this one
+
+    @staticmethod
+    def _path(hook):
+        p = hook.get("transcript_path")
+        if not isinstance(p, str) or not p:
+            return None
+        win = re.match(r"([A-Za-z]):[\\/](.*)", p, re.S)
+        if win and os.name != "nt":  # Claude Code on Windows, this hook in WSL
+            p = "/mnt/%s/%s" % (win.group(1).lower(), win.group(2).replace("\\", "/"))
+        agent = hook.get("agent_id")  # a subagent's calls are in its own file
+        if isinstance(agent, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", agent) and p.endswith(".jsonl"):
+            sub = os.path.join(p[:-6], "subagents", "agent-%s.jsonl" % agent)
+            if os.path.isfile(sub):
+                return sub
+        return p
+
+    def _read(self):
+        try:
+            if not self.path or not os.path.isfile(self.path):
+                return
+            with open(self.path, "rb") as f:
+                size = f.seek(0, 2)
+                if self.pos is None or size < self.pos or size - self.pos > self.TAIL:
+                    self.pos, self.rest = max(0, size - self.TAIL), b""
+                f.seek(self.pos)
+                data = f.read(self.TAIL)
+            self.pos += len(data)
+            *lines, self.rest = (self.rest + data).split(b"\n")
+            for line in lines:
+                if b'"tool_use"' in line or b'"tool_result"' in line:
+                    self._line(line)
+        except Exception:
+            pass
+
+    def _line(self, line):
+        try:
+            content = json.loads(line.decode("utf-8"))["message"]["content"]
+        except Exception:
+            return  # a line cut at the start of the tail, or another kind of record
+        for b in content if isinstance(content, list) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_result" and isinstance(b.get("tool_use_id"), str):
+                self.results.add(b["tool_use_id"])
+            elif b.get("type") == "tool_use" and isinstance(b.get("id"), str) and b.get("name") == self.tool and self._same(b.get("input")):
+                self.calls.append(b["id"])
+
+    def _same(self, given):
+        if given == self.input:
+            return True
+        cmd = self.input.get("command") if isinstance(self.input, dict) else None
+        return isinstance(cmd, str) and isinstance(given, dict) and given.get("command") == cmd
+
+    def __call__(self):
+        self._read()
+        mine = [c for c in self.calls if c not in self.old]
+        return bool(mine) and mine[-1] in self.results
+
+
 def _permit_final(e):
     """A refusal of Kokpit that asking again will not change (token revoked, the request gone); else transient."""
     return isinstance(e, KokpitError) and 400 <= (e.status or 0) < 500 and e.status not in (408, 425, 429)
 
 
-def permit_ask(cfg, tool, kind, summary, wait, clock=None, sleep=None):
+def permit_ask(cfg, tool, kind, summary, wait, clock=None, sleep=None, terminal=None, moved=None):
     """Ask Kokpit and wait for the owner — no deadline but the local cap `wait` (the hook's own timeout normally ends it
     first). Asks every 2 s in the first minute, then every 5 s; each question keeps the request alive in Kokpit. A
     network error, a timeout or a 5xx is asked again; only a final refusal (401, 404 …) gives up. Returns the decision
     JSON or None. An answer counts only when its id and nonce are ours; whenever none is taken, the request is
-    withdrawn (also on SIGTERM / SIGINT / SIGHUP)."""
+    withdrawn (also on SIGTERM / SIGINT / SIGHUP).
+    `terminal` (a reason of PERMIT_TERMINAL): a prompt only the terminal may allow — Kokpit shows that it waits, and
+    the only answer taken from it is a deny; an "allow" is no decision here, whatever Kokpit says.
+    `moved` (PermitMoved): true once the prompt was answered at the computer — the request is withdrawn."""
     clock, sleep = clock or time.monotonic, sleep or time.sleep
     start = clock()
     deadline = start + wait
     nonce = secrets.token_urlsafe(24)
-    r = api(cfg, "POST", "/permits", {"nonce": nonce, "tool": tool, "kind": kind, "summary": summary}, timeout=max(1, min(15, wait)))
+    body = {"nonce": nonce, "tool": tool, "kind": kind, "summary": summary}
+    if terminal:
+        body["terminal"] = terminal  # an older Kokpit refuses the field (400): nothing is shown there, as before
+    r = api(cfg, "POST", "/permits", body, timeout=max(1, min(15, wait)))
     pid = r.get("id") if isinstance(r, dict) else None
     if not isinstance(pid, str) or not PERMIT_ID.fullmatch(pid):
         return None
@@ -2722,7 +2914,8 @@ def permit_ask(cfg, tool, kind, summary, wait, clock=None, sleep=None):
                 old[s] = signal.signal(s, stop)
             except (ValueError, OSError):
                 pass  # not the main thread: no handler
-        print(tr("Kokpit: žádost o povolení čeká v Kokpitu, dokud na ni majitel neodpoví."), file=sys.stderr, flush=True)
+        print(tr("Kokpit: majitel v Kokpitu vidí, že tenhle dotaz čeká v terminálu; odtamtud ho může jen zamítnout.") if terminal
+              else tr("Kokpit: žádost o povolení čeká v Kokpitu, dokud na ni majitel neodpoví."), file=sys.stderr, flush=True)
         while True:
             left = deadline - clock()
             if left <= 0:
@@ -2731,6 +2924,8 @@ def permit_ask(cfg, tool, kind, summary, wait, clock=None, sleep=None):
             left = deadline - clock()
             if left <= 0:
                 return None
+            if moved and moved():
+                return None  # answered at the computer: nobody waits for Kokpit any more
             try:
                 g = api(cfg, "GET", "/permits/" + pid, timeout=max(1, min(10, left)))
             except Exception as e:
@@ -2744,8 +2939,10 @@ def permit_ask(cfg, tool, kind, summary, wait, clock=None, sleep=None):
             if g.get("status") == "pending":
                 continue
             if g.get("status") == "answered" and g.get("answer") in ("allow", "deny"):
+                if terminal and g["answer"] != "deny":
+                    return None  # never allowed from afar: the terminal decides
                 taken = True
-                return permit_decision(g["answer"])
+                return permit_decision(g["answer"], terminal=bool(terminal))
             return None  # withdrawn, expired, taken by someone else, unknown
     finally:
         try:
@@ -2786,10 +2983,13 @@ def _permit(argv, stdin):
         return None
     cfg, raw = loaded
     LANG = env_lang() or norm_lang(raw.get("lang")) or cached_lang(cfg[0]) or "en"
-    s = permit_summary(hook, cwd)
-    if not s:
+    v = permit_verdict(hook, cwd)
+    if not v:
         return None
-    return permit_ask(cfg, hook["tool_name"], s[0], s[1], permit_wait(raw))
+    if v[0] == "ask":
+        return permit_ask(cfg, hook["tool_name"], v[1], v[2], permit_wait(raw), moved=PermitMoved(hook))
+    # only the terminal may allow it: Kokpit shows that the session waits there, and may deny
+    return permit_ask(cfg, hook["tool_name"], v[1], v[3] if v[3] is not None else PERMIT_NO_SUMMARY, permit_wait(raw), terminal=v[2], moved=PermitMoved(hook))
 
 
 def permit(argv, stdin=None):
@@ -2838,11 +3038,11 @@ def permits_switch(argv, on):
 
 
 # The project's tabs ("karty") by their API names; English names work too.
-TAB_ALIASES = {"now": "ted", "messages": "zpravy", "tasks": "ukoly", "todos": "ukoly", "ideas": "navrhy", "numbers": "cisla",
+TAB_ALIASES = {"now": "ted", "messages": "zpravy", "tasks": "ukoly", "todos": "ukoly", "posts": "prispevky", "ideas": "navrhy", "numbers": "cisla",
                "dates": "terminy", "status": "stav", "log": "zaznam"}
 
 
-TAB_ENGLISH = {"ted": "now", "zpravy": "messages", "ukoly": "tasks", "navrhy": "ideas", "cisla": "numbers",
+TAB_ENGLISH = {"ted": "now", "zpravy": "messages", "ukoly": "tasks", "prispevky": "posts", "navrhy": "ideas", "cisla": "numbers",
                "terminy": "dates", "stav": "status", "zaznam": "log"}
 
 
@@ -3513,6 +3713,26 @@ EN = {
     "uloženo v Kokpitu": "saved in Kokpit",
     "--obrazky-slozka chce cestu": "--images-dir needs a path",
     "Zamítnuto majitelem v Kokpitu.": "Denied by the owner in Kokpit.",
+    "Zamítnuto majitelem v Kokpitu. Tenhle příkaz jde povolit jen v terminálu u počítače, z Kokpitu ne, a majitel u něj "
+    "teď není. Nezkoušej totéž jinou cestou: napiš majiteli do Kokpitu (kokpit.py say), co potřebuješ a proč, "
+    "a počkej na odpověď.":
+        "Denied by the owner in Kokpit. This command can be allowed only in the terminal at the computer, not from Kokpit, "
+        "and the owner is not there now. Do not try the same thing another way: write the owner in Kokpit (kokpit.py say) "
+        "what you need and why, and wait for the answer.",
+    "Kokpit: majitel v Kokpitu vidí, že tenhle dotaz čeká v terminálu; odtamtud ho může jen zamítnout.":
+        "Kokpit: the owner sees in Kokpit that this prompt waits in the terminal; from there they can only deny it.",
+    "POVOLOVÁNÍ Z KOKPITU TU NENÍ ROZHODNUTO: projekt se připojil dřív, než Kokpit uměl odpovídat na dotazy terminálu "
+    "„smí agent spustit …?“. Dokud je vypnuté, majitel se o takovém dotazu v Kokpitu nedozví a relace na něj čeká "
+    "nepovšimnutě. Zeptej se ho jednou: `kokpit.py say \"…\" --odpovedi \"Zapnout|Nechat vypnuté\"` a připiš, že "
+    "zapnutí může chtít jedno potvrzení v terminálu u počítače. Zapnout → `kokpit.py permits on` a hook "
+    "PermissionRequest podle CONNECT.md (§3, Codex §6); nechat vypnuté → `kokpit.py permits off`. Už ses ptal a otázka čeká? "
+    "Nedělej nic.":
+        "ALLOWING FROM KOKPIT IS NOT DECIDED HERE: the project was connected before Kokpit could answer the terminal's "
+        "questions \"may the agent run …?\". While it is off, the owner does not learn about such a question in Kokpit and "
+        "the session waits on it unseen. Ask them once: `kokpit.py say \"…\" --odpovedi \"Turn on|Leave off\"` and add that "
+        "turning it on may need one confirmation in the terminal at the computer. Turn on → `kokpit.py permits on` and the "
+        "PermissionRequest hook as CONNECT.md says (§3, Codex §6); leave off → `kokpit.py permits off`. Asked already and the question "
+        "waits? Do nothing.",
     "Kokpit: žádost o povolení čeká v Kokpitu, dokud na ni majitel neodpoví.":
         "Kokpit: the permission request waits in Kokpit until the owner answers it.",
     "Nastavení projektu {project} se nepodařilo přečíst ({path}).": "Could not read the config of the project {project} ({path}).",

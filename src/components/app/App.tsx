@@ -1,6 +1,6 @@
 "use client";
 /** The whole signed-in app on one page: frame + the view chosen by the address. */
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BoardProvider, useBoard } from "./state";
 import { BottomBar, Rail, TopBar } from "./Shell";
 import { Overview } from "./Overview";
@@ -15,6 +15,7 @@ import type { Dashboard } from "@/lib/model";
 import { SHEET_DOC, SHEET_EXT, SHEET_ICON, type Look } from "@/lib/look";
 import type { Appearance } from "@/lib/appearance";
 import { t } from "@/lib/i18n";
+import { TAB_BLINK_MS, tabCall, tabCallText, tabTitle, type TabCall, type TabCounts } from "@/lib/tabcall";
 
 /** ms a pressed pointer keeps the bottom bar from coming back under it (see `held` in useKeyboardInset). */
 const HELD_MS = 800;
@@ -95,7 +96,8 @@ function useKeyboardInset() {
 /**
  * Unread messages and waiting permission prompts across projects (the same numbers as on the left panel's bubbles) in
  * the browser tab's title — "(3) Kokpit" — and on the installed app's icon (Badging API: Android Chrome, iOS 16.4+
- * with notifications; elsewhere nothing).
+ * with notifications; elsewhere nothing). What comes while he is not looking at Kokpit makes the tab call for him:
+ * the title blinks with "● Nová zpráva" and the icon wears a red dot until he is back (src/lib/tabcall.ts).
  */
 /** The tab's icon follows the look without a reload: Tabulka swaps the page's icon links for a plain sheet and puts
  *  them back when another look is chosen. The apple-touch-icon and the manifest are not touched. */
@@ -115,26 +117,95 @@ function sheetIcon(on: boolean) {
   }
 }
 
+/** The page's icon with a red dot in its corner (drawn once per icon), or null where it cannot be drawn. */
+let dotted: { from: string; url: string } | null = null;
+async function dottedIcon(href: string): Promise<string | null> {
+  if (dotted?.from === href) return dotted.url;
+  try {
+    const img = new Image();
+    img.src = href;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const g = c.getContext("2d");
+    if (!g) return null;
+    g.drawImage(img, 0, 0, 64, 64);
+    g.beginPath(); g.arc(46, 18, 17, 0, 2 * Math.PI); g.fillStyle = "#ffffff"; g.fill();
+    g.beginPath(); g.arc(46, 18, 13.5, 0, 2 * Math.PI); g.fillStyle = "#e5484d"; g.fill();
+    dotted = { from: href, url: c.toDataURL("image/png") };
+    return dotted.url;
+  } catch { return null; }
+}
+
+/** While the tab calls for the owner, its icon wears the red dot; afterwards the page's own icon links are back. */
+function callIcon(on: boolean): () => void {
+  if (!on) return () => {};
+  let off = false;
+  const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]')];
+  const was = links.map((l) => ({ l, href: l.getAttribute("href"), type: l.getAttribute("type"), sizes: l.getAttribute("sizes") }));
+  const base = (links.find((l) => l.getAttribute("type") === "image/png") ?? links[0])?.href;
+  if (base) void dottedIcon(base).then((url) => {
+    if (off || !url) return;
+    for (const l of links) { l.setAttribute("href", url); l.setAttribute("type", "image/png"); l.removeAttribute("sizes"); }
+  });
+  return () => {
+    off = true;
+    for (const w of was) for (const [k, v] of [["href", w.href], ["type", w.type], ["sizes", w.sizes]] as const) {
+      if (v === null) w.l.removeAttribute(k); else if (w.l.getAttribute(k) !== v) w.l.setAttribute(k, v);
+    }
+  };
+}
+
+const lookingNow = () => document.visibilityState === "visible" && document.hasFocus();
+
 function UnreadBadge() {
   const { active, unreadMsgs, permitsWaiting } = useBoard();
-  const n = active.reduce((s, p) => s + unreadMsgs(p.project.id) + permitsWaiting(p.project.id), 0);
+  const msgs = active.reduce((s, p) => s + unreadMsgs(p.project.id), 0);
+  const waits = active.reduce((s, p) => s + permitsWaiting(p.project.id), 0);
+  const n = msgs + waits;
   const sheet = useLook().look === "tabulka";
   // Tabulka: a workbook's name, "*" (unsaved changes) instead of the count; the app badge still counts
   const doc = `${t(SHEET_DOC)}${SHEET_EXT}`;
+  // The tab calls for him (src/lib/tabcall.ts): something came while he was not looking at Kokpit.
+  const [call, setCall] = useState<TabCall | null>(null);
+  const [lit, setLit] = useState(false);
+  const before = useRef<TabCounts | null>(null);
   useEffect(() => {
-    const want = sheet ? (n > 0 ? `*${doc}` : doc) : n > 0 ? `(${n}) Kokpit` : "Kokpit";
+    const was = before.current;
+    const now = { msgs, permits: waits };
+    before.current = now;
+    if (!was) return; // what was there when the page loaded is no news
+    setCall((cur) => (lookingNow() ? null : tabCall(was, now, cur)));
+  }, [msgs, waits]);
+  useEffect(() => {
+    const back = () => { if (lookingNow()) setCall(null); };
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => { window.removeEventListener("focus", back); document.removeEventListener("visibilitychange", back); };
+  }, []);
+  const calling = !!call && !sheet;
+  useEffect(() => {
+    if (!calling) return;
+    const iv = setInterval(() => setLit((v) => !v), TAB_BLINK_MS);
+    return () => { clearInterval(iv); setLit(false); };
+  }, [calling]);
+  useEffect(() => callIcon(calling), [calling]);
+  const want = calling && call && !lit ? tabCallText(call) : tabTitle(n, sheet, doc);
+  useEffect(() => {
     document.title = want;
     // a navigation may put the page's own title back: keep the number in it
     const t = document.querySelector("title");
     const mo = t ? new MutationObserver(() => { if (document.title !== want) document.title = want; }) : null;
     if (t && mo) mo.observe(t, { childList: true, characterData: true, subtree: true });
+    return () => mo?.disconnect();
+  }, [want]);
+  useEffect(() => {
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
     try {
       if (n > 0) void nav.setAppBadge?.(n)?.catch(() => {});
       else void nav.clearAppBadge?.()?.catch(() => {});
     } catch { /* not supported */ }
-    return () => mo?.disconnect();
-  }, [n, sheet, doc]);
+  }, [n]);
   useEffect(() => sheetIcon(sheet), [sheet]);
   return null;
 }

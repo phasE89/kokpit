@@ -177,7 +177,7 @@ logo, icon). Do it **first thing** after connecting, in this order:
 3. **Tabs**: `$K tabs messages tasks status …` — only those that make sense (Now is always there; `$K tabs` without
    arguments lists them): `messages` always, `tasks` almost always, `status` when there is something to watch (a site,
    deploys, services), `numbers` only with real numbers, `dates` with dates, `plan` with a plan or milestones, `ideas`
-   when you will propose things, `jira` only with Jira tickets, `log` when there is something to log. An unknown name is
+   when you will propose things, `jira` only with Jira tickets, `posts` with posts for a social network, `log` when there is something to log. An unknown name is
    refused by the server with the list of names.
 4. **First status**: a tile or two (`$K tile …`) or a log line — what the project is and how it stands.
 5. `$K setup-done` — Kokpit shows the whole project. Then a short message to the owner (`$K say`) of what you set.
@@ -213,6 +213,7 @@ of a tile), `status`, `result`.
 | `tile` | a tile in the Status card | `value` (short; "958 of 960 …" gets a gauge), `tone` (`ok`/`warn`/`bad`/`info` — only warn and bad stand out), `note`, `href` (`https://…` or `/path`), `detail` |
 | `ticket` | a Jira ticket in the Jira card | `jira` (the key, e.g. `ABC-123`, required), `stav` (state: `rozdelane` in progress \| `review` \| `moje` mine to do \| `volne` free, required), `priorita` (Jira's text ≤ 30: `Highest`/`High`/`Medium`/`Low`…), `odkaz` (only `https://…`, ≤ 500), `poznamka` (≤ 4,000), `pr` (link to the PR, only `https://…`), `zmeneno` (changed: `YYYY-MM-DD`, a time may follow) — see "Jira tickets" below |
 | `log` | a line of the Log | — (only `title`, maybe `result`) |
+| `post` | a post for a social network in the Posts card | see "Posts" below |
 | `idea` | an idea in the project's backlog (Ideas card) | see "3b. Ideas" |
 
 The owner taps any item and its **detail** opens — everything they should know belongs there. The list shows only
@@ -292,6 +293,46 @@ in "Waiting on you"; only `priority: 2` puts it there (and sends an "urgent" not
 When the project has "Tickets on the Now card" switched on (Settings), the owner sees open tickets on Now as well, in a
 separate Jira panel (in progress, review, mine, unassigned from Selected) — it sends no notifications.
 
+### Posts for a social network (`post`)
+
+The **Posts** card (`prispevky`, English name `posts`) shows a project's posts for Facebook, Instagram and the like in
+three groups: waiting for the owner's approval, scheduled, published. One item per post, its key stable
+(`fb-2026-12-18`); the day it goes out is `due`, the time `body.cas`.
+
+| `body` field | what |
+|---|---|
+| `stav` (required) | `navrh` draft \| `ceka` waiting for the owner's approval \| `naplanovano` scheduled \| `zverejneno` published |
+| `sit` | the network, ≤ 30: `Facebook`, `Instagram` |
+| `text` | the text of the post as it goes out (≤ 5,000, paragraphs kept) |
+| `obrazky` | pictures `[{popis, asset}]`, ≤ 6, uploaded first: `$K asset FILE` (the card shows the first) |
+| `cas` | time `HH:MM` (with `due`) |
+| `odkaz` | the published post, only `https://…` |
+| `schvaleni` | key of the decision the owner approves it with (below) |
+| `cisla` | numbers of a published post `[{label, value, note?}]`, ≤ 6: reach, reactions, clicks |
+| `zmereno` | when the numbers were read (`YYYY-MM-DD`, may carry a time) |
+| `poznamka` | a short note (≤ 1,000) |
+
+```json
+{"key": "fb-2026-12-18", "kind": "post", "title": "Saturday's tournament", "due": "2026-12-18",
+ "body": {"stav": "naplanovano", "sit": "Facebook", "cas": "12:00",
+          "text": "On Saturday we play a tournament…", "obrazky": [{"popis": "poster", "asset": "<id from $K asset>"}]}}
+```
+
+**Approval** is an ordinary decision, never a post's own button: send the post with `stav: "ceka"` and
+`schvaleni: "fb-2026-12-18-ok"`, and the decision `fb-2026-12-18-ok` (`kind: decision`, options e.g. `zverejnit`
+"Publish" / `neposilat` "Do not send", with `body.text` = the text of the post and its picture in `obrazky`). The card
+shows "Approve…", which opens that decision; the answer comes to you the usual way (`watch`, `claim`). After the yes,
+schedule or publish it and set `stav` to `naplanovano` / `zverejneno`; after the no, `status: "dropped"`.
+
+After publishing: `stav: "zverejneno"`, `odkaz`, and later `cisla` + `zmereno` whenever you read them. A post the card
+should not show any more: `status: "done"` (it stays 14 days, then leaves) or `"dropped"` (at once). A scheduled post
+whose day has passed without `zverejneno` is marked "time has passed" in red — keep `stav` true. A post never goes to
+"Waiting on you" and sends no notification: the decision does. Followers and reach **over time** go to the Numbers card
+(`$K metrics`, e.g. `fb.sledujici`, `fb.dosah` in group `Facebook`); the Posts card links there.
+
+Without the owner's choice of cards, Posts shows up by itself once the project has a post. When the project has its
+cards chosen, add it on the owner's word: `$K tabs` (prints them) and again with `posts` added.
+
 **The project's cards** are the owner's choice in Settings (Edit project → Cards); a hidden card leaves the bar and its
 address leads to Now. Without the owner's choice, Jira shows up by itself once the project has open tickets.
 
@@ -349,7 +390,9 @@ been waiting; the owner taps **Allow once** or **Deny** (often from the phone, m
 the request waits until the owner answers it. The hook asks Kokpit every 2 s in the first minute, then every 5 s, and
 rides out network errors; each question keeps the card alive — a request whose hook has not asked for 45 s (Claude
 exited, the computer sleeps) disappears from Kokpit and cannot be answered until the hook asks again. When the hook
-ends (Claude Code's `timeout`, Ctrl+C, SIGTERM) the request is withdrawn. Add the hook next to the Stop hook in the
+ends (Claude Code's `timeout`, Ctrl+C, SIGTERM) the request is withdrawn — and also when the prompt was answered at the
+computer but the hook was not told (Claude Code on Windows, the hook in WSL): it sees in the session's transcript
+(`transcript_path`, read locally, nothing is sent) that the call already has its result. Add the hook next to the Stop hook in the
 project's `.claude/settings.json` — with a timeout of a day, so Claude Code lets it wait:
 
 ```json
@@ -364,14 +407,25 @@ An optional local cap: `permit_wait` in the project's config or env `KOKPIT_PERM
   for one session; the owner's switch in Kokpit (Settings → Allowing commands) turns it off for all projects.
 - **What the owner sees is built on this computer** and must be the exact, complete thing: a Bash command verbatim
   (≤ 1500 characters), a file edit as the file and a unified diff (≤ 200 lines, ≤ 8000 characters), any other tool as
-  its name and input as JSON (≤ 1500). Anything else falls back to the terminal.
-- **Never approvable from Kokpit** (the terminal asks): `sudo`/`su`/`doas`, piping into a shell (`| sh`, `curl … |`),
+  its name and input as JSON (≤ 1500). Anything else only the terminal may allow.
+- **Never approvable from Kokpit** (only the terminal may allow it): `sudo`/`su`/`doas`, piping into a shell (`| sh`, `curl … |`),
   `git push`, `git reset --hard`, `git clean`, `rm` reaching `/`, `~`, `..` or outside the folder, anything mentioning
   `.kokpit`, `.env`, `.ssh`, `.aws`, `.gnupg`, `.claude/settings`, `kokpit.py`, `credentials`, `id_rsa`, `npm publish`,
   `vercel`, `docker push`, `chmod -R`, `chown -R`, `dd`, `mkfs`; edits outside the folder or of those files (and of
   `.git/`, `.claude/`); anything with control, bidi or invisible characters; anything that looks like a secret (tokens,
-  keys, `NAME=value` with TOKEN/SECRET/PASSWORD/KEY…, 32+ base64/hex characters in a row, a user name in a URL); not in
+  keys, `NAME=value` with TOKEN/SECRET/PASSWORD/KEY…, 32+ base64/hex characters in a row, a user name in a URL — a
+  path that exists on this computer is not counted by the 32-character rule, what follows it is); not in
   `bypassPermissions` or any mode other than default / acceptEdits / plan.
+- **Such a prompt is still seen in Kokpit, and can be denied there.** The hook files it with the reason, so the owner
+  — away from the computer — learns that you wait in the terminal: a red card "waiting in the terminal", why it
+  cannot be allowed from Kokpit, and **Deny** alone (the command is shown only for the `rm` and terminal-only kinds,
+  never when it looks like a secret, touches secret files, has hidden characters or is too long). An "allow" for it is
+  never taken from Kokpit. A deny tells you so: **do not try the same thing another way** — write the owner in Kokpit
+  (`$K say`) what you need and why, and wait. Better still, when the owner works from Kokpit, do not start a command
+  that only the terminal may allow: you would wait until they come to the computer.
+- **A project connected before Kokpit could do this** has no `permits` in its config: the watcher reminds you (once a
+  week at most) to ask the owner once whether to turn it on — `$K say "…" --odpovedi "Turn on|Leave off"`, then
+  `$K permits on` and the hook above, or `$K permits off`. Turning it on may need one confirmation in the terminal.
 - The hook prints only the decision or nothing; a refusal by Kokpit (the switch off, the token revoked, the request
   gone) or the end of the wait = nothing (the terminal decides). It never allows or denies by itself, and an allow is
   for this one call (no "always allow").

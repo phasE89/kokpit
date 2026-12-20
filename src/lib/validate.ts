@@ -47,7 +47,13 @@ const BODY_FIELDS: Record<ItemKind, string[]> = {
   idea: ["skore", "pracnost", "prinos", "oddily", "cisla", "metrika", "obrazky", "stav_poznamka", "souvisi", "volby", "stitek"],
   msg: [],
   ticket: ["jira", "stav", "priorita", "odkaz", "poznamka", "pr", "zmeneno"],
+  post: ["stav", "sit", "text", "obrazky", "cas", "odkaz", "schvaleni", "cisla", "zmereno", "poznamka"],
 };
+
+/** A post for a social network (the Příspěvky tab): its state — a draft, waiting for the owner's approval, scheduled,
+ *  published. */
+export const POST_STAV = ["navrh", "ceka", "naplanovano", "zverejneno"] as const;
+export type PostStav = (typeof POST_STAV)[number];
 
 /** Jira ticket: state groups of the Jira tab in this order, and the words shown. */
 export const TICKET_STAV = ["rozdelane", "review", "moje", "volne"] as const;
@@ -281,6 +287,38 @@ export function validateBody(kind: ItemKind, body: unknown, errs: FieldError[], 
       }
       break;
     }
+    case "post": {
+      if (!POST_STAV.includes(body.stav as PostStav)) errs.push({ path: `${p}.stav`, message: t("jeden z: {values}", { values: POST_STAV.join(", ") }) });
+      else out.stav = body.stav;
+      put("sit", text(errs, `${p}.sit`, body.sit, 30));
+      put("text", text(errs, `${p}.text`, body.text, 5000, true));
+      if (body.obrazky !== undefined) {
+        if (!Array.isArray(body.obrazky) || body.obrazky.length > 6) errs.push({ path: `${p}.obrazky`, message: t("nejvýš 6 obrázků {popis, asset}") });
+        else out.obrazky = validateImages(body.obrazky, errs, `${p}.obrazky`, true);
+      }
+      if (body.cas !== undefined && body.cas !== null) {
+        if (typeof body.cas !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.cas)) errs.push({ path: `${p}.cas`, message: t("čas HH:MM (např. 08:32)") });
+        else out.cas = body.cas;
+      }
+      if (body.odkaz !== undefined && body.odkaz !== null) {
+        const h = safeHttps(body.odkaz);
+        if (!h) errs.push({ path: `${p}.odkaz`, message: t("jen https://… (nejvýš 500 znaků)") });
+        else out.odkaz = h;
+      }
+      if (body.schvaleni !== undefined && body.schvaleni !== null) {
+        if (typeof body.schvaleni !== "string" || !KEY_RE.test(body.schvaleni)) errs.push({ path: `${p}.schvaleni`, message: t("klíč rozhodnutí, kterým majitel příspěvek schvaluje") });
+        else out.schvaleni = body.schvaleni;
+      }
+      if (body.cisla !== undefined && body.cisla !== null) out.cisla = smallNumbers(body.cisla, errs, `${p}.cisla`, 6);
+      if (body.zmereno !== undefined && body.zmereno !== null) {
+        const z = body.zmereno;
+        if (typeof z !== "string" || !/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(z) || !Number.isFinite(Date.parse(z.slice(0, 10))))
+          errs.push({ path: `${p}.zmereno`, message: t("datum YYYY-MM-DD (může být i s časem)") });
+        else out.zmereno = z;
+      }
+      put("poznamka", text(errs, `${p}.poznamka`, body.poznamka, 1000, true));
+      break;
+    }
     case "idea": {
       if (body.skore !== undefined && body.skore !== null) {
         if (typeof body.skore !== "number" || !Number.isInteger(body.skore) || body.skore < 1 || body.skore > 10) errs.push({ path: `${p}.skore`, message: t("celé číslo 1–10") });
@@ -298,15 +336,7 @@ export function validateBody(kind: ItemKind, body: unknown, errs: FieldError[], 
           return { nadpis, text: txt };
         }).filter(Boolean);
       }
-      if (body.cisla !== undefined) {
-        if (!Array.isArray(body.cisla) || body.cisla.length > 8) errs.push({ path: `${p}.cisla`, message: t("nejvýš 8 čísel {label, value, note?}") });
-        else out.cisla = body.cisla.map((c, i) => {
-          if (!isObj(c) || !cell(c.value) || String(c.value).length > 24) { errs.push({ path: `${p}.cisla[${i}]`, message: t("{label, value: číslo nebo krátký text, note?}") }); return null; }
-          const label = text(errs, `${p}.cisla[${i}].label`, c.label, 60);
-          if (!label) errs.push({ path: `${p}.cisla[${i}].label`, message: t("chybí") });
-          return { label, value: typeof c.value === "string" ? cleanLine(c.value) : c.value, ...(c.note ? { note: text(errs, `${p}.cisla[${i}].note`, c.note, 120) } : {}) };
-        }).filter(Boolean);
-      }
+      if (body.cisla !== undefined) out.cisla = smallNumbers(body.cisla, errs, `${p}.cisla`, 8);
       if (body.metrika !== undefined && body.metrika !== null) {
         const m = body.metrika;
         if (!isObj(m) || !cell(m.ted) || !cell(m.cil)) errs.push({ path: `${p}.metrika`, message: "{label, ted, cil}" });
@@ -348,7 +378,18 @@ export function validateBody(kind: ItemKind, body: unknown, errs: FieldError[], 
   return out;
 }
 
-/** Images of a decision or idea: `{popis, src}` (data URI ≤ 40 kB) or `{popis, asset}` (id from POST /assets). */
+/** A few numbers of an idea or a post: `[{label, value, note?}]`, at most `max`. */
+function smallNumbers(v: unknown, errs: FieldError[], p: string, max: number) {
+  if (!Array.isArray(v) || v.length > max) { errs.push({ path: p, message: t("nejvýš {max} čísel {label, value, note?}", { max }) }); return undefined; }
+  return v.map((c, i) => {
+    if (!isObj(c) || !cell(c.value) || String(c.value).length > 24) { errs.push({ path: `${p}[${i}]`, message: t("{label, value: číslo nebo krátký text, note?}") }); return null; }
+    const label = text(errs, `${p}[${i}].label`, c.label, 60);
+    if (!label) errs.push({ path: `${p}[${i}].label`, message: t("chybí") });
+    return { label, value: typeof c.value === "string" ? cleanLine(c.value) : c.value, ...(c.note ? { note: text(errs, `${p}[${i}].note`, c.note, 120) } : {}) };
+  }).filter(Boolean);
+}
+
+/** Images of a decision, idea or post: `{popis, src}` (data URI ≤ 40 kB) or `{popis, asset}` (id from POST /assets). */
 function validateImages(list: unknown[], errs: FieldError[], p: string, assetOnly = false) {
   return list.map((o, i) => {
     const popis = isObj(o) ? text(errs, `${p}[${i}].popis`, o.popis, 200) ?? "" : "";
@@ -380,6 +421,7 @@ const STATUS_BY_KIND: Record<ItemKind, ItemStatus[]> = {
   idea: ["open", "done", "dropped"],
   msg: [],
   ticket: ["open", "done", "dropped"],
+  post: ["open", "done", "dropped"],
 };
 
 /**
@@ -475,6 +517,7 @@ export const SET_STATUS: Record<ItemKind, ItemStatus[]> = {
   idea: ["open", "answered", "done", "dropped"],
   msg: [],
   ticket: ["open", "done", "dropped"],
+  post: ["open", "done", "dropped"],
 };
 
 // ---------------------------------------------------------------------------------------------------------------

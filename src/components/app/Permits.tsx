@@ -6,13 +6,23 @@
  * text in a <pre> — never Markdown, links or HTML), how long it has been waiting, and "Zamítnout" / "Povolit jednou"
  * far apart. No deadline: the card stays while Claude still waits (its hook keeps asking). Red = it waits on Martin
  * now (docs/vzhled.md).
+ *
+ * A prompt the hook keeps for the terminal (`terminal`, migration 033 — a secret-looking command, `rm` through a
+ * variable, `git push` …) has a card too, so that a session never waits unseen (the owner, 17. 12. 2026: "celý den
+ * visí tahle otázka a do Kokpitu se mi to nepropsalo"): it says why it cannot be allowed from here, shows the command
+ * only for the reasons that come with one, and has "Zamítnout" alone.
+ *
+ * An answered card is only a confirmation (17. 12. 2026, the owner on the phone: "povolil jsem a nemůžu to zmizet" —
+ * the whole card used to stay for ten seconds over the thread): the project and the outcome on one short strip,
+ * which leaves by itself after four seconds and at once on a tap (on it, or on its ×).
  */
 import { useEffect, useState, useTransition } from "react";
 import { useBoard, type PermitCard } from "./state";
 import { ProjectMark, useAgent, useAgentKind } from "./common";
+import { IconClose } from "../Icons";
 import { agentVars } from "@/lib/agent";
 import { setRemotePermitsAction } from "@/app/actions";
-import { waitedText } from "@/lib/permits";
+import { PERMIT_TERMINAL_SHOWN, terminalWhy, waitedText } from "@/lib/permits";
 import { t } from "@/lib/i18n";
 
 /** A "now" (device time + server skew) that moves every 15 s, only while some card waits. */
@@ -46,35 +56,43 @@ export function PermitCards({ projectId, dock = false }: { projectId?: string; d
 }
 
 function PermitCardView({ p, now, showProject }: { p: PermitCard; now: number; showProject: boolean }) {
-  const { byId, answerPermit } = useBoard();
+  const { byId, answerPermit, dismissPermit } = useBoard();
   const project = byId.get(p.projectId)?.project;
   const a = useAgent(p.projectId);
   const waiting = p.state === "wait" || p.state === "sending";
   const head = `permit-h-${p.id}`;
-  return (
-    <article className={`permit${waiting ? "" : " done"}`} aria-labelledby={head} data-permit={p.id}>
+  // Answered: only a short confirmation is left — the project and the outcome, no command any more (on the phone the
+  // card lies over the thread). It leaves by itself in a few seconds; a tap on it, or its ×, sends it away at once.
+  if (!waiting) return (
+    <article className="permit done" aria-labelledby={head} data-permit={p.id} onClick={() => dismissPermit(p.id)}>
       <header className="permit-head">
         {project && <ProjectMark project={project} size={22} />}
         {project && <span className="permit-proj">{project.name}</span>}
-        {waiting && <span className="permit-waited tnum">{waitedText(p.createdAt, now)}</span>}
+        <button type="button" className="icon-btn permit-x" aria-label={t("Zavřít")} onClick={(e) => { e.stopPropagation(); dismissPermit(p.id); }}><IconClose size={18} /></button>
       </header>
-      <p className="permit-title" id={head}>{t("{Agent} čeká na povolení", a)}{!showProject && project ? <span className="sr-only"> · {project.name}</span> : null}</p>
+      <p className="sr-only" id={head}>{p.terminal ? t("{Agent} čeká v terminálu", a) : t("{Agent} čeká na povolení", a)}{project ? ` · ${project.name}` : ""}</p>
+      <p className={`permit-result ${p.state}`} role="status">
+        {p.state === "allow" ? t("Povoleno — předáno do terminálu") : p.state === "deny" ? t("Zamítnuto") : p.error ?? t("{Agent} už na odpověď nečeká.", a)}
+      </p>
+    </article>
+  );
+  return (
+    <article className="permit" aria-labelledby={head} data-permit={p.id}>
+      <header className="permit-head">
+        {project && <ProjectMark project={project} size={22} />}
+        {project && <span className="permit-proj">{project.name}</span>}
+        <span className="permit-waited tnum">{waitedText(p.createdAt, now)}</span>
+      </header>
+      <p className="permit-title" id={head}>{p.terminal ? t("{Agent} čeká v terminálu", a) : t("{Agent} čeká na povolení", a)}{!showProject && project ? <span className="sr-only"> · {project.name}</span> : null}</p>
       <p className="permit-tool">{t("Nástroj")} <code>{p.tool}</code></p>
+      {p.terminal && <p className="permit-why">{t("Z Kokpitu to povolit nejde: {why}. Povolit to můžeš jen u počítače; zamítnout i odsud.", { why: terminalWhy(p.terminal) })}</p>}
       {/* exactly the text the hook built on Martin's computer: React escapes it, nothing is linked or formatted */}
-      <pre className="permit-pre" tabIndex={0} aria-label={t("Co {agent} spustí", a)}>{p.summary}</pre>
-      {waiting ? (
-        <>
-          <div className="permit-actions">
-            <button type="button" className="btn btn-d permit-deny" disabled={p.state === "sending"} onClick={() => answerPermit(p, "deny")}>{t("Zamítnout")}</button>
-            <button type="button" className="btn btn-p permit-allow" disabled={p.state === "sending"} onClick={() => answerPermit(p, "allow")}>{t("Povolit jednou")}</button>
-          </div>
-          {p.error && <p className="err" role="alert">{p.error}</p>}
-        </>
-      ) : (
-        <p className={`permit-result ${p.state}`} role="status">
-          {p.state === "allow" ? t("Povoleno — předáno do terminálu") : p.state === "deny" ? t("Zamítnuto") : p.error ?? t("{Agent} už na odpověď nečeká.", a)}
-        </p>
-      )}
+      {(!p.terminal || PERMIT_TERMINAL_SHOWN.includes(p.terminal)) && <pre className="permit-pre" tabIndex={0} aria-label={t("Co {agent} spustí", a)}>{p.summary}</pre>}
+      <div className="permit-actions">
+        <button type="button" className="btn btn-d permit-deny" disabled={p.state === "sending"} onClick={() => answerPermit(p, "deny")}>{t("Zamítnout")}</button>
+        {!p.terminal && <button type="button" className="btn btn-p permit-allow" disabled={p.state === "sending"} onClick={() => answerPermit(p, "allow")}>{t("Povolit jednou")}</button>}
+      </div>
+      {p.error && <p className="err" role="alert">{p.error}</p>}
     </article>
   );
 }

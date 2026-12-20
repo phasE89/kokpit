@@ -15,6 +15,7 @@ Posílá server, když relace zapíše přes API (`PUT /items`, `POST /items/{ke
 | zpráva | každá jiná zpráva od relace, když je v Nastavení zapnuto „Zprávy od Clauda“ (`settings.push_messages`, migrace `029`, výchozí zapnuto) | „<Projekt>: zpráva od Clauda“ | `/p/<slug>/zpravy` |
 | spěchá | položka, která čeká na Martina (rozhodnutí, jeho úkol, termín), nově s `priority = 2` | „<Projekt>: spěchá“ | detail položky |
 | povolení | hook Claude Code poslal žádost o povolení (`POST /api/v1/permits`) | „<Projekt>: Claude čeká na povolení“ — nikdy příkaz | `/p/<slug>` (karta nahoře v Teď; i ve Zprávách nad polem) |
+| povolení jen v terminálu | hook založil dotaz, který smí povolit jen terminál (`terminal`, migrace 033) | „<Projekt>: Claude čeká v terminálu“ — nikdy příkaz | `/p/<slug>` (karta s důvodem a tlačítkem „Zamítnout“) |
 
 Nic jiného: úkoly Clauda, dlaždice, plán, čísla, záznamy, návrhy. **Text je jen projekt a druh**,
 nikdy obsah položky (jde přes servery Applu/Googlu). Tělo je `{title, url, tag}` šifrované (aes128gcm, VAPID).
@@ -50,6 +51,21 @@ plochu“ — web push na iPhonu funguje jen z webu na ploše (iOS 16.4+). Zaká
 - Testy: `test/unit/push.test.ts` (výběr, texty, brzda, podpora zařízení), `test/int/push.test.ts` (odběry, šifrované
   doručení na falešnou push službu, brzda, viditelnost, vypínač, 410; `KOKPIT_PUSH_ALLOW_LOCAL=1` povolí http na
   localhost jen v testech), `e2e/upozorneni.spec.ts` (přepínače, návod na iPhonu).
+
+## Zvuk nové zprávy (20. 12. 2026, majitel: „ten zvuk mít v Kokpitu, kdykoliv mi přijde zpráva do jednoho z projektů“)
+
+Hraje ho otevřená stránka (i na pozadí), ne push: zvuk systémového upozornění si web na iPhonu vybrat nemůže.
+
+- **Kdy:** přibyla zpráva od agenta v kterémkoli nearchivovaném projektu — i ta, kterou má zrovna před sebou (`newest`
+  z `unreadByProject`, dotaz po 15 s; na pozadí `/novinky` po 30 s). Když na zařízení dorazí push, `public/sw.js` to
+  oknu řekne (`kokpit-push`) a to se zeptá hned. Co tu bylo při načtení stránky, nehraje; dvě záložky zahrají jednou
+  (`localStorage` `kokpit-sound-played`). Pravidla: `src/lib/sound.ts`, přehrání: `src/components/app/sound.ts`.
+- **Zapnout / vypnout:** tlačítko s reproduktorem (levý panel; na telefonu hlavička) a Nastavení. Volí si každé zařízení
+  samo (`localStorage` `kokpit-sound`); bez volby hraje, jen když má majitel nahraný vlastní zvuk.
+- **Vlastní zvuk:** Nastavení → Zvuk nové zprávy (WAV, MP3, OGG ≤ 1 MB, typ podle obsahu), nebo `scripts/set-sound.ts`.
+  `settings.sound*` (migrace `035`), podává ho `/media/zvuk` jen přihlášenému. Bez něj dva krátké tóny. Soubor se zvukem
+  nikdy nepatří do repozitáře.
+- Prohlížeč dovolí zvuk až po prvním klepnutí nebo klávese na stránce.
 
 ## Limit Claude vyčerpán / obnoven (4. 12. 2026, zakladatel: „poslat info, že jsme vyčerpali limit, a kdy se obnoví“)
 

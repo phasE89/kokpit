@@ -81,8 +81,11 @@ export const SERVER: Record<string, string> = {
   "Soubor se nedá přečíst jako obrázek.": "The file can't be read as an image.",
   "Obrázek se nepodařilo zmenšit pod 400 kB.": "The image couldn't be shrunk below 400 kB.",
   "Projekt má nejvýš {max} obrázků — nepoužívané se mažou samy po dni, nebo stáhni staré položky.": "A project can have at most {max} images — unused ones are deleted on their own after a day, or withdraw old items.",
-  "Projekt má nejvýš {max} obrázků.": "A project can have at most {max} images.",
-  "Obrázky projektu by měly víc než 80 MB.": "The project's images would take more than 80 MB.",
+  "Zvuk může mít nejvýš 1 MB.": "A sound can have at most 1 MB.",
+  "Zvuk jen jako WAV, MP3 nebo OGG.": "A sound only as WAV, MP3 or OGG.",
+  "Vyber soubor se zvukem.": "Choose a sound file.",
+  "Obrázky projektu by měly víc než {max} MB.": "The project's images would take more than {max} MB.",
+  "Obrázky všech projektů by měly víc než {max} MB.": "The images of all projects would take more than {max} MB.",
 
   // the session API: items (data/items.ts)
   "Projekt by měl {n} neuzavřených položek — strop je {max}. Uzavři nebo stáhni staré.": "The project would have {n} open items — the limit is {max}. Close or withdraw old ones.",
@@ -212,7 +215,8 @@ export const SERVER: Record<string, string> = {
   "seznam nejvýš 12 oddílů {nadpis, text}": "a list of at most 12 sections {nadpis, text}",
   "objekt {nadpis, text}": "object {nadpis, text}",
   "nadpis i text jsou povinné": "nadpis and text are both required",
-  "nejvýš 8 čísel {label, value, note?}": "at most 8 numbers {label, value, note?}",
+  "nejvýš {max} čísel {label, value, note?}": "at most {max} numbers {label, value, note?}",
+  "klíč rozhodnutí, kterým majitel příspěvek schvaluje": "the key of the decision the owner approves the post with",
   "{label, value: číslo nebo krátký text, note?}": "{label, value: a number or a short text, note?}",
   "nejvýš 6 obrázků {popis, asset}": "at most 6 images {popis, asset}",
   "objekt {udelat?, pozdeji?, nedelat?}": "object {udelat?, pozdeji?, nedelat?}",

@@ -136,6 +136,7 @@ export const DETAIL: Record<string, string> = {
   "Stav": "Status",
   "Návrh": "Idea",
   "Ticket": "Ticket",
+  "Příspěvek": "Post",
   "Záznam": "Log",
 
   // Session state, waiting on Claude, sent toast, posted at

@@ -91,6 +91,24 @@ test("assets: per-project limit and pruning of unreferenced files", async () => 
   const over = await upload(A.token, await png(20, 20));
   assert.equal(over.status, 413);
   assert.equal(over.json.error.code, "limit_assets");
+  // over the limit, an upload first clears what nothing uses and is older than a day; used images stay
+  await sql`update assets set created_at = now() - interval '2 days' where project_id = ${A.id}`;
+  const fits = await upload(A.token, await png(20, 20));
+  assert.equal(fits.status, 201);
+  const left = (await sql`select id::text, hash from assets where project_id = ${A.id}`).map((r) => String(r.id));
+  assert.equal(left.length, 2); // the one referenced by i-a and d-a, and the new one
+  assert.ok(left.includes(String(fits.json.asset)));
+  // the megabytes of a project, and of all projects together, are limited too
+  const fill = (id: string, bytes: number) => sql`insert into assets (project_id, mime, data, thumb, width, height, bytes, hash)
+    values (${id}, 'image/webp', '\\x00'::bytea, '\\x00'::bytea, 1, 1, ${bytes}, '1111111111111111')`;
+  await fill(A.id, ASSET_LIMITS.bytes);
+  assert.equal((await upload(A.token, await png(20, 20))).json.error.code, "limit_assets");
+  assert.equal((await upload(B.token, await png(20, 20))).status, 201);
+  await fill(A.id, ASSET_LIMITS.total - ASSET_LIMITS.bytes);
+  assert.equal((await upload(B.token, await png(20, 20))).json.error.code, "limit_assets");
+  await sql`delete from assets where hash = '1111111111111111' or id = ${fits.json.asset}`;
+  await sql`insert into assets (project_id, mime, data, thumb, width, height, bytes, hash)
+    select ${A.id}, 'image/webp', '\\x00'::bytea, '\\x00'::bytea, 1, 1, 1, '0000000000000000' from generate_series(1, ${ASSET_LIMITS.count})`;
   // the filler rows are unreferenced: young ones survive, old ones go
   assert.equal(await pruneAssets(sql, A.id, 24), 0);
   await sql`update assets set created_at = now() - interval '2 days' where project_id = ${A.id}`;

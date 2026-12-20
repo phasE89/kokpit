@@ -35,6 +35,7 @@ import type { Item, Series } from "@/lib/model";
 import { validateProject } from "@/lib/validate";
 import { KokpitError } from "@/lib/errors";
 import { uploadMartinAsset } from "@/lib/data/assets";
+import { setSoundFile } from "@/lib/data/sound";
 import { ASSET_MAX_INPUT } from "@/lib/images";
 import { setProjectPush } from "@/lib/data/push";
 import { answerPermit, listPermits, setRemotePermits } from "@/lib/data/permits";
@@ -327,6 +328,16 @@ export async function setLimitWarnAction(on: boolean) {
 }
 
 /** Push for a plain message from a session too (default on); off = only what waits on the owner. */
+/** Nastavení → Zvuk nové zprávy (migration 035): the owner's own sound file (null = back to the built-in chime). */
+export async function uploadSoundAction(form: FormData | null) {
+  return run(async (ip) => {
+    if (!form) return { hash: await setSoundFile(getSql(), null, ip) };
+    const f = form.get("sound");
+    if (!(f instanceof File) || f.size === 0) throw new KokpitError(400, "sound_empty", t("Vyber soubor se zvukem."));
+    return { hash: await setSoundFile(getSql(), new Uint8Array(await f.arrayBuffer()), ip) };
+  });
+}
+
 export async function setPushMessagesAction(on: boolean) {
   return run(async () => { await setPushMessages(getSql(), !!on); return {}; }, false);
 }
@@ -394,7 +405,7 @@ export async function workSettingsAction() {
   return run(async () => {
     const sql = getSql();
     const [work, progress, counts] = await Promise.all([listWorkSettings(sql), listProgress(sql), unreadByProject(sql)]);
-    return { work, progress, unread: counts.unread, asks: counts.asks, unreadAt: counts.now };
+    return { work, progress, unread: counts.unread, asks: counts.asks, newest: counts.newest, unreadAt: counts.now };
   }, false, false);
 }
 

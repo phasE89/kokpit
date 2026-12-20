@@ -167,7 +167,7 @@ jako první věc** po napojení, v tomhle pořadí:
 3. **Karty**: `$K tabs zpravy ukoly stav …` — jen ty, které dávají smysl (Teď je vždycky; `$K tabs` bez argumentů
    vypíše možné): `zpravy` vždy, `ukoly` skoro vždy, `stav` když je co hlídat (web, nasazení, služby), `cisla` jen
    s opravdovými čísly, `terminy` s termíny, `plan` s plánem nebo milníky, `navrhy` když budeš navrhovat, `jira` jen
-   s tickety z Jiry, `zaznam` když je co zapisovat. Neznámý název server odmítne a vypíše možné.
+   s tickety z Jiry, `prispevky` s příspěvky na sociální síť, `zaznam` když je co zapisovat. Neznámý název server odmítne a vypíše možné.
 4. **První stav**: jedna nebo dvě dlaždice (`$K tile …`) nebo řádek do Záznamu — co projekt je a jak na tom je.
 5. `$K setup-done` — Kokpit ukáže projekt celý. Pak krátká zpráva majiteli (`$K say`), co jsi nastavil.
 
@@ -202,6 +202,7 @@ znovu = nic se nezmění. Pole: `kind`, `title` (1–300), `body` (podle druhu),
 | `tile` | dlaždice v kartě Stav | `value` (krátce; „958 z 960 …“ dostane ukazatel), `tone` (`ok`/`warn`/`bad`/`info` — zvýrazní se jen warn a bad), `note`, `href` (`https://…` nebo `/cesta`), `detail` |
 | `ticket` | ticket z Jiry v kartě Jira | `jira` (klíč, např. `ABC-123`, povinný), `stav` (`rozdelane` \| `review` \| `moje` \| `volne`, povinný), `priorita` (text z Jiry ≤ 30: `Highest`/`High`/`Medium`/`Low`…), `odkaz` (jen `https://…`, ≤ 500), `poznamka` (≤ 4 000), `pr` (odkaz na PR, jen `https://…`), `zmeneno` (`YYYY-MM-DD`, smí být i s časem) — viz „Tickety z Jiry“ níž |
 | `log` | řádek Záznamu | — (jen `title`, případně `result`) |
+| `post` | příspěvek na sociální síť v kartě Příspěvky | viz „Příspěvky“ níž |
 | `idea` | návrh do zásobníku projektu (karta Návrhy) | viz „3b. Návrhy“ |
 
 Majitel klepne na kteroukoli věc a otevře se její **detail** — tam patří všechno, co má vědět. V seznamu je jen
@@ -279,6 +280,46 @@ tebe“ ticket nepatří; jen `priority: 2` ho tam dá (a pošle upozornění �
 Když má projekt zapnuté „Tickety na kartě Teď“ (Nastavení), majitel vidí otevřené tickety i na Teď v samostatném
 panelu Jira (rozdělané, review, moje, nezařazené ze Selected) — upozornění to nespouští.
 
+### Příspěvky na sociální síť (`post`)
+
+Karta **Příspěvky** (`prispevky`) ukazuje příspěvky projektu na Facebook, Instagram a podobně ve třech skupinách:
+čeká na schválení majitelem, naplánované, zveřejněné. Jedna položka na příspěvek, klíč stálý (`fb-2026-12-18`); den,
+kdy jde ven, je `due`, čas `body.cas`.
+
+| pole `body` | co |
+|---|---|
+| `stav` (povinné) | `navrh` rozepsaný \| `ceka` čeká na schválení majitelem \| `naplanovano` naplánovaný \| `zverejneno` zveřejněný |
+| `sit` | síť, ≤ 30: `Facebook`, `Instagram` |
+| `text` | text příspěvku, jak odejde (≤ 5 000, odstavce zůstanou) |
+| `obrazky` | obrázky `[{popis, asset}]`, ≤ 6, nejdřív nahrané: `$K asset SOUBOR` (karta ukáže první) |
+| `cas` | čas `HH:MM` (k `due`) |
+| `odkaz` | zveřejněný příspěvek, jen `https://…` |
+| `schvaleni` | klíč rozhodnutí, kterým ho majitel schvaluje (níž) |
+| `cisla` | čísla zveřejněného `[{label, value, note?}]`, ≤ 6: dosah, reakce, prokliky |
+| `zmereno` | kdy jsi čísla četl (`YYYY-MM-DD`, může být s časem) |
+| `poznamka` | krátká poznámka (≤ 1 000) |
+
+```json
+{"key": "fb-2026-12-18", "kind": "post", "title": "Sobotní turnaj", "due": "2026-12-18",
+ "body": {"stav": "naplanovano", "sit": "Facebook", "cas": "12:00",
+          "text": "V sobotu hrajeme turnaj…", "obrazky": [{"popis": "plakát", "asset": "<id z $K asset>"}]}}
+```
+
+**Schválení** je obyčejné rozhodnutí, nikdy vlastní tlačítko příspěvku: pošli příspěvek se `stav: "ceka"`
+a `schvaleni: "fb-2026-12-18-ok"` a k němu rozhodnutí `fb-2026-12-18-ok` (`kind: decision`, volby např. `zverejnit`
+„Zveřejnit“ / `neposilat` „Neposílat“, v `body.text` text příspěvku a v `obrazky` jeho obrázek). Karta ukáže
+„Schválit…“, které to rozhodnutí otevře; odpověď ti přijde obvyklou cestou (`watch`, `claim`). Po ano ho naplánuj nebo
+zveřejni a dej `stav` na `naplanovano` / `zverejneno`; po ne `status: "dropped"`.
+
+Po zveřejnění: `stav: "zverejneno"`, `odkaz` a později `cisla` + `zmereno`, kdykoli je přečteš. Příspěvek, který už
+karta nemá ukazovat: `status: "done"` (zůstane 14 dní, pak odejde) nebo `"dropped"` (hned). Naplánovaný, jehož den
+prošel bez `zverejneno`, karta označí červeně „čas už prošel“ — drž `stav` pravdivý. Příspěvek nejde do „Čeká na tebe“
+a upozornění neposílá: to dělá rozhodnutí. Sledující a dosah **v čase** patří do karty Čísla (`$K metrics`, např.
+`fb.sledujici`, `fb.dosah` ve skupině `Facebook`); karta Příspěvky na ni odkazuje.
+
+Bez majitelovy volby karet se Příspěvky ukážou samy, jakmile projekt má příspěvek. Má-li projekt karty zvolené, přidej
+ji na majitelovo slovo: `$K tabs` (vypíše je) a znovu s přidaným `prispevky`.
+
 **Karty projektu** si majitel volí v Nastavení (Upravit projekt → Karty projektu); skrytá karta zmizí z lišty a její
 adresa vede na Teď. Bez jeho volby se Jira ukáže sama, jakmile projekt má otevřené tickety.
 
@@ -332,7 +373,9 @@ polem pro zprávu) ukáže projekt, nástroj, **přesně** to, co by se spustilo
 **Povolit jednou** nebo **Zamítnout** (často z telefonu, klidně za hodinu). **Bez časového limitu:** žádost čeká, dokud
 na ni majitel neodpoví. Hook se Kokpitu ptá v první minutě každé 2 s, pak každých 5 s, a výpadky sítě přečká; každý
 dotaz drží kartu naživu — žádost, na kterou se hook 45 s nezeptal (Claude skončil, počítač spí), z Kokpitu zmizí a nejde
-na ni odpovědět, dokud se hook nezeptá znovu. Když hook skončí (`timeout` Claude Code, Ctrl+C, SIGTERM), žádost stáhne.
+na ni odpovědět, dokud se hook nezeptá znovu. Když hook skončí (`timeout` Claude Code, Ctrl+C, SIGTERM), žádost stáhne;
+stejně tak, když dotaz někdo zodpověděl u počítače a hook se to nedozvěděl (Claude Code ve Windows, hook ve WSL) — pozná to
+z přepisu relace (`transcript_path`, čte se jen tady, nic se neposílá): volání už má výsledek.
 Hook přidej vedle Stop hooku do `.claude/settings.json` projektu — s timeoutem na den, ať ho Claude Code nechá čekat:
 
 ```json
@@ -347,14 +390,25 @@ Nepovinný místní strop: `permit_wait` v nastavení projektu nebo `KOKPIT_PERM
   přepínač v Kokpitu (Nastavení → Povolení příkazů) vypne pro všechny projekty.
 - **Co majitel uvidí, sestaví tenhle počítač** a musí to být přesně a celé: příkaz Bash doslova (≤ 1500 znaků), úprava
   souboru jako soubor a unified diff (≤ 200 řádků, ≤ 8000 znaků), jiný nástroj jako název a vstup v JSON (≤ 1500). Cokoli
-  jiného připadne terminálu.
-- **Z Kokpitu nikdy** (zeptá se terminál): `sudo`/`su`/`doas`, roura do shellu (`| sh`, `curl … |`), `git push`,
+  jiného smí povolit jen terminál.
+- **Z Kokpitu nikdy** (povolit to smí jen terminál): `sudo`/`su`/`doas`, roura do shellu (`| sh`, `curl … |`), `git push`,
   `git reset --hard`, `git clean`, `rm` na `/`, `~`, `..` nebo mimo složku, cokoli se zmínkou o `.kokpit`, `.env`,
   `.ssh`, `.aws`, `.gnupg`, `.claude/settings`, `kokpit.py`, `credentials`, `id_rsa`, `npm publish`, `vercel`,
   `docker push`, `chmod -R`, `chown -R`, `dd`, `mkfs`; úpravy mimo složku nebo těch souborů (i `.git/`, `.claude/`);
   cokoli s řídicími, směrovými nebo neviditelnými znaky; cokoli, co vypadá jako tajemství (tokeny, klíče, `NÁZEV=hodnota`
-  s TOKEN/SECRET/PASSWORD/KEY…, 32+ znaků base64/hex v řadě, jméno v URL); ani v režimu `bypassPermissions` nebo jiném
+  s TOKEN/SECRET/PASSWORD/KEY…, 32+ znaků base64/hex v řadě, jméno v URL — cesta, která na tomhle počítači existuje,
+  se do pravidla 32 znaků nepočítá, co za ní následuje, ano); ani v režimu `bypassPermissions` nebo jiném
   než default / acceptEdits / plan.
+- **I takový dotaz je v Kokpitu vidět a jde tam zamítnout.** Hook ho založí s důvodem, takže majitel — který není
+  u počítače — ví, že čekáš v terminálu: červená karta „čeká v terminálu“, proč to z Kokpitu povolit nejde, a jen
+  **Zamítnout** (příkaz je vidět jen u druhů `rm` a „jen terminál“; nikdy, když vypadá jako tajemství, sahá na soubory
+  s tajemstvím, má skryté znaky nebo je moc dlouhý). „Povolit“ se pro něj z Kokpitu nikdy nevezme. Zamítnutí ti to
+  řekne: **nezkoušej totéž jinou cestou** — napiš majiteli do Kokpitu (`$K say`), co potřebuješ a proč, a počkej.
+  A ještě líp: když majitel pracuje z Kokpitu, příkaz, který smí povolit jen terminál, vůbec nespouštěj — čekal bys,
+  až přijde k počítači.
+- **Projekt připojený dřív, než tohle Kokpit uměl,** nemá v nastavení `permits`: hlídač ti připomene (nejvýš jednou
+  týdně), ať se majitele jednou zeptáš, jestli to zapnout — `$K say "…" --odpovedi "Zapnout|Nechat vypnuté"`, pak
+  `$K permits on` a hook výše, nebo `$K permits off`. Zapnutí může chtít jedno potvrzení v terminálu.
 - Hook vypíše jen rozhodnutí, nebo nic; odmítnutí Kokpitem (vypnutý přepínač, zrušený token, žádost pryč) nebo konec
   čekání = nic (rozhodne terminál). Sám nikdy nepovolí ani nezamítne a povolení platí jen pro to jedno volání (žádné
   „povolit vždy“).

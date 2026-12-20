@@ -3,7 +3,8 @@
  * red card at the top of Přehled and of the project's Teď, and in its Zprávy pinned right above the message field,
  * within seconds; no countdown, how long it waits; its text is literal (no HTML, no Markdown); "Povolit jednou" /
  * "Zamítnout" reach the hook exactly once; one whose hook stopped asking (45 s) shows nothing; the Zprávy badges turn
- * red; the switch in Nastavení off refuses new ones; a long command never makes the phone wider.
+ * red; the switch in Nastavení off refuses new ones; a long command never makes the phone wider. A prompt the hook
+ * keeps for the terminal (`terminal`) has a card too — why it cannot be allowed here, and "Zamítnout" alone.
  * E2E_SHOTS=<folder> also saves screenshots.
  */
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -36,9 +37,9 @@ async function tokenFor(slug: string) {
   return token;
 }
 const nonce = () => randomBytes(24).toString("base64url");
-async function ask(request: APIRequestContext, token: string, summary: string, tool = "Bash", kind = "command") {
+async function ask(request: APIRequestContext, token: string, summary: string, tool = "Bash", kind = "command", terminal?: string) {
   const n = nonce();
-  const r = await request.post("/api/v1/permits", { headers: { authorization: `Bearer ${token}` }, data: { nonce: n, tool, kind, summary } });
+  const r = await request.post("/api/v1/permits", { headers: { authorization: `Bearer ${token}` }, data: { nonce: n, tool, kind, summary, ...(terminal ? { terminal } : {}) } });
   expect(r.status(), await r.text()).toBe(201);
   return { id: (await r.json()).id as string, nonce: n };
 }
@@ -83,9 +84,15 @@ test("povolení: karta nahoře v Přehledu do pár sekund, text doslova, „Povo
   expect(await hookGet(request, token, p.id)).toEqual({ id: p.id, status: "pending", nonce: p.nonce });
   await allow.click();
   await expect(card.locator(".permit-result")).toHaveText("Povoleno — předáno do terminálu");
-  await expect(card.getByRole("button")).toHaveCount(0);
+  // answered: only a short confirmation is left — no command, no answer buttons, just a way to send it away
+  await expect(card.locator("pre, .permit-actions, .permit-tool")).toHaveCount(0);
+  await expect(card.getByRole("button")).toHaveCount(1);
+  await expect(card.getByRole("button", { name: "Zavřít" })).toBeVisible();
   expect(await hookGet(request, token, p.id)).toEqual({ id: p.id, status: "answered", nonce: p.nonce, answer: "allow" });
   expect(await hookGet(request, token, p.id)).toEqual({ id: p.id, status: "consumed", nonce: p.nonce });
+  // … and it leaves by itself in a few seconds (the owner, 17. 12. 2026: "povolil jsem a nemůžu to zmizet")
+  await expect(card).toHaveCount(0, { timeout: 7_000 });
+  await expect(page.locator(".permits")).toHaveCount(0);
   // the log has a line with the tool's name only
   const [log] = await db((sql) => sql`select title from items where kind = 'log' and project_id = (select id from projects where slug = 'vyletnik') order by created_at desc limit 1`);
   expect(log.title).toBe("Povoleno z Kokpitu: Bash");
@@ -103,6 +110,9 @@ test("povolení: v Teď projektu nahoře; „Zamítnout“; žádost, na kterou 
   expect(await page.locator(".permits").evaluate((e) => e.previousElementSibling === null)).toBe(true);
   await card.getByRole("button", { name: "Zamítnout" }).click();
   await expect(card.locator(".permit-result")).toHaveText("Zamítnuto");
+  // a tap on the answered card sends it away at once
+  await card.locator(".permit-result").click();
+  await expect(card).toHaveCount(0, { timeout: 1_500 });
   expect((await hookGet(request, token, p.id)).answer).toBe("deny");
 
   // its hook has not asked for a minute (Claude exited, the computer sleeps): no card anywhere, the badge is not red
@@ -121,6 +131,42 @@ test("povolení: v Teď projektu nahoře; „Zamítnout“; žádost, na kterou 
   // the hook asks again (the computer woke up): the request is live, the card is back
   expect((await hookGet(request, token, q.id)).status).toBe("pending");
   await expect(page.locator(`.msgs-dock .permit[data-permit="${q.id}"]`)).toBeVisible({ timeout: 8_000 });
+});
+
+test("povolení: dotaz, který smí povolit jen terminál — karta řekne proč, má jen „Zamítnout“, a zamítnutí dojde hooku", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const token = await tokenFor("vyletnik");
+  await login(page);
+  await page.goto("/p/vyletnik/zpravy");
+  await page.waitForLoadState("networkidle"); // hydrated: the poll is running
+  // a removal through a variable: the command is shown (it passed the hook's checks), allowing is not offered
+  const cmd = "OUT=/home/u/vystup; rm -f $OUT/*; node snimky.mjs $OUT";
+  const p = await ask(request, token, cmd, "Bash", "command", "rm");
+  const card = page.locator(`.msgs-dock .permit[data-permit="${p.id}"]`);
+  await expect(card).toBeVisible({ timeout: 8_000 });
+  await expect(card.locator(".permit-title")).toContainText("Claude čeká v terminálu");
+  await expect(card.locator(".permit-why")).toHaveText("Z Kokpitu to povolit nejde: maže mimo složku projektu nebo přes proměnnou. Povolit to můžeš jen u počítače; zamítnout i odsud.");
+  await expect(card.locator("pre.permit-pre")).toHaveText(cmd);
+  await expect(card.getByRole("button")).toHaveText(["Zamítnout"]);
+  await expect(zpravyHot(page)).toBeVisible(); // it blocks the session like any other prompt: Zprávy are red
+  // a command that looks like it holds a secret: nothing of it is here
+  const q = await ask(request, token, "-", "Bash", "command", "secret");
+  const card2 = page.locator(`.msgs-dock .permit[data-permit="${q.id}"]`);
+  await expect(card2).toBeVisible({ timeout: 8_000 });
+  await expect(card2.locator(".permit-why")).toContainText("vypadá, že obsahuje heslo nebo klíč");
+  await expect(card2.locator("pre")).toHaveCount(0);
+  await expect(card2.getByRole("button")).toHaveText(["Zamítnout"]);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/povoleni-terminal-${LOOK}-${phone(page) ? "telefon" : "pocitac"}.png` });
+  // no page wider than the phone
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  // the deny reaches the hook, once
+  await card.getByRole("button", { name: "Zamítnout" }).click();
+  await expect(card.locator(".permit-result")).toHaveText("Zamítnuto");
+  expect((await hookGet(request, token, p.id)).answer).toBe("deny");
+  expect((await hookGet(request, token, p.id)).status).toBe("consumed");
+  // nobody can allow the other one: not the page (no button), not the server action behind it
+  expect(await db(async (sql) => (await sql`update permit_requests set status = 'answered', answer = 'allow', answered_at = now() where id = ${q.id} returning id`.catch(() => [])).length)).toBe(0);
+  expect((await hookGet(request, token, q.id)).status).toBe("pending");
 });
 
 test("povolení: ve Zprávách připíchnutá nad polem pro zprávu, Zprávy svítí červeně, odpověď odtud dojde hooku", async ({ page, request }) => {
@@ -154,6 +200,9 @@ test("povolení: ve Zprávách připíchnutá nad polem pro zprávu, Zprávy sv�
   }
   await tap.allow.click();
   await expect(card.locator(".permit-result")).toHaveText("Povoleno — předáno do terminálu");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/permit-${LOOK}-${phone(page) ? "telefon" : "pocitac"}-povoleno.png` });
+  // the confirmation is one short strip over the thread, not the whole card any more
+  expect((await card.boundingBox())!.height).toBeLessThan(110);
   expect(await hookGet(request, token, p.id)).toEqual({ id: p.id, status: "answered", nonce: p.nonce, answer: "allow" });
   // answered: nothing waits, the Zprávy badge is not red any more
   await expect(zpravyHot(page)).toHaveCount(0);

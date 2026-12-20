@@ -28,6 +28,8 @@ export const CLOSED_DAYS = 14;
 export const LOG_MAX = 200;
 const LEAD_MAX = 240;
 const NOTE_MAX_FIRST = 300;
+/** Characters of a post's text in the first load (the card shows about five lines of it). */
+const POST_TEXT_FIRST = 600;
 
 const cut = (s: unknown, n: number) => (typeof s === "string" ? (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s) : undefined);
 
@@ -65,6 +67,9 @@ export function lightItem(item: Item): Item {
     const thumb = typeof first?.asset === "string" ? first.asset : null;
     return { ...i, body: { druh: b.druh, dopad: b.dopad, options: b.options, ...(lead ? { _lead: lead } : {}), ...(more ? { _more: true } : {}), ...(imgs ? { _imgs: imgs } : {}), ...(thumb ? { _thumb: thumb } : {}) } };
   }
+  // a post's text is cut for the first load (the card shows a few lines; the detail loads it whole)
+  if (i.kind === "post" && typeof b.text === "string" && b.text.length > POST_TEXT_FIRST)
+    return { ...i, body: { ...b, text: cut(b.text, POST_TEXT_FIRST), _textCut: true } };
   if (i.kind === "todo" || i.kind === "event") {
     const long = typeof b.poznamka === "string" && b.poznamka.length > NOTE_MAX_FIRST;
     const more = long || ["co", "proc", "kroky"].some((k) => b[k] !== undefined);
@@ -195,7 +200,7 @@ export async function loadDashboard(sql: Sql): Promise<Dashboard> {
           from metric_points) p
         where day > current_date - ${FIRST_DAYS}::int or day = before
         order by project_id, key, area, day`,
-    sql`select claude_usage, limit_warn, remote_permits, push_messages from settings where id = 1`,
+    sql`select claude_usage, limit_warn, remote_permits, push_messages, sound_hash from settings where id = 1`,
     loadOverviewFeed(sql),
     loadVisit(sql),
   ]);
@@ -211,7 +216,7 @@ export async function loadDashboard(sql: Sql): Promise<Dashboard> {
   for (const r of metrics) byProject.get(String(r.project_id))?.metrics.push(toMetric(r));
   series(points, byProject);
   await liveInto(sql, list);
-  return { now, today: pragueDay(now), projects: list, usage: toClaudeUsage(settings[0]?.claude_usage), limitWarn: !!settings[0]?.limit_warn, pushMessages: settings[0]?.push_messages !== false, remotePermits: settings[0]?.remote_permits !== false, overview, visit };
+  return { now, today: pragueDay(now), projects: list, usage: toClaudeUsage(settings[0]?.claude_usage), limitWarn: !!settings[0]?.limit_warn, pushMessages: settings[0]?.push_messages !== false, remotePermits: settings[0]?.remote_permits !== false, soundHash: (settings[0]?.sound_hash as string | null) ?? null, overview, visit };
 }
 
 /** Full body of one item (decision details, full note). */

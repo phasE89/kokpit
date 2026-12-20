@@ -104,6 +104,11 @@ export const IconChat = (p: P) => <Svg {...p}><path d="M4 5.5A1.5 1.5 0 0 1 5.5 
 export const IconPlay = (p: P) => <Svg {...p}><path d="M7 4.5v15l12-7.5-12-7.5Z" fill="currentColor" stroke="none" /></Svg>;
 export const IconIdea = (p: P) => <Svg {...p}><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z" /></Svg>;
 export const IconTicket = (p: P) => <Svg {...p}><path d="M3.5 8A1.5 1.5 0 0 1 5 6.5h14A1.5 1.5 0 0 1 20.5 8v2.2a1.8 1.8 0 0 0 0 3.6V16a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16v-2.2a1.8 1.8 0 0 0 0-3.6Z" /><path d="M9 10h6M9 14h4" /></Svg>;
+/** A post for a social network (the Příspěvky tab): a megaphone. */
+export const IconMegaphone = (p: P) => <Svg {...p}><path d="M3.5 10v4a1 1 0 0 0 1 1h2.5l8.5 4.5v-15L7 9H4.5a1 1 0 0 0-1 1Z" /><path d="M7.5 15l1.2 4.5h2.6" /><path d="M19 9.5a3.5 3.5 0 0 1 0 5" /></Svg>;
+/** The sound of a new message on / off (the loudspeaker button). */
+export const IconSound = (p: P) => <Svg {...p}><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5Z" /><path d="M15.2 9a4.2 4.2 0 0 1 0 6" /><path d="M17.8 6.4a8 8 0 0 1 0 11.2" /></Svg>;
+export const IconSoundOff = (p: P) => <Svg {...p}><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5Z" /><path d="m15.5 9.5 5 5M20.5 9.5l-5 5" /></Svg>;
 export const IconSidebar = (p: P) => <Svg {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.5v15" /></Svg>;
 export const IconFlagPlan = (p: P) => <Svg {...p}><path d="M5.5 21V4" /><path d="M5.5 4.5h11l-2 4 2 4h-11" /></Svg>;
 /** A project in its first setup (migration 026): an hourglass in place of its mark, sand in the lower bulb. */

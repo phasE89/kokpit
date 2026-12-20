@@ -13,7 +13,8 @@ import { useLook } from "./look";
 import { ProjectMark, asksLabel, sessionText, useAgent } from "./common";
 import { UsageMeter } from "./Usage";
 import { tabPath } from "./ProjectView";
-import { IconCalendar, IconChart, IconClose, IconLog, IconLogout, IconMore, IconNow, IconOverview, IconPlan, IconChat, IconIdea, IconPlus, IconPulse, IconRefresh, IconSettings, IconSidebar, IconTicket, IconTodo, Logo, IconMenu } from "../Icons";
+import { IconCalendar, IconChart, IconClose, IconLog, IconLogout, IconMore, IconNow, IconOverview, IconPlan, IconChat, IconIdea, IconPlus, IconPulse, IconRefresh, IconSettings, IconSidebar, IconTicket, IconTodo, Logo, IconMenu, IconMegaphone, IconSound, IconSoundOff } from "../Icons";
+import { useSound } from "./sound";
 import { logoutAction } from "@/app/actions";
 import { TAB_LABEL, barTabs, menuTab, nowList, projectTabs, setupOf, tabCounts, urgencyOf, type ProjectData, type Tab } from "@/lib/model";
 import { dayDiff } from "@/lib/time";
@@ -167,6 +168,7 @@ export function Rail({ folded0 = false }: { folded0?: boolean }) {
       </nav>
       <div style={{ marginTop: "auto", paddingTop: 16 }}>
         <UsageMeter where="rail" folded={folded} />
+        <SoundButton row folded={folded} />
         <NavLink href="/nastaveni" className="rail-item quiet" current={route.view === "settings"} title={folded ? t("Nastavení") : undefined}>
           <IconSettings size={18} /><span className="grow">{t("Nastavení")}</span>
         </NavLink>
@@ -200,10 +202,29 @@ export function TopBar() {
           <span className="name">{title}</span>
           <IconMenu size={18} style={{ marginLeft: "auto", opacity: 0.75 }} />
         </button>
+        <SoundButton />
         <RefreshButton refresh={refresh} refreshing={refreshing} />
       </header>
       {sw.sheet}
     </>
+  );
+}
+
+/** The loudspeaker: the sound of a new message on / off at this device (sound.ts). In the menu (`row`) or a header. */
+export function SoundButton({ className = "icon-btn", size = 20, row = false, folded = false }: { className?: string; size?: number; row?: boolean; folded?: boolean }) {
+  const { soundHash } = useBoard();
+  const { on, toggle } = useSound(soundHash);
+  const I = on ? IconSound : IconSoundOff;
+  const state = on ? t("zapnutý") : t("vypnutý");
+  if (row) return (
+    <button type="button" className="rail-item quiet rail-sound" onClick={toggle} aria-pressed={on} aria-label={t("Zvuk zpráv")} title={folded ? `${t("Zvuk zpráv")}: ${state}` : undefined}>
+      <I size={18} /><span className="grow">{t("Zvuk zpráv")}</span><span className="rail-sound-state">{state}</span>
+    </button>
+  );
+  return (
+    <button type="button" className={className} onClick={toggle} aria-pressed={on} aria-label={t("Zvuk zpráv")} title={`${t("Zvuk zpráv")}: ${state}`}>
+      <I size={size} style={on ? undefined : { opacity: 0.6 }} />
+    </button>
   );
 }
 
@@ -222,7 +243,7 @@ function SheetLink({ href, current, onNavigate, children }: { href: string; curr
 // Zprávy right after Teď: away from the computer it is the channel to the session; the bar takes Teď and the next three
 // tabs the project shows (barTabs), the rest are under Víc.
 const TAB_ICON: Record<Tab, (p: { size?: number }) => ReactNode> = {
-  ted: IconNow, zpravy: IconChat, ukoly: IconTodo, jira: IconTicket, plan: IconPlan, navrhy: IconIdea, cisla: IconChart, terminy: IconCalendar, stav: IconPulse, zaznam: IconLog,
+  ted: IconNow, zpravy: IconChat, ukoly: IconTodo, jira: IconTicket, prispevky: IconMegaphone, plan: IconPlan, navrhy: IconIdea, cisla: IconChart, terminy: IconCalendar, stav: IconPulse, zaznam: IconLog,
 };
 
 /** Phone bottom bar inside a project. */

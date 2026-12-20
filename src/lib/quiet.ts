@@ -158,6 +158,21 @@ export async function generation(projectId: string, all?: string | null): Promis
   }, null);
 }
 
+const NEWS = "news";
+
+/**
+ * What the owner's page asks while its tab is in the background (`GET /novinky`, src/components/app/state.tsx): one
+ * string that changes with every write of an agent (`wake`) and of the owner (`wakeAll` — read on another device, say).
+ * The page reads its counts from the database only when the string moved, so a tab left open for the night keeps
+ * nothing awake. null = no cache (the page then asks the database itself, seldom).
+ */
+export async function newsStamp(): Promise<string | null> {
+  return guarded("news", async (c) => {
+    const [all, news] = await Promise.all([c.get(genKey(null)), c.get(NEWS)]);
+    return `${typeof all === "string" ? all : ""}|${typeof news === "string" ? news : ""}`;
+  }, null);
+}
+
 /** Runs `fn` after `ms`, kept alive by the platform where it can (elsewhere the process lives on anyway). */
 function later(ms: number, fn: () => Promise<unknown>): void {
   const run = new Promise<void>((res) => setTimeout(res, ms)).then(fn).catch((e) => console.error("quiet: wake again", e));
@@ -188,8 +203,16 @@ async function wakeTag(gen: string | null, tag: string): Promise<void> {
   later(again, () => cc.expireTag(tag));
 }
 
-/** Something was written for this project (an agent's request): its watcher's next question goes to the database. */
-export const wake = (projectId: string) => wakeTag(projectId, tagP(projectId));
+/**
+ * Something was written for this project (an agent's request): its watcher's next question goes to the database —
+ * and the owner's page in a background tab learns that there is something to read (`newsStamp`).
+ */
+export async function wake(projectId: string): Promise<void> {
+  await Promise.all([
+    wakeTag(projectId, tagP(projectId)),
+    guarded("news", (c) => c.set(NEWS, randomBytes(9).toString("base64url"), { ttl: GEN_TTL, name: "kokpit-news" }), undefined),
+  ]);
+}
 /** The owner wrote something (any writing action — an answer, a message, a new token, the language): every project. */
 export const wakeAll = () => wakeTag(null, tagAll());
 

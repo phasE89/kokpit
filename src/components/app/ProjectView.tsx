@@ -9,13 +9,15 @@ import { useEffect, useState, useTransition, type CSSProperties, type ReactNode 
 import { useBoard } from "./state";
 import { AddTodo, AnyRow, TodoRow } from "./Rows";
 import { Empty, Headline, ProjectMark, SessionAlert, SessionDot, WaitingOnClaude, sessionText, useAgent, useSentToast } from "./common";
-import { RefreshButton, useSwitcher } from "./Shell";
+import { RefreshButton, SoundButton, useSwitcher } from "./Shell";
 import { Numbers } from "./Numbers";
 import { Plan } from "./Plan";
 import { Ideas } from "./Ideas";
 import { Messages } from "./Messages";
 import { cameFrom } from "./Settings";
 import { Jira, NowJira } from "./Jira";
+import { Prispevky } from "./Prispevky";
+import { postsWaiting } from "@/lib/posts";
 import { MiniBars } from "./Detail";
 import { useLook } from "./look";
 import { ClippingPanel, CountriesPanel, Counts, Panel, PilePanel, ScoreboardPanel, TicketPanel } from "./Desk";
@@ -56,6 +58,8 @@ export function ProjectView({ p, tab: asked }: { p: ProjectData; tab: Tab }) {
     // a permission prompt waits pinned above the message field: counted in, red
     zpravy: { n: unreadMsgs(p.project.id) + permitsWaiting(p.project.id), hot: permitsWaiting(p.project.id) > 0 },
     ukoly: { n: counts.ukoly, hot: false },
+    // posts that wait for his approval
+    prispevky: { n: postsWaiting(p.items), hot: false },
     terminy: { n: counts.terminy, hot: p.items.some((i) => i.kind === "event" && i.due && i.status === "open" && dayDiff(today, i.due) < 0) },
   };
   return (
@@ -72,6 +76,7 @@ export function ProjectView({ p, tab: asked }: { p: ProjectData; tab: Tab }) {
             <IconMenu size={18} />
           </button>
           <SessionDot project={p.project} items={p.items} alert={false} />
+          <SoundButton className="icon-btn proj-refresh proj-sound" />
           <RefreshButton refresh={refresh} refreshing={refreshing} className="icon-btn proj-refresh" />
         </header>
       </div>
@@ -104,6 +109,7 @@ export function ProjectView({ p, tab: asked }: { p: ProjectData; tab: Tab }) {
         {tab === "zpravy" && <Messages key={p.project.id} p={p} />}
         {tab === "ukoly" && <Todos p={p} />}
         {tab === "jira" && <Jira p={p} />}
+        {tab === "prispevky" && <Prispevky p={p} />}
         {tab === "plan" && <Plan p={p} />}
         {tab === "navrhy" && <Ideas p={p} />}
         {tab === "cisla" && <Numbers p={p} />}

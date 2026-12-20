@@ -97,9 +97,10 @@ export async function proxy(req: NextRequest) {
   // media routes (logo, image thumbnails) set their own private cache with an ETag
   if (!path.startsWith("/media/")) res.headers.set("Cache-Control", "private, no-store");
 
-  // Sliding session: a cookie older than 12 h is replaced by a fresh 60-day one with the same epoch.
+  // Sliding session: a cookie older than 12 h is replaced by a fresh 60-day one with the same epoch — not for what a
+  // tab in the background asks by itself (`/novinky`): a page nobody looks at never keeps a login alive.
   const now = Math.floor(Date.now() / 1000);
-  if (session && secret && now - session.i > RENEW_AFTER) {
+  if (session && secret && path !== "/novinky" && now - session.i > RENEW_AFTER) {
     res.cookies.set(COOKIE, await signSession(secret, pwHash, session.e, now), cookieOptions);
   }
   return res;

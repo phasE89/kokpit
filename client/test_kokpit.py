@@ -1784,6 +1784,70 @@ class PermitTest(unittest.TestCase):
         return lambda calls: {"id": pid or self.PID, "status": "answered", "answer": value,
                               "nonce": calls[0][2]["nonce"] if nonce_ok else "x" * 32}
 
+    # --- answered at the computer, the hook not told (Windows → wsl.exe) ----------------------------------------
+
+    @staticmethod
+    def call(i, command, name="Bash"):
+        return json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": i, "name": name, "input": {"command": command}}]}}) + "\n"
+
+    @staticmethod
+    def result(i):
+        return json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": "x"}]}}) + "\n"
+
+    def grow(self, path, text):
+        def step(calls):
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(text)
+            return {"id": self.PID, "status": "pending", "nonce": calls[0][2]["nonce"]}
+        return step
+
+    def test_answered_at_the_computer_withdraws(self):
+        self.config()
+        # the same command ran before (t0): that result is not this prompt's
+        tr = self.file("t.jsonl", "not json\n" + self.call("t0", "npm test") + self.result("t0") + self.call("t1", "npm test") + self.call("t2", "ls"))
+        half = len(self.result("t1")) // 2
+        out, _, calls = self.run_permit(self.hook(transcript_path=tr), [
+            self.grow(tr, self.result("t2")),              # another tool of the same turn: still waiting
+            self.grow(tr, self.result("t1")[:half]),       # a half-written line: still waiting
+            self.grow(tr, self.result("t1")[half:]),
+        ])
+        self.assertEqual(out, "")
+        self.assertEqual([c[0] for c in calls], ["POST", "GET", "GET", "GET", "DELETE"])
+
+    def test_answered_at_the_computer_call_written_later_and_terminal_only(self):
+        self.config()
+        tr = self.file("t.jsonl", self.call("t0", "git push") + self.result("t0"))
+        out, _, calls = self.run_permit(self.hook(ti={"command": "git push"}, transcript_path=tr), [
+            self.grow(tr, self.call("t1", "git push")), self.grow(tr, self.result("t1"))])
+        self.assertEqual((out, calls[0][2]["terminal"]), ("", "local"))
+        self.assertEqual([c[0] for c in calls], ["POST", "GET", "GET", "DELETE"])
+
+    def test_transcript_says_nothing_then_kokpit_answers(self):
+        self.config()
+        tr = self.file("t.jsonl", self.call("t1", "npm test"))
+        for path in (tr, "/nowhere/t.jsonl", self.cwd, None, 5):
+            out, _, calls = self.run_permit(self.hook(transcript_path=path), [self.grow(tr, self.result("t9")), self.answer("allow")])
+            self.assertEqual(out, self.ALLOW)
+            self.assertNotIn("DELETE", [c[0] for c in calls])
+
+    def test_transcript_path_of_windows_and_of_a_subagent(self):
+        P = kokpit.PermitMoved._path
+        self.assertEqual(P({"transcript_path": "C:\\Users\\me\\.claude\\a b.jsonl"}), "/mnt/c/Users/me/.claude/a b.jsonl")
+        tr = self.file("s.jsonl", "")
+        self.assertEqual(P({"transcript_path": tr, "agent_id": "a1"}), tr)
+        sub = self.file("s/subagents/agent-a1.jsonl", "")
+        self.assertEqual(P({"transcript_path": tr, "agent_id": "a1"}), sub)
+        self.assertEqual(P({"transcript_path": tr, "agent_id": "../a1"}), tr)
+
+    def test_transcript_only_the_end_is_read(self):
+        with mock.patch.object(kokpit.PermitMoved, "TAIL", 400):
+            tr = self.file("t.jsonl", "x" * 5000 + "\n" + self.call("t1", "npm test"))
+            m = kokpit.PermitMoved(self.hook(transcript_path=tr))
+            self.assertFalse(m())
+            with open(tr, "a") as f:
+                f.write(self.result("t1"))
+            self.assertTrue(m())
+
     # --- policy: Bash -----------------------------------------------------------------------------------------
 
     def test_policy_short_command_verbatim(self):
@@ -1946,6 +2010,133 @@ class PermitTest(unittest.TestCase):
         self.assertEqual(out, self.ALLOW)
         self.assertEqual([c[0] for c in calls], ["POST", "GET", "GET", "GET"])
 
+    # --- prompts only the terminal may allow: filed in Kokpit all the same, and only a deny is taken from there ----
+
+    TERMINAL_DENY = ("Zamítnuto majitelem v Kokpitu. Tenhle příkaz jde povolit jen v terminálu u počítače, z Kokpitu ne, "
+                     "a majitel u něj teď není. Nezkoušej totéž jinou cestou: napiš majiteli do Kokpitu (kokpit.py say), "
+                     "co potřebuješ a proč, a počkej na odpověď.")
+
+    def verdict(self, command):
+        return kokpit.permit_verdict(self.hook(ti={"command": command}), self.cwd)
+
+    def test_verdict_says_why_a_prompt_is_for_the_terminal(self):
+        self.assertEqual(self.verdict("npm test"), ("ask", "command", "npm test"))
+        for cmd, reason, shown in [("sudo apt install x", "local", True), ("git push origin main", "local", True),
+                                   ("OUT=/tmp/x; rm -f $OUT/*", "rm", True), ("rm -rf ~/x", "rm", True),
+                                   ("echo " + "A" * 32, "secret", False), ("API_TOKEN=abc npm run x", "secret", False),
+                                   ("cat .env.local", "sensitive", False), ("echo a\u200bb", "hidden", False),
+                                   ("echo " + "a b " * 375, "long", False)]:
+            self.assertEqual(self.verdict(cmd), ("terminal", "command", reason, cmd if shown else None), cmd)
+        self.assertEqual(kokpit.permit_verdict(self.hook(ti={"command": "ls", "dangerouslyDisableSandbox": True}), self.cwd),
+                         ("terminal", "command", "other", None))
+        self.assertEqual(kokpit.permit_verdict(self.hook("Write", {"file_path": "/etc/x", "content": "b\n"}), self.cwd),
+                         ("terminal", "edit", "other", None))
+        self.assertEqual(kokpit.permit_verdict(self.hook("mcp__x__y", {"text": "a" * 1500}), self.cwd), ("terminal", "other", "long", None))
+        self.assertEqual(kokpit.permit_verdict(self.hook("mcp__x__y", {"token": "Bearer abcdefghijkl"}), self.cwd), ("terminal", "other", "secret", None))
+        self.assertEqual(kokpit.permit_verdict(self.hook("Read", {"file_path": "/home/u/.ssh/id_rsa"}), self.cwd), ("terminal", "other", "sensitive", None))
+        # every reason is one the server knows
+        self.assertEqual(kokpit.PERMIT_TERMINAL, ("secret", "hidden", "long", "sensitive", "local", "rm", "other"))
+        # not a prompt the hook understands: nothing at all is sent
+        self.assertIsNone(kokpit.permit_verdict(self.hook(tool="Bash; rm", ti={"command": "ls"}), self.cwd))
+        self.assertIsNone(kokpit.permit_verdict(self.hook("mcp__x__y", "not a dict"), self.cwd))
+
+    def test_a_path_that_exists_here_is_not_a_secret_but_what_follows_it_is_still_judged(self):
+        rel = "slozka-s-hodne-dlouhym-jmenem-pro-zkousku/dalsi-uroven-ktera-existuje"
+        long_dir = os.path.join(self.cwd, rel)
+        os.makedirs(long_dir)
+        for cmd in ["ls " + long_dir, "ls " + long_dir + "/vystup.txt", "OUT=" + long_dir + "; ls \"$OUT\"", "cd '" + long_dir + "' && npm test",
+                    "node x.mjs --out=" + long_dir + " http://localhost:5764"]:
+            self.assertEqual(self.cmd(cmd), ("command", cmd), cmd)
+        with mock.patch.dict(os.environ, {"HOME": self.cwd}):
+            for pre in ("~", "$HOME", "${HOME}"):
+                self.assertIsNotNone(self.cmd("ls " + pre + "/" + rel), pre)
+        # a path this computer does not have is text like any other
+        self.assertEqual(self.verdict("ls /neexistuje-" + "x" * 8 + "/slozka-s-hodne-dlouhym-jmenem/dalsi-uroven")[2], "secret")
+        # … and so is whatever follows a real folder, or sticks to its name
+        self.assertEqual(self.verdict("ls " + long_dir + "/" + "A1b2" * 10)[2], "secret")
+        self.assertEqual(self.verdict("ls " + long_dir + "A1b2" * 10)[2], "secret")
+        self.assertEqual(self.verdict("ls " + long_dir + "/../" + "A1b2" * 10)[2], "secret")
+        # not a path of this computer at all
+        self.assertEqual(self.verdict("curl https://x.example/" + "a" * 40)[2], "secret")
+        self.assertEqual(self.verdict("node x.mjs 123e4567-e89b-42d3-a456-426614174000")[2], "secret")
+        # the other signs of a secret do not care where they stand
+        os.makedirs(os.path.join(self.cwd, "kk_abcdefghijklmnop"))
+        self.assertEqual(self.verdict("ls " + os.path.join(self.cwd, "kk_abcdefghijklmnop"))[2], "secret")
+        # an edit's diff is judged whole, as before
+        self.assertIsNone(kokpit.permit_summary(self.hook("Write", {"file_path": "p.txt", "content": long_dir + "\n"}), self.cwd))
+
+    def test_hook_files_a_terminal_only_prompt_and_takes_only_a_deny(self):
+        self.config()
+        hook = self.hook(ti={"command": "OUT=/tmp/x; rm -f $OUT/*"})
+        out, err, calls = self.run_permit(hook, [self.answer("deny")])
+        self.assertEqual(calls[0][0:2], ("POST", "/permits"))
+        self.assertEqual({k: v for k, v in calls[0][2].items() if k != "nonce"},
+                         {"tool": "Bash", "kind": "command", "summary": "OUT=/tmp/x; rm -f $OUT/*", "terminal": "rm"})
+        self.assertEqual(json.loads(out)["hookSpecificOutput"], {"hookEventName": "PermissionRequest", "decision": {"behavior": "deny", "message": self.TERMINAL_DENY}})
+        self.assertIn("čeká v terminálu", err)
+        # it waits like any other request while the owner has not answered
+        pending = lambda calls: {"id": self.PID, "status": "pending", "nonce": calls[0][2]["nonce"]}
+        out, _, calls = self.run_permit(hook, [pending, pending, self.answer("deny")])
+        self.assertEqual([c[0] for c in calls], ["POST", "GET", "GET", "GET"])
+        self.assertIn('"behavior":"deny"', out)
+        # an allow is never taken for it, whatever Kokpit answers: nothing is printed and the request is withdrawn
+        out, _, calls = self.run_permit(hook, [self.answer("allow")])
+        self.assertEqual(out, "")
+        self.assertEqual(calls[-1][0:2], ("DELETE", "/permits/" + self.PID))
+        # a foreign nonce: nothing
+        self.assertEqual(self.run_permit(hook, [self.answer("deny", nonce_ok=False)])[0], "")
+        # nothing may be shown: the summary is "-"
+        out, _, calls = self.run_permit(self.hook(ti={"command": "echo " + "A" * 32}), [self.answer("deny")])
+        self.assertEqual((calls[0][2]["summary"], calls[0][2]["terminal"]), ("-", "secret"))
+        self.assertIn('"behavior":"deny"', out)
+        self.assertNotIn("A" * 32, json.dumps(calls))
+        out, _, calls = self.run_permit(self.hook("Write", {"file_path": "/etc/x", "content": "b\n"}), [self.answer("deny")])
+        self.assertEqual({k: v for k, v in calls[0][2].items() if k != "nonce"}, {"tool": "Write", "kind": "edit", "summary": "-", "terminal": "other"})
+        # a prompt the owner may allow carries no such field
+        out, _, calls = self.run_permit(self.hook(), [self.answer("allow")])
+        self.assertNotIn("terminal", calls[0][2])
+        self.assertEqual(out, self.ALLOW)
+
+    def test_hook_stays_silent_for_a_terminal_only_prompt_when_kokpit_is_older_or_off(self):
+        self.config()
+        hook = self.hook(ti={"command": "git push origin main"})
+        for e in [kokpit.KokpitError(400, "invalid_permit", "Neznámé pole: terminal."), kokpit.KokpitError(403, "permits_off", "vypnuto")]:
+            calls, out = [], io.StringIO()
+
+            def api(cfg, m, p, body=None, timeout=30, e=e, calls=calls):
+                calls.append((m, p))
+                raise e
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), mock.patch.object(kokpit, "api", api):
+                self.assertEqual(kokpit.permit(["-p", "p", "permit"], stdin=self.Stdin(json.dumps(hook))), 0)
+            self.assertEqual((out.getvalue(), calls), ("", [("POST", "/permits")]), e.code)
+        # local opt-in off, or KOKPIT_PERMITS=0: Kokpit hears nothing about it either
+        self.config(permits=False)
+        self.assertEqual(self.run_permit(hook)[2], [])
+        self.config()
+        with mock.patch.dict(os.environ, {"KOKPIT_PERMITS": "0"}):
+            self.assertEqual(self.run_permit(hook)[2], [])
+
+    def test_watcher_hint_for_a_project_that_never_decided(self):
+        p = os.path.join(kokpit.HOME, "stary.json")
+        with open(p, "w") as f:
+            json.dump({"url": "https://x.example", "token": "kk_" + "a" * 43}, f)
+        os.chmod(p, 0o600)
+        st = {}
+        h = kokpit.permits_hint("stary", st, now=1_000_000.0)
+        self.assertIn("NENÍ ROZHODNUTO", h)
+        self.assertIn("permits on", h)
+        self.assertIn("permits off", h)
+        self.assertEqual(st, {"permits_hint": 1_000_000.0})
+        self.assertIsNone(kokpit.permits_hint("stary", st, now=1_000_000.0 + 6 * 86400))   # once a week at most
+        self.assertIsNotNone(kokpit.permits_hint("stary", st, now=1_000_000.0 + 8 * 86400))
+        for decided in (True, False):                                                         # decided either way: never
+            self.config("novy", permits=decided)
+            self.assertIsNone(kokpit.permits_hint("novy", {}, now=1_000_000.0), decided)
+        self.assertIsNone(kokpit.permits_hint("chybi", {}, now=1_000_000.0))                 # no config: nothing to say
+        self.assertIsNone(kokpit.permits_hint("stary", {"permits_hint": "x"}, now=1_000_000.0))  # a broken state: never a crash
+        with mock.patch.dict(os.environ, {"KOKPIT_LANG": "en"}):
+            self.assertIn("NOT DECIDED", kokpit.permits_hint("stary", {}, now=1_000_000.0))
+
     def test_hook_says_nothing_when_off_or_not_for_it(self):
         self.config(permits=False)
         self.assertEqual(self.run_permit(self.hook())[0], "")
@@ -1961,7 +2152,8 @@ class PermitTest(unittest.TestCase):
         for raw in ["", "{", "[]", "null", json.dumps({**self.hook(), "hook_event_name": "PreToolUse"}), "x" * (kokpit.PERMIT_STDIN_MAX + 1)]:
             out, _, calls = self.run_permit(None, raw=raw)
             self.assertEqual((out, calls), ("", []), raw[:30])
-        out, _, calls = self.run_permit(self.hook(ti={"command": "sudo rm -rf /"}))
+        # not a prompt the hook understands (a tool name that is none): nothing
+        out, _, calls = self.run_permit(self.hook(tool="Bash; rm", ti={"command": "ls"}))
         self.assertEqual((out, calls), ("", []))
         # no project: nothing (no -p, no folder file, no watcher)
         out, _, calls = self.run_permit(self.hook(), argv=("permit",))

@@ -10,7 +10,7 @@ import { agentOf, agentVars } from "../agent.ts";
 
 export type PushKind = "decision" | "ask" | "msg" | "urgent" | "limit" | "permit";
 /** `title` only for "limit" (Kokpit words it: "Limit Claude vyčerpán · obnoví se v 18:00"). */
-export type PushEvent = { kind: PushKind; itemId: string; urgent?: boolean; title?: string };
+export type PushEvent = { kind: PushKind; itemId: string; urgent?: boolean; title?: string; terminal?: boolean };
 
 /** An item as it was before a session's write (null = it did not exist) and after it. */
 export type ItemChange = {
@@ -59,7 +59,8 @@ export function notification(project: { name: string; slug: string; agent?: stri
     if (e.kind === "msg") return { title: t("{project}: zpráva od {agent2}", { ...a, project: project.name }), url: `${base}/zpravy` };
     if (e.kind === "limit") return { title: e.title ?? t("Limit Claude vyčerpán"), url: `${base}/zpravy` };
     // a permission prompt of Claude Code: never the command or any part of it — the card on the page shows it
-    if (e.kind === "permit") return { title: t("{project}: {agent} čeká na povolení", { ...a, project: project.name }), url: base };
+    // (`terminal`: a prompt that can only be allowed at the computer — the page shows it with "Zamítnout" alone)
+    if (e.kind === "permit") return { title: e.terminal ? t("{project}: {agent} čeká v terminálu", { ...a, project: project.name }) : t("{project}: {agent} čeká na povolení", { ...a, project: project.name }), url: base };
     const title = e.kind !== "decision" ? t("{project}: spěchá", { project: project.name })
       : e.urgent ? t("{project}: nové rozhodnutí, spěchá", { project: project.name })
       : t("{project}: nové rozhodnutí", { project: project.name });

@@ -97,6 +97,11 @@ zapnutým agentem došel zhruba za 17 dní. Proto `src/lib/quiet.ts`:
 - Chyba cache, vypnutá cache nebo nic uloženého = stará cesta přes databázi. Na Vercelu se použije jen skutečná
   Runtime Cache (`platformCache()`), nikdy náhradní paměť instance, kterou by zápis jinde neprobudil.
 
+- **Stránka na pozadí** (záložka, na kterou se majitel nedívá, 17. 12. 2026): ptá se po 30 s jen `GET /novinky` —
+  jeden řetězec z cache (`newsStamp`: část „všichni“ + klíč `news`, který posune každé `wake`), žádná databáze. Počty
+  čte (`/novinky?cist=1`), jen když se řetězec pohnul, tedy když do databáze právě někdo psal. Záložka zapomenutá
+  přes noc tak databázi nebudí, a přesto se do minuty dozví o nové zprávě a rozbliká titulek (`docs/vzhled.md`).
+
 **Co to neřeší:** otevřená a viditelná stránka Kokpitu se ptá sama (nastavení práce a průběh po 15 s, zprávy,
 obnovení dat po minutě) — dokud se majitel dívá, databáze běží. A **zápis mimo Kokpit** (psql, skript nad databází)
 uvidí hlídač nejpozději za hodinu; po takovém zásahu stačí cokoli udělat ve stránce (každá akce budí).
@@ -127,9 +132,10 @@ Logo projektu ze souboru (stejné zpracování jako nahrání v Nastavení):
 
 ```bash
 DATABASE_URL_UNPOOLED='postgres://…' node scripts/set-logo.ts <projekt> /cesta/k/logu.png
+DATABASE_URL_UNPOOLED='postgres://…' node scripts/set-sound.ts /cesta/ke/zvuku.wav   # zvuk nové zprávy
 ```
 
-Nepoužívané obrázky (na které žádná položka neodkazuje, starší než den) se mažou samy při stažení položky; ručně:
+Nepoužívané obrázky (na které žádná položka neodkazuje, starší než den) se mažou samy při stažení položky a když by se nový obrázek nevešel do stropu; ručně:
 
 ```bash
 DATABASE_URL_UNPOOLED='postgres://…' node scripts/prune-assets.ts

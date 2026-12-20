@@ -391,6 +391,17 @@ E2E `e2e/verze.spec.ts` podvrhne `/verze` v prohlížeči (`page.route`) a vidit
   nižší světlá), klíč, název, priorita slovem, vpravo šipka do Jiry (nová karta). Klepnutí = detail (stav, priorita,
   „Otevřít v Jiře“, „Pull request“, poznámka, kdy se změnil). Do Teď ticket nepatří, leda s prioritou 2.
 
+## Karta Příspěvky (18. 12. 2026, majitel: „tab FB, kde budou všechny plánovaný příspěvky a čísla“)
+
+- Obecná karta pro kteroukoli síť (`kind: post`, `src/lib/posts.ts`, `Prispevky.tsx`). Skupiny Čeká na tvé schválení ·
+  Naplánované (nejbližší nahoře) · Zveřejněné (nejnovější nahoře), na počítači od 1100 px karty po dvou. Karta
+  příspěvku: náhled prvního obrázku (84 px, na mobilu 64; bez obrázku megafon), síť, kdy („zítra 12:00“), stav slovem
+  (čeká amber, zveřejněný zelený), název, první tři řádky textu, u zveřejněného až čtyři čísla. Čekající má vlevo
+  amber proužek a tlačítko „Schválit…“ (otevře rozhodnutí relace `schvaleni`); prošlý čas bez zveřejnění červený
+  proužek a štítek „čas už prošel“. Zveřejněný má „Otevřít příspěvek“ (nová karta). Klepnutí = detail: celý text,
+  obrázky, čísla a kdy změřena.
+- Počet na záložce = kolik čeká na schválení. Sledující a dosah v čase jsou v Číslech; karta na ně odkazuje dole.
+
 ## Zprávy k položce a sbalitelný levý panel (2. 12. 2026, zakladatel přes relaci jiného projektu)
 
 - **Detail kterékoli položky** (kromě záznamu) má dole „Napsat Claudovi k tomuhle“: nad polem vlákno — všechny zprávy
@@ -616,6 +627,24 @@ s povolenými oznámeními; jinde nic); service worker při příchodu pushe iko
 číslem. Ve Zprávách se při otevření nad první zprávu, která byla nová, vloží tenká linka „N nové“ (barva akcentu, bez
 výplně, jako WhatsApp); stránka odroluje tak, aby byla nahoře, a zprávy se označí za přečtené, až je vidět konec
 (do té doby čeká „↓ N nové“ u pole). Linka zůstane, dokud se vlákno neopustí.
+
+**Záložka volá** (17. 12. 2026, přání majitele: „když mi přijde zpráva na Kokpitu na desktopu, aby mi nahoře v tabu
+blikalo, že mám novou zprávu“). Když zpráva od relace nebo dotaz na povolení přijde ve chvíli, kdy se na Kokpit
+nedívá (jiná záložka, jiné okno — `document.visibilityState` není `visible` nebo okno nemá fokus), titulek záložky
+se po vteřině střídá mezi `(3) Kokpit` a krátkou výzvou — `● Nová zpráva`, u povolení `● Čeká na povolení` (ta má
+přednost: relace na ní stojí) — a ikona záložky dostane červenou tečku (nakreslenou do ikony na plátně; drží po
+celou dobu volání, nebliká, aby byla vidět i v úzké záložce a při zpomalených časovačích prohlížeče). Končí to
+návratem na stránku, nebo když si zprávu přečte jinde (počet klesne na nulu). Co přijde, když se dívá, jen zvedne
+číslo. Ve vzhledu Tabulka záložka nevolá nikdy (tváří se jako dokument). Pravidla jsou v `src/lib/tabcall.ts`
+(`tabCall`, test `test/unit/tabcall.test.ts`), stránková část v `UnreadBadge` (`App.tsx`).
+
+Aby se záložka na pozadí o zprávě vůbec dozvěděla, ptá se každých 30 s `GET /novinky` (prohlížeč časovače schované
+záložky zpomalí nejvýš na jednou za minutu): vrací jeden řetězec z Runtime Cache, který se pohne s každým zápisem
+relace i majitele (`newsStamp` v `src/lib/quiet.ts`) — **bez dotazu do databáze**, takže záložka otevřená přes noc
+ji nebudí (`docs/vyvoj.md`). Teprve když se řetězec pohne, přečte stránka počty (`GET /novinky?cist=1`: nepřečtené,
+čekající otázky, dotazy na povolení — stejná čísla jako dotazy viditelné stránky). Kde cache není, čte počty jednou
+za minutu; stejně tak dokud čeká dotaz na povolení (jeho hook databázi stejně budí a může skončit beze slova).
+Dotazy viditelné stránky (15 s, 3 s) na pozadí dál stojí. E2E `e2e/zalozka.spec.ts`.
 
 ## Průběh práce u zprávy (4. 12. 2026)
 

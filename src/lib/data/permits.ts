@@ -40,7 +40,7 @@ export async function remotePermitsOn(sql: Q): Promise<boolean> {
  * POST /api/v1/permits: a new request of the token's project (seen now). Refused while the owner's switch is off
  * (403 permits_off) and over PERMIT_PENDING_MAX live waiting ones (429 too_many_permits).
  */
-export async function createPermit(sql: Sql, projectId: string, raw: unknown): Promise<{ id: string; status: "pending" }> {
+export async function createPermit(sql: Sql, projectId: string, raw: unknown): Promise<{ id: string; status: "pending"; terminal: boolean }> {
   const v = validatePermit(raw);
   return sql.begin(async (tx) => {
     // one writer per project at a time, so the cap holds under concurrent hooks
@@ -51,13 +51,13 @@ export async function createPermit(sql: Sql, projectId: string, raw: unknown): P
       where project_id = ${projectId} and status = 'pending' and expires_at > now()
         and seen_at > now() - make_interval(secs => ${PERMIT_SEEN_SEC})`;
     if (Number(n) >= PERMIT_PENDING_MAX) throw new KokpitError(429, "too_many_permits", t("V projektu čeká už {n} žádostí o povolení — počkej na odpověď.", { n: PERMIT_PENDING_MAX }));
-    const [r] = await tx`insert into permit_requests (project_id, nonce, tool, summary, kind, expires_at)
-      select ${projectId}, ${v.nonce}, ${v.tool}, ${v.summary}, ${v.kind}, now() + make_interval(secs => ${PERMIT_TTL_SEC})
+    const [r] = await tx`insert into permit_requests (project_id, nonce, tool, summary, kind, terminal, expires_at)
+      select ${projectId}, ${v.nonce}, ${v.tool}, ${v.summary}, ${v.kind}, ${v.terminal}, now() + make_interval(secs => ${PERMIT_TTL_SEC})
       where (select remote_permits from settings where id = 1)
       returning id::text`;
     if (!r) throw new KokpitError(403, "permits_off", t("Povolování příkazů z Kokpitu je vypnuté (Nastavení). Zeptej se v terminálu."));
-    return { id: String(r.id), status: "pending" as const };
-  }) as Promise<{ id: string; status: "pending" }>;
+    return { id: String(r.id), status: "pending" as const, terminal: v.terminal !== null };
+  }) as Promise<{ id: string; status: "pending"; terminal: boolean }>;
 }
 
 /**
@@ -98,7 +98,7 @@ export async function withdrawPermit(sql: Sql, projectId: string, id: string): P
 
 /** For the owner's page: live requests waiting on an answer, of projects in Kokpit, only while the switch is on. */
 export async function listPermits(sql: Sql): Promise<PermitView[]> {
-  const rows = await sql`select r.id::text, r.project_id::text, r.tool, r.kind, r.summary, r.created_at
+  const rows = await sql`select r.id::text, r.project_id::text, r.tool, r.kind, r.summary, r.created_at, r.terminal
     from permit_requests r join projects p on p.id = r.project_id
     where r.status = 'pending' and r.expires_at > now() and p.archived_at is null
       and r.seen_at > now() - make_interval(secs => ${PERMIT_SEEN_SEC})
@@ -106,14 +106,15 @@ export async function listPermits(sql: Sql): Promise<PermitView[]> {
     order by r.created_at limit 50`;
   return rows.map((r) => ({
     id: String(r.id), projectId: String(r.project_id), tool: String(r.tool), kind: r.kind as PermitView["kind"], summary: String(r.summary),
-    createdAt: new Date(String(r.created_at)).toISOString(),
+    createdAt: new Date(String(r.created_at)).toISOString(), terminal: (r.terminal as PermitView["terminal"]) ?? null,
   }));
 }
 
 /**
  * The owner's answer (server action, signed-in session only). Takes only while the request is pending and live (its
  * hook asked within PERMIT_SEEN_SEC — someone still waits for the answer), its project is in Kokpit and the switch is
- * on — one UPDATE. Writes one log line (tool name only) and the audit.
+ * on — one UPDATE. A prompt kept for the terminal (`terminal`, migration 033) takes a deny only: an allow for it is
+ * refused here and by the table's own check. Writes one log line (tool name only) and the audit.
  * Returns whether it took.
  */
 export async function answerPermit(sql: Sql, id: string, answer: PermitAnswer, ip: string | null, actor: Actor = "martin"): Promise<boolean> {
@@ -122,6 +123,7 @@ export async function answerPermit(sql: Sql, id: string, answer: PermitAnswer, i
     const [r] = await tx`update permit_requests r set status = 'answered', answer = ${answer}, answered_at = now()
       where r.id = ${id} and r.status = 'pending' and r.expires_at > now()
         and r.seen_at > now() - make_interval(secs => ${PERMIT_SEEN_SEC})
+        and (r.terminal is null or ${answer} = 'deny')
         and (select remote_permits from settings where id = 1)
         and exists (select 1 from projects p where p.id = r.project_id and p.archived_at is null)
       returning r.project_id::text, r.tool`;

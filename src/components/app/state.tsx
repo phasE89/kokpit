@@ -8,6 +8,7 @@ import { createContext, startTransition, use, useCallback, useEffect, useMemo, u
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { addTodoAction, answerAction, answerIdeaAction, answerPermitAction, closeWaitingAction, deleteTodoAction, markVisitAction, editTodoAction, historyAction, ideasAction, itemFullAction, logAction, permitsAction, setTodoAction, setWorkSettingsAction, workSettingsAction, type Result } from "@/app/actions";
 import type { PermitAnswer, PermitView } from "@/lib/permits";
+import { heardNewest, unlockSound } from "./sound";
 import type { TrailEntry } from "@/lib/data/load";
 import { LAST_PROJECT_COOKIE, parseRoute, type Dashboard, type Item, type OverviewFeed, type Owner, type ProjectData, type Route, type Series, type Visit } from "@/lib/model";
 import { EMPTY_FEED } from "@/lib/overview";
@@ -108,6 +109,8 @@ type Ctx = {
   limitWarn: boolean;
   /** Push for a plain message from a session too (Settings → Upozornění; migration 029). */
   pushMessages: boolean;
+  /** The owner's own sound of a new message (Nastavení; migration 035), null = the built-in chime. */
+  soundHash: string | null;
   /** Přehled's small feed (Claude's latest messages, log lines, ideas awaiting review) — comes and refreshes with the page data. */
   feed: OverviewFeed;
   /** "Od tvé poslední návštěvy" (024) as the server counted it; undefined once Martin said "Mám přečteno" here. */
@@ -138,6 +141,8 @@ type Ctx = {
   /** Server time minus this device's time (ms), for how long a prompt has been waiting. */
   permitSkew: number;
   answerPermit: (p: PermitView, answer: PermitAnswer) => void;
+  /** An answered card goes away at once (a tap on it, or its ×) — it would leave by itself in a few seconds. */
+  dismissPermit: (id: string) => void;
 };
 
 /** A permission prompt on the page: waiting, being sent, answered (kept briefly), or refused by the server. */
@@ -145,7 +150,29 @@ export type PermitCard = PermitView & { state: "wait" | "sending" | PermitAnswer
 
 /** How often the page asks for new permission prompts while visible, and how long an answered card stays. */
 const PERMIT_POLL_MS = 3_000;
-const PERMIT_KEEP_MS = 10_000;
+/** A tab in the background: how often it asks whether anything was written (no database), and how often it reads the
+ *  counts itself where it cannot ask that (or while a permission prompt waits — its hook may end without a word). */
+const BACK_POLL_MS = 30_000;
+const BACK_READ_MS = 60_000;
+type BackCounts = { unread: Record<string, number>; asks: Record<string, number>; newest: string; unreadAt: string; permits: PermitView[]; now: string };
+const isCounts = (v: unknown): v is BackCounts => {
+  const o = v as Partial<BackCounts> | null;
+  return !!o && typeof o === "object" && !!o.unread && typeof o.unread === "object" && !!o.asks && typeof o.asks === "object"
+    && typeof o.newest === "string" && typeof o.unreadAt === "string" && Array.isArray(o.permits) && typeof o.now === "string";
+};
+/** A push notification reached this device (public/sw.js tells every open window): ask now, not at the next tick. */
+const onPush = (fn: () => void): (() => void) => {
+  const sw = typeof navigator !== "undefined" ? navigator.serviceWorker : undefined;
+  if (!sw) return () => {};
+  const on = (e: MessageEvent) => { if ((e.data as { type?: unknown } | null)?.type === "kokpit-push") fn(); };
+  sw.addEventListener("message", on);
+  return () => sw.removeEventListener("message", on);
+};
+/** An answered card stays just long enough to be read: it is only a confirmation, and on the phone it lies over the
+ *  thread (10 s until 17. 12. 2026 — the owner: "na mobilu jsem povolil a nemůžu to zmizet"). What he has to read
+ *  — nobody waits for the answer any more — stays longer. */
+const PERMIT_KEEP_MS = 4_000;
+const PERMIT_GONE_MS = 8_000;
 
 /** Cache key of an item's details: a new version of the item (Claude rewrote it) loads them again. */
 export const detailKey = (it: Pick<Item, "id" | "updatedAt">) => `${it.id}:${it.updatedAt}`;
@@ -236,6 +263,9 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
   // answered / sending / refused here: shown over the polled list until PERMIT_KEEP_MS after the answer
   const [permitLocal, setPermitLocal] = useState<Record<string, { view: PermitView; state: PermitCard["state"]; error?: string; until: number }>>({});
   const remotePermits = data.remotePermits !== false;
+  // the sound of a new message: the first tap or key on the page allows it, a poll that brings a newer message plays it
+  const soundHash = data.soundHash ?? null;
+  useEffect(() => unlockSound(soundHash), [soundHash]);
   // "Mám přečteno" tapped while this mark was shown: hidden until the page data brings a newer one
   const [visitRead, setVisitRead] = useState<string | null>(null);
   const [refreshing, startRefresh] = useTransition();
@@ -318,6 +348,20 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     return () => { document.removeEventListener("visibilitychange", onVis); document.removeEventListener("focusout", onLeave); clearInterval(iv); };
   }, [router, checkVersion]);
 
+  /** The counts a poll brought (asked at `asked`): what he has read since is read, whatever the (older) count says. */
+  const takeUnread = useCallback((r: { unread: Record<string, number>; asks: Record<string, number>; newest: string; unreadAt: string }, asked: number) => {
+    heardNewest(r.newest, soundHash);
+    const n = Object.fromEntries(Object.entries(r.unread).map(([pid, c]) => [pid, (readAt.current[pid] ?? 0) >= asked ? 0 : c]));
+    const at = r.unreadAt;
+    const asks = { ...r.asks };
+    for (const [pid, seen] of Object.entries(asksAt.current)) if (seen.t >= asked) { if (seen.n) asks[pid] = seen.n; else delete asks[pid]; }
+    setLiveUnread((cur) => (cur && cur.at === at ? cur : { at, n, asks }));
+  }, [soundHash]);
+  const takePermits = useCallback((list: PermitView[], now: string) => {
+    setPermitSkew(Date.parse(now) - Date.now());
+    setPermitList((cur) => (JSON.stringify(cur) === JSON.stringify(list) ? cur : list));
+  }, []);
+
   // Work settings switched on another device: one light question at once on coming back and every 15 s while visible
   // (the page data refreshes only every 2 minutes). The newer state wins — a poll never undoes a switch made here.
   useEffect(() => {
@@ -330,12 +374,7 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
       if (off || !r.ok) return;
       const got = r.work;
       const pr = r.progress;
-      // what he has read since this was asked is read, whatever the (older) count says
-      const n = Object.fromEntries(Object.entries(r.unread).map(([pid, c]) => [pid, (readAt.current[pid] ?? 0) >= asked ? 0 : c]));
-      const at = r.unreadAt;
-      const asks = { ...r.asks };
-      for (const [pid, seen] of Object.entries(asksAt.current)) if (seen.t >= asked) { if (seen.n) asks[pid] = seen.n; else delete asks[pid]; }
-      setLiveUnread((cur) => (cur && cur.at === at ? cur : { at, n, asks }));
+      takeUnread(r, asked);
       setProgress((cur) => (cur && JSON.stringify(cur) === JSON.stringify(pr) ? cur : pr));
       setWorkSeen((cur) => {
         const out = { ...cur };
@@ -347,8 +386,9 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     document.addEventListener("visibilitychange", onVis);
     const iv = setInterval(() => void ask(), 15_000);
     void ask(); // at once: progress under the messages shows without waiting for the first tick
-    return () => { off = true; document.removeEventListener("visibilitychange", onVis); clearInterval(iv); };
-  }, []);
+    const offPush = onPush(() => void ask());
+    return () => { off = true; offPush(); document.removeEventListener("visibilitychange", onVis); clearInterval(iv); };
+  }, [takeUnread]);
 
   // Permission prompts of Claude Code: a light question every 3 s while the page is visible (and at once on coming
   // back). A prompt has no deadline; the server lists it only while its hook still asks. Nothing while the switch is off.
@@ -362,8 +402,7 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
       try {
         const r = await permitsAction();
         if (off || !r.ok) return;
-        setPermitSkew(Date.parse(r.now) - Date.now());
-        setPermitList((cur) => (JSON.stringify(cur) === JSON.stringify(r.permits) ? cur : r.permits));
+        takePermits(r.permits, r.now);
       } catch { /* offline: the next tick asks again */ } finally { busy = false; }
     };
     const onVis = () => { if (document.visibilityState === "visible") void ask(); };
@@ -371,7 +410,51 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     const iv = setInterval(() => void ask(), PERMIT_POLL_MS);
     void ask();
     return () => { off = true; document.removeEventListener("visibilitychange", onVis); clearInterval(iv); };
-  }, [remotePermits]);
+  }, [remotePermits, takePermits]);
+
+  // The tab is in the background (he works in another tab or window): the polls above rest, and one light question
+  // every 30 s takes their place — `GET /novinky`, a string that moves with every write and costs no database query
+  // (src/lib/quiet.ts), so a tab left open for the night keeps a serverless database asleep. Only when it moved are
+  // the counts read (`?cist=1`); with them the tab calls for him by its title (`UnreadBadge` in App.tsx). Where that
+  // string cannot be asked, and while a permission prompt waits (its hook keeps the database awake anyway and may end
+  // without a word), the counts are read once a minute.
+  useEffect(() => {
+    let off = false;
+    let busy = false;
+    let stamp: string | null | undefined; // undefined = not asked since the tab went to the background
+    let read = 0;                         // when the counts were last read here
+    let waiting = 0;                      // permission prompts in that read
+    const get = async (url: string): Promise<unknown> => {
+      try {
+        const r = await fetch(url, { cache: "no-store", credentials: "same-origin", redirect: "manual" });
+        return r.ok && (r.headers.get("content-type") ?? "").includes("json") ? await r.json() : null;
+      } catch { return null; }
+    };
+    const tick = async () => {
+      if (off || busy || document.visibilityState === "visible") return;
+      busy = true;
+      try {
+        const s = (await get("/novinky")) as { stamp?: unknown } | null;
+        if (off || !s || (s.stamp !== null && typeof s.stamp !== "string")) return;
+        const seen = s.stamp;
+        const due = Date.now() - read >= BACK_READ_MS;
+        if (stamp !== undefined && !(seen !== null && seen !== stamp) && !((seen === null || waiting > 0) && due)) return;
+        const asked = Date.now();
+        const c = await get("/novinky?cist=1");
+        if (off || !isCounts(c)) return; // the next tick asks again: the stamp is taken only with its counts
+        stamp = seen;
+        read = asked;
+        waiting = c.permits.length;
+        takeUnread(c, asked);
+        takePermits(c.permits, c.now);
+      } finally { busy = false; }
+    };
+    const onVis = () => { if (document.visibilityState === "visible") stamp = undefined; else void tick(); };
+    document.addEventListener("visibilitychange", onVis);
+    const iv = setInterval(() => void tick(), BACK_POLL_MS);
+    const offPush = onPush(() => void tick());
+    return () => { off = true; offPush(); document.removeEventListener("visibilitychange", onVis); clearInterval(iv); };
+  }, [takeUnread, takePermits]);
   // answered cards leave after a few seconds
   const keepCount = Object.keys(permitLocal).length;
   useEffect(() => {
@@ -485,6 +568,7 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     usage: data.usage ?? null,
     limitWarn: !!data.limitWarn,
     pushMessages: data.pushMessages !== false,
+    soundHash,
     feed: data.overview ?? EMPTY_FEED,
     visit: data.visit && (visitRead === null || data.visit.mark !== visitRead) ? data.visit : undefined,
     markVisited: () => {
@@ -539,11 +623,18 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
           if (!r.ok && r.auth) { router.replace("/prihlaseni"); return; }
           if (!r.ok) keep("wait", r.error, 60_000);
           else if (r.took) { keep(answer); setPermitList((cur) => cur.filter((x) => x.id !== p.id)); }
-          else { keep("gone", r.message); setPermitList((cur) => cur.filter((x) => x.id !== p.id)); }
+          else { keep("gone", r.message, PERMIT_GONE_MS); setPermitList((cur) => cur.filter((x) => x.id !== p.id)); }
         })
         .catch(() => keep("wait", t("Spojení se serverem selhalo. Zkus to znovu."), 60_000))
         .finally(() => { writes.current--; });
     },
+    dismissPermit: (id) => setPermitLocal((cur) => {
+      const v = cur[id];
+      if (!v || v.state === "wait" || v.state === "sending") return cur; // only what was answered
+      const next = { ...cur };
+      delete next[id];
+      return next;
+    }),
     logs, history, full, detail,
     loadFull: (it) => {
       const k = detailKey(it);

@@ -123,7 +123,7 @@ test("nastavení: kam vede název a kam řádek; platí hned i po obnovení; pro
   await expect(nameSel).toHaveValue("ted");
   await expect(rowSel).toHaveValue("zpravy");
   // the tab bar's labels, in its order
-  expect(await nameSel.locator("option").allTextContents()).toEqual(["Teď", "Zprávy", "Úkoly", "Jira", "Plán", "Návrhy", "Čísla", "Termíny", "Stav", "Záznam"]);
+  expect(await nameSel.locator("option").allTextContents()).toEqual(["Teď", "Zprávy", "Úkoly", "Jira", "Příspěvky", "Plán", "Návrhy", "Čísla", "Termíny", "Stav", "Záznam"]);
   await nameSel.selectOption({ label: "Úkoly" });
   await rowSel.selectOption({ label: "Čísla" });
   // kept with the account (phone and computer agree)

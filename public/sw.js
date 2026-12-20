@@ -13,7 +13,10 @@ self.addEventListener("push", (e) => {
   const title = typeof d.title === "string" && d.title ? d.title.slice(0, 120) : "Kokpit";
   // the app icon gets a badge (a dot — the push carries no count; the page sets the exact number when it opens)
   const badge = self.navigator && typeof self.navigator.setAppBadge === "function" ? self.navigator.setAppBadge().catch(() => {}) : Promise.resolve();
-  e.waitUntil(Promise.all([badge, self.registration.showNotification(title, {
+  // an open window (a tab in the background) reads its counts at once: it blinks and sounds with the notification
+  const tell = self.clients.matchAll({ type: "window", includeUncontrolled: true })
+    .then((wins) => { for (const w of wins) w.postMessage({ type: "kokpit-push" }); }).catch(() => {});
+  e.waitUntil(Promise.all([badge, tell, self.registration.showNotification(title, {
     tag: typeof d.tag === "string" ? d.tag.slice(0, 64) : undefined,
     renotify: typeof d.tag === "string",
     icon: "/icon-192.png",

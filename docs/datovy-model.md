@@ -10,7 +10,7 @@ dvoupísmenný `flag` dostane kreslenou vlajku; prázdné = projekt bez oblastí
 `[{label, href}]` (jen `https://` nebo vlastní cesta), `primary_metric` (číslo v Přehledu), `token_hash`
 (sha256 tokenu, token sám se neukládá), `token_hint` (poslední 4 znaky), `heartbeat_at` (známka života relace),
 `archived_at`, `work_model` / `work_effort` / `work_settings_at` (nastavení práce projektu — čím relace zadává práci pomocníkům; trvalý stav, `null` = auto; migrace `013`), `push` (upozornění, `docs/upozorneni.md`), `now_tickets` (panel Jira na Teď, výchozí vypnuto; migrace `009`), `tabs` text[] — karty, které projekt ukazuje (Martinova
-volba v Nastavení nebo volba relace při prvním nastavení, `PATCH /api/v1/project`; `null` = výchozí: všechny kromě Jiry, Jira jen s otevřenými tickety; Teď vždy; migrace `008`).
+volba v Nastavení nebo volba relace při prvním nastavení, `PATCH /api/v1/project`; `null` = výchozí: všechny kromě Jiry a Příspěvků, Jira jen s otevřenými tickety, Příspěvky jen s příspěvkem, který není stažený; Teď vždy; migrace `008`, `034`).
 
 `setup_done_at` timestamptz (migrace `026`) — **první nastavení** projektu jeho relací (ikona, karty, první stav),
 čte se proti současnému času, žádný plánovač (`setupOf` v `src/lib/model.ts`):
@@ -38,7 +38,7 @@ Heartbeat bez klíče hodnotu nemění.
 
 | sloupec | význam |
 |---|---|
-| `kind` | `decision` · `idea` · `todo` · `plan` · `event` · `tile` · `log` · `msg` · `ticket` |
+| `kind` | `decision` · `idea` · `todo` · `plan` · `event` · `tile` · `log` · `msg` · `ticket` · `post` |
 | `key` | stálý klíč v rámci projektu (unikátní `(project_id, key)`), relace podle něj dělá upsert; Martinovy úkoly dostanou `m-…` |
 | `owner` | `martin` / `claude`; u `todo` povinné |
 | `area` | kód oblasti projektu nebo null (celý projekt) |
@@ -71,6 +71,11 @@ je nezmění; když rozhodnutí nebo návrh ztratí odpověď, ztratí i `model`
   `other`; první `tone: "primary"` je hlavní tlačítko v řádku, `danger` červený obrys.
 - **ticket** `{jira: "WEB-1234", stav: rozdelane|review|moje|volne, priorita?: ≤ 30, odkaz?: https ≤ 500, poznamka?: ≤ 4 000,
   pr?: https, zmeneno?: YYYY-MM-DD[Thh:mm…]}` — stavy `open`/`done`/`dropped` (zavřený z karty Jira zmizí); migrace `008_tickets_tabs.sql`.
+- **post** (příspěvek na sociální síť, karta Příspěvky) `{stav: navrh|ceka|naplanovano|zverejneno, sit?: ≤ 30, text?: ≤ 5 000,
+  obrazky?: [{popis, asset}] ≤ 6, cas?: HH:MM, odkaz?: https, schvaleni?: klíč rozhodnutí, cisla?: [{label, value, note?}] ≤ 6,
+  zmereno?: YYYY-MM-DD[Thh:mm…], poznamka?: ≤ 1 000}` + `due` = den — stavy `open`/`done`/`dropped`; do Teď ani do
+  upozornění nejde (schválení je rozhodnutí `schvaleni`); v prvním načtení text zkrácený na 600 znaků (`_textCut`);
+  migrace `034_posts.sql` (18. 12. 2026).
 - **idea** `{skore?: 1–10, pracnost?: "S"|"S–M"|"M"|"L"… (≤ 12 znaků), prinos?: věta ≤ 300, oddily?: [{nadpis ≤ 80, text ≤ 6 000}] ≤ 12,
   cisla?: [{label, value, note?}] ≤ 8, metrika?: {label, ted, cil}, obrazky?: [{popis, asset}] ≤ 6, stav_poznamka?, souvisi?, volby?: {udelat?, pozdeji?, nedelat?} (popisky tlačítek, 1–24 znaků), stitek?: 1–24 znaků}` —
   `text` oddílu: odstavce oddělené prázdným řádkem, odrážky `- `, číslování `1. `, `**tučně**`; žádné HTML (stránka nic
@@ -134,6 +139,8 @@ denní přírůstky (přírůstek dne = hodnota dne − hodnota předchozího dn
   `src/lib/appearance.ts`); chybějící klíč = zatím nezvoleno. `menuName` / `menuRow` = karta (`TABS`), kterou v levém
   panelu otevře klepnutí na název projektu / jinam do jeho řádku (výchozí `ted` / `zpravy`); server přijme jen známou
   kartu, neznámou uloženou hodnotu při čtení zahodí. Bez migrace (klíče JSON).
+- `settings.sound`, `sound_type`, `sound_hash` (migrace `035`) — majitelův vlastní zvuk nové zprávy (≤ 1 MB), `null` = výchozí
+  tóny; `docs/upozorneni.md`.
 - `settings.session_epoch` — „odhlásit všude“ ho zvýší; cookie nese epochu, server ji porovnává.
 - `settings.totp_secret`, `totp_pending`, `totp_on_at`, `totp_last_step` a tabulka `second_factor_codes (code_hash,
   used_at)` (migrace `030`) — druhý faktor při přihlášení: zašifrované tajemství aplikace, poslední přijatý krok,
@@ -198,7 +205,7 @@ vyřídil majitel, ne Claude (blok „Od tvé poslední návštěvy“ ho mezi �
 
 Jeden řádek na projekt: `body` jsonb (přehled karty Čísla, ≤ 256 kB, jen součty), `updated_at`. Přepisuje se celý.
 
-## `permit_requests` (migrace `022`, `023`)
+## `permit_requests` (migrace `022`, `023`, `033`)
 
 Otázky Claude Code „smí se spustit …?“ poslané hookem `kokpit.py permit`: `project_id`, `nonce` (klientovo náhodné,
 vrací se zpátky), `tool`, `summary` (co majitel vidí, ≤ 8 000 znaků, prostý text), `kind` `command`/`edit`/`other`,
@@ -207,3 +214,5 @@ vrací se zpátky), `tool`, `summary` (co majitel vidí, ≤ 8 000 znaků, prost
 na ni odpovědět), `expires_at` (od 023 jen pojistka +7 dní; dřív +120 s), `answered_at`, `consumed_at`. Index
 `(project_id, status)`. Řádky starší 7 dní se mažou při další žádosti projektu. `settings.remote_permits` (výchozí `true`) = přepínač v Nastavení;
 `connect_requests.permits` = zaškrtávátko při potvrzení připojení (jde klientovi v odpovědi `poll`).
+`terminal` (033, jinak `null`): dotaz, který smí povolit jen terminál, a proč — `secret`/`hidden`/`long`/`sensitive`/
+`local`/`rm`/`other`; taková žádost jde z Kokpitu jen zamítnout (`check`: s `terminal` nikdy `answer = 'allow'`).

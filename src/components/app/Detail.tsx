@@ -30,6 +30,7 @@ import { dateBig, dayDiff, dayLong, dayShort, dow, plusDays, pragueDay, pragueTi
 import { czTypo, num, signed } from "@/lib/text";
 import { safeHref, safeHttps } from "@/lib/safe";
 import { STAV_LABEL, priorityTone } from "@/lib/tickets";
+import { PostBody } from "./Prispevky";
 import { weekStrip, type Pasma, type Week } from "@/lib/pasma";
 import { getLang, t, tk } from "@/lib/i18n";
 import { FAST_MS, waitsFresh } from "@/lib/msgread";
@@ -75,7 +76,7 @@ function Shell({ kicker, title, children, footer }: { kicker: ReactNode; title: 
   );
 }
 
-const TAB_OF: Record<string, Tab> = { decision: "ted", todo: "ukoly", event: "terminy", tile: "stav", log: "zaznam", plan: "plan", idea: "navrhy", ticket: "jira" };
+const TAB_OF: Record<string, Tab> = { decision: "ted", todo: "ukoly", event: "terminy", tile: "stav", log: "zaznam", plan: "plan", idea: "navrhy", ticket: "jira", post: "prispevky" };
 
 /** "Otevřít v projektu Výletník · Termíny →" — the only way in a detail that goes somewhere, and it says where. */
 function OpenInProject({ p, tab }: { p: ProjectData; tab: Tab }) {
@@ -215,6 +216,7 @@ function ItemDetail({ id }: { id: string }) {
       {(it.kind === "todo" || it.kind === "event") && <TaskBody it={it} loaded={loaded} />}
       {it.kind === "tile" && <TileBody it={it} />}
       {it.kind === "ticket" && <TicketBody it={it} />}
+      {it.kind === "post" && <PostBody it={it} items={items} />}
       {it.kind === "log" && it.result && <p className="dp-text">{czTypo(it.result)}</p>}
       {loaded && <Structured body={got.item.body} />}
       {!loaded && got !== "error" && it.kind !== "idea" && !!(it.body._more || it.body._detail || it.body._noteCut) && <div className="skeleton" style={{ height: 90, marginTop: 14 }} aria-label={t("Načítám podrobnosti")} />}

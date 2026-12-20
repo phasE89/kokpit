@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   generation, generationAll, keepBeat, keepPending, keepUsage, liveBeats, liveUsage, quietBeat, quietOn, quietPending, quietUsage,
-  resetQuietMemo, setQuietCache, toTheHour, wake, wakeAll, type QuietCache,
+  newsStamp, resetQuietMemo, setQuietCache, toTheHour, wake, wakeAll, type QuietCache,
 } from "../../src/lib/quiet.ts";
 
 type Entry = { value: string; tags: string[]; ttl?: number };
@@ -45,6 +45,34 @@ test("quiet: off = every question goes to the database and nothing throws", asyn
   assert.equal(await quietUsage(A, {}, new Date().toISOString()), null);
   assert.deepEqual([...(await liveBeats([{ id: PA, heartbeatAt: "2026-12-12T10:00:00Z" }]))], []);
   assert.equal(await liveUsage(), null);
+});
+
+test("quiet news: the stamp a background tab asks about moves with every write, an agent's or the owner's — and with nothing else", async () => {
+  setQuietCache(null);
+  assert.equal(await newsStamp(), null, "no cache: the page asks the database itself");
+  const f = fake();
+  setQuietCache(f.cache, 20);
+  const s0 = await newsStamp();
+  assert.equal(s0, "|", "nothing written yet");
+  assert.equal(await newsStamp(), s0);
+  await wake(PA);
+  const s1 = await newsStamp();
+  assert.notEqual(s1, s0);
+  await wake(PB);
+  const s2 = await newsStamp();
+  assert.notEqual(s2, s1, "any project");
+  await wakeAll(); // the owner read the message on the phone: the tab on the computer stops calling for him
+  const s3 = await newsStamp();
+  assert.notEqual(s3, s2);
+  // what an idle watcher does moves nothing
+  await keepPending(A, PA, "{}", await generation(PA));
+  await quietPending(A);
+  await keepBeat(A, PA, "Claude", await generation(PA));
+  await quietBeat(A, "Claude");
+  await wait(60); // the repeated wake of above is over
+  assert.equal(await newsStamp(), s3);
+  // nothing of a project or a token is in it
+  assert.ok(!s3!.includes(PA) && !s3!.includes("aaaa"));
 });
 
 test("quiet pending: the last answer is repeated until something is written for the project", async () => {
