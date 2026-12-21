@@ -117,7 +117,7 @@ export const MESSAGES: Record<string, string> = {
   "Spotřeba Claude": "Claude usage",
   "Spotřeba Claude — podrobnosti": "Claude usage — details",
   "Spotřeba AI — podrobnosti": "AI usage — details",
-  "Využito": "Used",
+  "Využito za týden": "Used this week",
   "{group} v {tool}": "{group} in {tool}",
   "{n}× obnovení limitu zdarma k dispozici": "{n}× free limit reset available",
   "{n} obnovení limitu zdarma|{n} obnovení limitu zdarma|{n} obnovení limitu zdarma": "{n} free limit reset|{n} free limit resets",

@@ -237,13 +237,13 @@
 :root[data-look="tabulka"] .usage-status .t-warn .usage-txt { color: var(--amber-text); font-weight: 600; }
 :root[data-look="tabulka"] .usage-status .t-bad .usage-txt { color: var(--red-text); font-weight: 600; }
 :root[data-look="tabulka"] .usage-status.stale .usage-bar > span { background: #b8b8b8; }
-:root[data-look="tabulka"] .usage-status .ut { display: flex; align-items: center; gap: 6px; }
-:root[data-look="tabulka"] .usage-status :is(.ut-h, .ut-back, .ut-strip) { display: none; }
-:root[data-look="tabulka"] .usage-status .ut-name { line-height: normal; margin-left: 6px; font-size: 12px; font-weight: 600; color: #333; }
-:root[data-look="tabulka"] .usage-status .ut-pct { font-size: 12px; font-weight: 400; color: #333; }
-:root[data-look="tabulka"] .usage-status .ut-cell.t-warn .ut-pct { color: var(--amber-text); font-weight: 600; }
-:root[data-look="tabulka"] .usage-status .ut-cell.t-bad .ut-pct { color: var(--red-text); font-weight: 600; }
-:root[data-look="tabulka"] .usage-status .ut-cell.stale .ut-pct { color: #8a8a8a; }
+:root[data-look="tabulka"] .usage-status .usage.named :is(.usage-pct, .usage-txt) { margin: 0; font-size: 12px; color: #333; }
+:root[data-look="tabulka"] .usage-status .usage.named .usage-txt { font-weight: 600; }
+:root[data-look="tabulka"] .usage-status .usage.named .t-warn .usage-pct { color: var(--amber-text); font-weight: 600; }
+:root[data-look="tabulka"] .usage-status .usage.named .t-bad .usage-pct { color: var(--red-text); font-weight: 600; }
+:root[data-look="tabulka"] .usage-status .usage.named .stale .usage-pct { color: #8a8a8a; }
+:root[data-look="tabulka"] .usage-status .usage.named .stale .usage-bar > span { background: #b8b8b8; }
+:root[data-look="tabulka"] .usage-status .usage-back { display: none; }
 
 /* ----- the page: a sheet ------------------------------------------------------------------------------------- */
 @media (min-width: 1024px) {

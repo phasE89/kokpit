@@ -198,7 +198,7 @@ test("spotřeba Claude: po přepnutí účtu e-mail místo „účet 2“, podro
   await db((sql) => sql`update settings set claude_usage = null where id = 1`);
 });
 
-test("spotřeba Codex a Antigravity: tabulka Claude / Codex / Gemini se sloupci 5 h a týden, podrobnosti po nástrojích; sbalený proužek má pruh na řádek", async ({ page, request }) => {
+test("spotřeba Codex a Antigravity: tři lišty Claude / Codex / Gemini za týden, podrobnosti po nástrojích; sbalený proužek má pruh na nástroj", async ({ page, request }) => {
   await login(page);
   await db((sql) => sql`update settings set claude_usage = null where id = 1`);
   const token = await projectToken();
@@ -216,18 +216,19 @@ test("spotřeba Codex a Antigravity: tabulka Claude / Codex / Gemini se sloupci 
   const rail = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace]") : page.locator("aside.rail");
   const u = rail.locator(".usage");
   await expect(u).toHaveClass(/named/);
-  // the columns are headed once; three rows, numbers only; Antigravity is "Gemini", its other group only in the detail
-  await expect(u.locator(".ut-h")).toHaveText(["Využito", "5 h", "týden"]);
-  await expect(u.locator(".ut-name")).toHaveText(["Claude", "Codex", "Gemini"]);
-  await expect(u.locator(".ut-cell")).toHaveText([/42\s%/, /83\s%/, "–", /12\s%/, /28\s%/, /61\s%/]);
-  await expect(u.locator(".ut-cell").nth(1)).toHaveClass(/t-warn/);
+  // a bar per tool for its week; Antigravity is "Gemini", 5 h and its other group only in the detail
+  await expect(u.locator(".usage-txt")).toHaveText(["Claude", "Codex", "Gemini"]);
+  await expect(u.locator(".usage-pct")).toHaveText([/83\s%/, /12\s%/, /61\s%/]);
+  await expect(u.locator(".usage-line").first()).toHaveClass(/t-warn/);
+  await expect(u.locator(".usage-btn .usage-bar")).toHaveCount(3);
+  await expect(u.locator(".usage-note")).toHaveText("Využito za týden");
   await expect(u.locator(".usage-btn")).not.toContainText(EMAIL);
   await expect(u.locator(".usage-btn")).not.toContainText("Antigravity");
-  const rb = (await rail.boundingBox())!;
-  const tb = (await u.locator(".ut").boundingBox())!;
-  expect(tb.x + tb.width).toBeLessThanOrEqual(rb.x + rb.width);
-  expect(tb.height).toBeLessThan(isPhone(page) ? 110 : 100);
   if (process.env.E2E_SHOTS) await u.screenshot({ path: `${process.env.E2E_SHOTS}/spotreba-codex-${isPhone(page) ? "telefon" : "pocitac"}-${process.env.E2E_LOOK ?? "vychozi"}.png` });
+  const rb = (await rail.boundingBox())!;
+  const tb = (await u.locator(".usage-btn").boundingBox())!;
+  expect(tb.x + tb.width).toBeLessThanOrEqual(rb.x + rb.width);
+  expect(tb.height).toBeLessThan(isPhone(page) ? 160 : 150);
 
   await u.locator(".usage-btn").click();
   const detail = page.locator(".usage-detail");
@@ -247,8 +248,8 @@ test("spotřeba Codex a Antigravity: tabulka Claude / Codex / Gemini se sloupci 
   } else {
     await page.keyboard.press("Escape");
     await rail.getByRole("button", { name: "Sbalit levý panel" }).click();
-    await expect(u.locator(".ut-sbar")).toHaveCount(3);
-    await expect(u.locator(".ut-sbar").first()).toBeVisible();
+    await expect(u.locator(".usage-btn .usage-bar")).toHaveCount(3);
+    await expect(u.locator(".usage-btn .usage-bar").first()).toBeVisible();
     await expect(u.locator(".usage-btn")).toHaveAttribute("title", /Codex · Týdenní limit: 12\s%/);
     await rail.getByRole("button", { name: "Rozbalit levý panel" }).click();
     await expect(page.locator("html")).not.toHaveAttribute("data-rail", /./);
@@ -266,8 +267,8 @@ test("spotřeba bez Claude: počítač jen s Codexem ukáže tabulku jen s Codex
   if (isPhone(page)) await page.locator(".topbar .switcher").click();
   const rail = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace]") : page.locator("aside.rail");
   const u = rail.locator(".usage");
-  await expect(u.locator(".ut-name")).toHaveText(["Codex"]);
-  await expect(u.locator(".ut-cell")).toHaveText([/81\s%/, /30\s%/]);
+  await expect(u.locator(".usage-txt")).toHaveText(["Codex"]);
+  await expect(u.locator(".usage-pct")).toHaveText([/30\s%/]);
   await u.locator(".usage-btn").click();
   await expect(page.locator(".usage-detail .ud-tool")).toHaveCount(1);
   await expect(page.locator(".usage-detail .ud-head")).toHaveText(/Codex\s*Plus/);

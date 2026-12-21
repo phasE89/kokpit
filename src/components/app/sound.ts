@@ -4,7 +4,7 @@
  * in the background. Until then (a page just opened and not touched) the browser may keep it silent — nothing to do.
  */
 import { useSyncExternalStore } from "react";
-import { soundDue, soundOn, type Sound } from "@/lib/sound";
+import { SOUND_STALE_MS, soundDue, soundOn, soundTurn, type Sound } from "@/lib/sound";
 
 const CHOICE = "kokpit-sound";
 const PLAYED = "kokpit-sound-played";
@@ -76,22 +76,41 @@ const hush = (until: number) => {
   try { localStorage.setItem(QUIET_KEY, String(until)); } catch { /* as above */ }
 };
 
-/** Plays a sound; `always` = the switch's sample, which comes even right after another. */
-export async function playSound({ hash, tone }: Sound, always = false): Promise<void> {
-  if (!always && Date.now() < quietTill()) return;
+/** The sound this page asked last while it is quiet: its priority, and its source once it plays (to stop it). */
+let active: { id: number; prio: number; src: AudioBufferSourceNode | null } | null = null;
+let seq = 0;
+
+/**
+ * Plays a sound; `always` = the switch's sample, which comes even right after another. `prio` 2 = something waits on
+ * him ("more work"), which wins over a message (1): see `soundTurn`.
+ */
+export async function playSound({ hash, tone }: Sound, always = false, prio = 1): Promise<void> {
+  const asked = Date.now();
+  if (!always) {
+    const turn = soundTurn(asked, quietTill(), active && asked < quietUntil ? active.prio : null, prio);
+    if (turn === "skip") return;
+    if (turn === "preempt" && active?.src) { try { active.src.stop(); } catch { /* already ended */ } }
+  }
   const c = audio();
   if (!c) return;
+  const id = ++seq;
+  if (!always) active = { id, prio, src: null };
+  const mine = () => always || active?.id === id;
   // taken at once, before the file loads: a second sound asked meanwhile is already quiet
   if (!always) hush(Date.now() + SOUND_GAP_MS);
   const buf = hash ? await load(c, hash) : null;
   // a page nobody has touched yet: resume() stays pending until a tap — the sound must not come then, long after
+  const waitFrom = Date.now();
   if (c.state !== "running") await Promise.race([c.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1000))]);
-  if (c.state !== "running") return;
+  if (c.state !== "running" || !mine()) return;
+  // the wait spanned a sleep (phone app in the background): old news, and it would come together with the next one
+  if (!always && Date.now() - waitFrom > SOUND_STALE_MS) return;
   if (!buf) { TONES[tone](c); return; }
   if (!always) hush(Date.now() + Math.max(SOUND_GAP_MS, buf.duration * 1000 + 1000));
   const s = c.createBufferSource();
   s.buffer = buf;
   s.connect(c.destination);
+  if (!always && active?.id === id) active.src = s;
   s.start();
 }
 
@@ -139,11 +158,11 @@ function news(kind: "msg" | "ask" | "permit", at: string, hash: string | null): 
 /** A poll brought the times of the newest message and of the newest thing that waits on him: one sound, the latter's first. */
 export function heardNewest(msg: string, ask: string, hash: string | null, askSound: Sound): void {
   const m = news("msg", msg, hash);
-  if (news("ask", ask, hash)) void playSound(askSound);
+  if (news("ask", ask, hash)) void playSound(askSound, false, 2);
   else if (m) void playSound({ tone: "cink", hash });
 }
 
 /** The permission prompts that wait now (their times): a new one sounds as something that waits on him. */
 export function heardPermits(times: string[], hash: string | null, askSound: Sound): void {
-  if (news("permit", times.reduce((a, b) => (b > a ? b : a), ""), hash)) void playSound(askSound);
+  if (news("permit", times.reduce((a, b) => (b > a ? b : a), ""), hash)) void playSound(askSound, false, 2);
 }

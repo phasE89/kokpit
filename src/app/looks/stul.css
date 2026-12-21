@@ -275,9 +275,12 @@
   }
   :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-more { position: absolute; right: 0; bottom: 0; color: var(--shell-mut); }
   :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-note { display: none; }
-  /* with Codex / Antigravity the meter is a small table instead of the two dials: engraved serif on the leather */
-  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage.named .usage-btn { padding: 4px 8px 6px; }
-  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .ut :is(.ut-name, .ut-pct) { font-family: var(--serif); font-size: 14px; }
+  /* with Codex / Antigravity: a smaller dial per tool (two or three side by side) for its week, the name and percent under each */
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail.named .usage-btn { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: 4px; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail.named .usage-bar { width: 70px; height: 70px; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail.named .usage-bar::before { top: 12px; height: 25px; transform-origin: 1px 23px; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail.named .usage-txt { font-size: 14px; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail.named :is(.usage-pct, .usage-back) { margin: 0; font-family: var(--serif); font-size: 12.5px; font-weight: 500; color: var(--shell-mut); }
 }
 @keyframes stul-needle { from { transform: rotate(-135deg); } }
 

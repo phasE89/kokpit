@@ -453,18 +453,17 @@ E2E `e2e/verze.spec.ts` podvrhne `/verze` v prohlížeči (`page.route`) a vidit
   přepnutí účtu; dlouhý e-mail se zkrátí „…“ a panel 264 px nikdy nepřeteče. Údaj starší než 20 minut zešedne
   a dostane „před 35 min“ (za e-mailem, ten se zkracuje první); okno, které se mezitím obnovilo, ukáže „–“ místo starého
   procenta. Když žádný údaj není, není tam nic. Sbalený ukazatel zůstává takhle malý — víc se do něj nedává.
-  **Více nástrojů = prostá tabulka** (21. 12. 2026): přijde-li i spotřeba Codexu nebo Antigravity (`others`),
-  ukazatel je tabulka se sloupci „5 h“ a „týden“ nadepsanými jednou („Využito“ a šipka vlevo nahoře) a řádkem 22 px
-  na nástroj: Claude, Codex, Gemini (= Antigravity, jen jeho vlastní skupina modelů). Jen čísla 13 px tabulkovými
-  číslicemi, od 80 % amber, od 95 % červeně; okno, které nástroj nemá, „–“; při 100 % pod číslem čas obnovení
-  („20:09“, „čt 18:39“). E-mail, časy obnovení a stáří údaje jsou v bublině a v podrobnostech; starý údaj zešedne
-  jen u svého nástroje. Majitel dvě bohatší verze odmítl (nejdřív jméno nad pruhy na okno — „není kompaktní“; pak
-  tabulka s pruhy, podřádky skupin Antigravity a e-mailem — „hrozně nepřehledný, proč tam je víckrát Claude, stačí
-  jen Gemini“). Claude/GPT počítané v Antigravity se neukazují nikde. Sbalený proužek: jedna malá čára na řádek
-  (nejvyšší okno). Noční stůl: tabulka místo ciferníků, patkovým písmem. Tabulka (vzhled): ve stavovém řádku jména
-  a procenta. Bez dalších nástrojů zůstává vše jako dřív. V podrobnostech je pod Claude oddíl na nástroj: „Codex
-  Pro Lite“ s řádkem na okno a „↻ 1× obnovení limitu zdarma k dispozici“, „Gemini“ s 5hodinovým a týdenním limitem,
-  každý se svým „Změřeno před …“.
+  **Více nástrojů = lišta na nástroj za týden** (21. 12. 2026): přijde-li i spotřeba Codexu nebo Antigravity
+  (`others`, Antigravity se jmenuje „Gemini“ a jen jeho vlastní skupina modelů), ukazatel má lištu na nástroj:
+  jméno vlevo, procenta týdenního okna vpravo, pod nimi pruh, od 80 % amber, od 95 % červeně; nástroj bez týdenního
+  okna ukáže to své. Pod lištami „Využito za týden“ a šipka. Při 100 % je vedle jména čas obnovení. 5 h, účet, časy
+  obnovení a stáří údaje jsou v podrobnostech; starý údaj zešedne jen u svého nástroje. Majitel odmítl tři bohatší
+  verze: jméno nad pruhy na každé okno („není kompaktní“), tabulku s pruhy, podřádky a e-mailem („hrozně
+  nepřehledný“) a tabulku 5 h / týden bez lišt („jen týdenní spotřebu s lištou, jak předtím, 3 lišty pod sebou“).
+  Sbalený proužek: svislá čárka na nástroj. Noční stůl: menší ciferník na nástroj vedle sebe. Tabulka (vzhled):
+  ve stavovém řádku jméno, pruh a procenta. Bez dalších nástrojů zůstává vše jako dřív. V podrobnostech je pod
+  Claude oddíl na nástroj: „Codex Pro Lite“ s řádkem na okno a „↻ 1× obnovení limitu zdarma k dispozici“, „Gemini“
+  s 5hodinovým a týdenním limitem, každý se svým „Změřeno před …“.
   **Podrobnosti** (klepnutí, klik, Enter; stránka spotřeby na claude.ai v malém): nadpis „Spotřeba Claude“, řádek na
   limit — „5 h“, „Týden · všechny modely“, pak limity po modelech „Týden · Fable“ (z `limits`; limit všech modelů, který
   jen opakuje horní údaj, se nevypisuje) — vlevo jméno (dlouhé se zkrátí „…“), vpravo procento / „vyčerpáno“ v tónu,

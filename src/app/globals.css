@@ -2174,24 +2174,18 @@ dialog.browse::backdrop { background: #0d0f14; }
 .usage-acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .usage-ago { flex: none; }
 .usage.stale .usage-line { --u-fill: oklch(0.6 0.015 265); --u-text: oklch(0.66 0.015 265); }
-/* Claude with other tools (Codex, Antigravity as "Gemini"): a plain table — "5 h" and "týden" headed once, a row
-   per tool, numbers only, coloured from 80 % (amber) and 95 % (red); at 100 % the time it comes back under the
-   number. Account, reset times and Antigravity's other model group are in the detail (owner 21. 12. 2026: the busier
-   version with bars, sub-rows and the e-mail was "hrozně nepřehledný"). An old figure greys only its tool. */
-.usage.named .usage-btn { display: block; padding: 6px 10px 8px; }
-.ut { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px; column-gap: 8px; row-gap: 2px; align-items: baseline; }
-.ut-h { display: flex; align-items: center; justify-content: flex-end; height: 22px; font-size: 11.5px; font-weight: 500; color: var(--shell-mut); }
-.ut-h.ut-first { justify-content: flex-start; gap: 3px; }
-.ut-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; line-height: 22px; color: var(--shell-ink); }
-.ut-cell { display: grid; justify-items: end; --u-text: var(--shell-ink); }
-.ut-cell.t-warn { --u-text: oklch(0.83 0.13 80); }
-.ut-cell.t-bad { --u-text: oklch(0.78 0.13 25); }
-.ut-cell.none { color: var(--shell-mut); font-size: 13px; line-height: 22px; }
-.ut-pct { font-size: 13px; font-weight: 600; line-height: 22px; color: var(--u-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ut-back { margin-top: -3px; font-size: 11px; line-height: 14px; color: var(--u-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ut-name.stale { color: var(--shell-mut); }
-.ut-cell.stale { --u-text: oklch(0.66 0.015 265); }
-.ut-strip { display: none; }
+/* Claude with other tools (Codex, Antigravity as "Gemini"): a bar per tool for its week — name left, percent right,
+   coloured from 80 % (amber) and 95 % (red) — like Claude's own two lines (owner 21. 12. 2026). An old figure greys
+   only its tool; 5 h, account and reset times are in the detail. */
+.usage.named .usage-btn { gap: 8px; }
+.usage.named .usage-txt { color: var(--shell-ink); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.usage-pct { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--u-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usage.named .usage-line { --u-text: var(--shell-ink); }
+.usage.named .usage-line.t-warn { --u-text: oklch(0.83 0.13 80); }
+.usage.named .usage-line.t-bad { --u-text: oklch(0.78 0.13 25); }
+.usage-back { font-size: 11.5px; color: var(--u-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usage-line.stale { --u-fill: oklch(0.6 0.015 265); --u-text: oklch(0.66 0.015 265); }
+.usage.named .usage-line.stale .usage-txt { color: var(--shell-mut); }
 /* the detail (a click / tap / Enter): one row per limit like claude.ai's usage page. A computer: a popover in the top
    layer above the meter (beside the folded strip), placed by Usage.tsx; a phone: unfolds in place in the drawer. */
 .usage-detail {
@@ -2231,18 +2225,9 @@ dialog.browse::backdrop { background: #0d0f14; }
 .ud-acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 1024px) {
   [data-rail="sbaleny"] .usage-btn { grid-template-columns: none; grid-auto-flow: column; justify-content: center; gap: 6px; padding: 8px 0; min-height: 44px; }
-  [data-rail="sbaleny"] .usage-txt, [data-rail="sbaleny"] .usage-until, [data-rail="sbaleny"] .usage-note, [data-rail="sbaleny"] .usage-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  [data-rail="sbaleny"] .usage-txt, [data-rail="sbaleny"] .usage-until, [data-rail="sbaleny"] .usage-pct, [data-rail="sbaleny"] .usage-back, [data-rail="sbaleny"] .usage-note, [data-rail="sbaleny"] .usage-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   [data-rail="sbaleny"] .usage-btn .usage-bar { width: 5px; height: 22px; display: flex; align-items: flex-end; }
   [data-rail="sbaleny"] .usage-btn .usage-bar > span { width: 100%; height: var(--fill); }
-  /* with other tools: one small bar per row (its highest window), the table only in the tooltip and the detail */
-  [data-rail="sbaleny"] .usage.named .usage-btn { display: flex; justify-content: center; padding: 8px 0; min-height: 44px; }
-  [data-rail="sbaleny"] .usage.named .ut { display: none; }
-  [data-rail="sbaleny"] .usage.named .ut-strip { display: flex; gap: 5px; }
-  .ut-sbar { display: flex; align-items: flex-end; width: 5px; height: 22px; border-radius: 2px; background: oklch(1 0 0 / 0.12); overflow: hidden; --u-fill: oklch(0.8 0.1 272); }
-  .ut-sbar > span { display: block; width: 100%; height: var(--fill); background: var(--u-fill); }
-  .ut-sbar.t-warn { --u-fill: var(--amber); }
-  .ut-sbar.t-bad { --u-fill: oklch(0.66 0.19 25); }
-  .ut-sbar.stale { --u-fill: oklch(0.6 0.015 265); }
   /* the strip clips anything wider than itself: there the words are the button's native tooltip (and the detail, a
      popover in the top layer, opens beside the strip) */
 }
@@ -2257,12 +2242,6 @@ dialog.browse::backdrop { background: #0d0f14; }
 .usage-sheet .usage-txt { font-size: 13.5px; }
 .usage-sheet .usage-bar { background: var(--line); }
 .usage-sheet .usage-note { grid-column: 1 / -1; color: var(--mut); font-size: 12.5px; }
-.usage-sheet.named .usage-btn { display: block; }
-.usage-sheet .ut-name { color: var(--ink); }
-.usage-sheet .ut-h { color: var(--mut); }
-.usage-sheet .ut-cell { --u-text: var(--ink); }
-.usage-sheet .ut-cell.t-warn { --u-text: var(--amber-text); }
-.usage-sheet .ut-cell.t-bad { --u-text: var(--red-text); }
 .add-todo .ms-err { grid-column: 1 / -1; }
 
 /* Nastavení → Vzhled → Ikona aplikace: four previews, the chosen one framed (settings.appearance.icon) */
@@ -2465,6 +2444,10 @@ dialog.browse::backdrop { background: #0d0f14; }
 .usage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
 .usage-until { font-size: 11.5px; color: var(--u-text); opacity: 0.85; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .usage-sheet .usage-until { font-size: 12.5px; }
+.usage-sheet.named .usage-txt { color: var(--ink); }
+.usage-sheet.named .usage-line { --u-text: var(--ink); }
+.usage-sheet.named .usage-line.t-warn { --u-text: var(--amber-text); }
+.usage-sheet.named .usage-line.t-bad { --u-text: var(--red-text); }
 
 
 /* keyboard open on a phone (App.tsx sets data-kb): no bottom bar above it, the field right on the keyboard without the

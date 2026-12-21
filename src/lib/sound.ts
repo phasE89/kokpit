@@ -37,3 +37,20 @@ export const soundOn = (chosen: string | null, hash: string | null): boolean => 
 export function soundDue(before: string | null, now: string, played: string | null): boolean {
   return before !== null && now > before && !(played !== null && played >= now);
 }
+
+/**
+ * Two sounds never over each other; when both are due, the one that something waits on him ("ceka", priority 2) wins
+ * over a new message ("zprava", 1) — owner 21. 12. 2026: "jobs done" and "more work" sounded at once on the phone.
+ * `quietTill`: the end of the last sound plus a pause; `active`: the priority of the sound this page asked last, while
+ * it is still quiet. "preempt" = drop that one (stop it, or never start it) and play this one.
+ */
+export function soundTurn(now: number, quietTill: number, active: number | null, prio: number): "play" | "preempt" | "skip" {
+  if (now >= quietTill) return "play";
+  return active !== null && prio > active ? "preempt" : "skip";
+}
+
+/**
+ * A sound that had to wait this long for the page to wake (a phone app in the background: the wait stops with it)
+ * is old news by then: it is dropped, so it cannot come together with the next one.
+ */
+export const SOUND_STALE_MS = 2_500;

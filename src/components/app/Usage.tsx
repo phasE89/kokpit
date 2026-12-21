@@ -9,9 +9,9 @@
  * the top layer (never clipped by the panel; Esc, a click outside or leaving it by Tab close it), on a phone it unfolds
  * in place (`docs/vzhled.md` „Spotřeba Claude“).
  */
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useBoard } from "./state";
-import { otherView, usageTable, usageView, type OtherLine, type TableCell, type UsageLine, type UsageRow } from "@/lib/usage";
+import { otherView, usageTable, usageView, type OtherLine, type UsageLine, type UsageRow } from "@/lib/usage";
 import { t } from "@/lib/i18n";
 import { IconChevron } from "../Icons";
 
@@ -134,41 +134,34 @@ export function UsageMeter({ where, folded = false }: { where: "rail" | "sheet" 
     </ul>
   );
   const table = named ? usageTable(usage, now) : [];
-  const tcell = (c: TableCell | null, stale: boolean, key: string) => c ? (
-    <span key={key} className={`ut-cell t-${c.tone}${stale ? " stale" : ""}`}>
-      <span className="ut-pct">{c.value}</span>
-      {c.back && <span className="ut-back">{c.back}</span>}
-    </span>
-  ) : <span key={key} className="ut-cell none">–</span>;
   return (
     <div ref={wrap} className={`usage usage-${where}${v.stale && !named ? " stale" : ""}${open ? " open" : ""}${pop ? "" : " inline"}${named ? " named" : ""}`} onKeyDown={onKey}>
       <button ref={btn} type="button" className="usage-btn" aria-label={label} aria-expanded={open} aria-controls={id}
               title={(folded || named) && !open ? title : undefined} onBlur={onBlur}
               {...(pop ? { popoverTarget: id } : { onClick: () => setOpen((o) => !o) })}>
-        {/* With other tools the meter is a small table (owner 21. 12. 2026: "not compact enough"; design GPT-6.3-Astra):
-            columns "5 h" and "Týden" headed once, a row per tool, Antigravity's model groups indented under its name,
-            Claude's account under its row; at 100 % the reset time stands where the bar was. Without other tools it
-            stays as it was: two lines, the account (its e-mail, cut with … in the 264 px panel, else "účet 2" after a
-            switch) and a small arrow — the meter opens (owner 8. 12. 2026). */}
+        {/* With other tools: one bar per tool for its week, name left, percent right (owner 21. 12. 2026, after a
+            table of 5 h and week: "jen týdenní spotřebu s lištou, jak předtím, 3 lišty pod sebou"); a tool with no
+            weekly window shows its other one. The 5 h windows, account and reset times are in the detail; at 100 % the
+            time it comes back stands right of the name. */}
         {named ? (
           <>
-            <span className="ut">
-              <span className="ut-h ut-first">{t("Využito")}<span className="usage-open" aria-hidden><IconChevron size={13} /></span></span>
-              <span className="ut-h">5 h</span>
-              <span className="ut-h">{t("týden")}</span>
-              {table.map((r) => (
-                <Fragment key={r.key}>
-                  <span className={`ut-name${r.stale ? " stale" : ""}`} data-k={r.key}>{r.name}</span>
-                  {tcell(r.five, r.stale, `${r.key}-5h`)}
-                  {tcell(r.week, r.stale, `${r.key}-week`)}
-                </Fragment>
-              ))}
-            </span>
-            {/* the folded strip: one small bar per row, its highest window */}
-            <span className="ut-strip" aria-hidden>
-              {table.map((r) => (
-                <span key={r.key} className={`ut-sbar t-${r.max >= 95 ? "bad" : r.max >= 80 ? "warn" : "ok"}${r.stale ? " stale" : ""}`} style={{ "--fill": `${Math.min(100, r.max)}%` } as React.CSSProperties}><span /></span>
-              ))}
+            {table.map((r) => {
+              const c = r.week ?? r.five;
+              if (!c) return null;
+              return (
+                <span key={r.key} className={`usage-line t-${c.tone}${r.stale ? " stale" : ""}`} data-k={r.key}>
+                  <span className="usage-head">
+                    <span className="usage-txt">{r.name}</span>
+                    {c.back && <span className="usage-back">{c.back}</span>}
+                    <span className="usage-pct">{c.pct !== null && c.pct >= 100 ? t("vyčerpáno") : c.value}</span>
+                  </span>
+                  <span className="usage-bar" aria-hidden style={{ "--fill": `${Math.min(100, c.pct ?? 0)}%`, "--n": Math.min(100, c.pct ?? 0) } as React.CSSProperties}><span /></span>
+                </span>
+              );
+            })}
+            <span className="usage-more">
+              <span className="usage-note">{t("Využito za týden")}</span>
+              <span className="usage-open" aria-hidden><IconChevron size={14} /></span>
             </span>
           </>
         ) : (

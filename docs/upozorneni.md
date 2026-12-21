@@ -69,6 +69,10 @@ Hraje ho otevřená stránka (i na pozadí), ne push: zvuk systémového upozorn
 - **Pauza** (21. 12. 2026, „když přijdou dvě zprávy skoro ve stejnou chvíli, ozve se nepříjemný useknutý zvuk“): po
   zvuku další nejdřív za 4 s, a ne dřív, než ten první dohraje a uplyne vteřina (`SOUND_GAP_MS`); platí pro všechny
   záložky prohlížeče (`localStorage` `kokpit-sound-quiet`). Ukázka v Nastavení a zapnutí hrají vždy.
+- **Čekání má přednost** (21. 12. 2026, na mobilu zazněly oba zvuky naráz): přijde-li v pauze po zvuku zprávy zvuk
+  čekání, zvuk zprávy se zastaví (nebo vůbec nezačne) a hraje čekání; naopak nikdy (`soundTurn`). Zvuk, který čekal na
+  probuzení stránky déle než 2,5 s (aplikace na pozadí), se zahodí (`SOUND_STALE_MS`): jinak by po návratu zazněl
+  spolu s dalším.
 - **Vlastní zvuk:** Nastavení → Zvuk zpráv (WAV, MP3, OGG ≤ 1 MB, typ podle obsahu), nebo `scripts/set-sound.ts`.
   `settings.sound*` (migrace `035`), podává ho `/media/zvuk` jen přihlášenému. Bez něj dva krátké tóny. Soubor se zvukem
   nikdy nepatří do repozitáře.
