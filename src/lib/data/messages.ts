@@ -258,17 +258,21 @@ export async function unreadMessages(sql: Q, projectId: string): Promise<number>
  * the page data two minutes later. `asks`: how many questions wait on his answer (the dot on the messages' badge) —
  * only projects that have one are listed. `newest`: the time of the newest message of an agent in any active project
  * ("" = none) — what the page's sound goes by: it moves even when the message opens in front of him, already read.
+ * `newestAsk`: the same for what waits on him — a question with quick replies or an open decision.
  */
-export async function unreadByProject(sql: Q): Promise<{ now: string; unread: Record<string, number>; asks: Record<string, number>; newest: string }> {
+export async function unreadByProject(sql: Q): Promise<{ now: string; unread: Record<string, number>; asks: Record<string, number>; newest: string; newestAsk: string }> {
+  const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : "");
   const [r] = await sql`select now() as now, coalesce(jsonb_object_agg(x.id, x.n), '{}'::jsonb) as unread,
-      coalesce(jsonb_object_agg(x.id, x.a) filter (where x.a > 0), '{}'::jsonb) as asks, max(x.last) as newest from (
+      coalesce(jsonb_object_agg(x.id, x.a) filter (where x.a > 0), '{}'::jsonb) as asks, max(x.last) as newest, max(x.ask) as newest_ask from (
       select p.id::text as id,
         (select count(*)::int from items m where m.project_id = p.id and m.kind = 'msg' and m.created_by = 'claude'
            and m.created_at > coalesce(p.messages_seen_at, '-infinity'::timestamptz)) as n,
         (select count(*)::int from items m where m.project_id = p.id and m.kind = 'msg' and m.created_by = 'claude'
            and m.answered_at is null and m.body->'odpovedi'->0 is not null) as a,
-        (select max(m.created_at) from items m where m.project_id = p.id and m.kind = 'msg' and m.created_by = 'claude') as last
+        (select max(m.created_at) from items m where m.project_id = p.id and m.kind = 'msg' and m.created_by = 'claude') as last,
+        (select max(m.created_at) from items m where m.project_id = p.id and m.created_by = 'claude'
+           and ((m.kind = 'msg' and m.body->'odpovedi'->0 is not null) or (m.kind = 'decision' and m.status = 'open'))) as ask
       from projects p where p.archived_at is null) x`;
   return { now: new Date(r.now as string).toISOString(), unread: r.unread as Record<string, number>, asks: r.asks as Record<string, number>,
-    newest: r.newest ? new Date(r.newest as string).toISOString() : "" };
+    newest: iso(r.newest), newestAsk: iso(r.newest_ask) };
 }

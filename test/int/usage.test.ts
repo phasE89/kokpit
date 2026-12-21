@@ -145,3 +145,47 @@ test("usage: per-model limits ride along, are checked strictly and reach the pag
   assert.equal((await call(A, "POST", fig({ account: "cccc3333", measured_at: new Date().toISOString() }))).json.stored, true);
   assert.deepEqual((await loadDashboard(sql)).usage!.limits, []);
 });
+
+test("usage others: Codex rides with Claude's figure, reaches the page, stays while a figure without it comes, goes after a day", async () => {
+  await sql`update settings set claude_usage = null where id = 1`;
+  const codex = { tool: "codex", plan: "prolite", windows: [{ minutes: 10080, used_pct: 2, resets_at: new Date(Date.now() + 6 * 86_400_000).toISOString() }], resets_free: 1, measured_at: at(1) };
+  const r = await call(A, "POST", fig({ others: [codex], measured_at: at(1) }));
+  assert.equal(r.status, 200);
+  let d = await loadDashboard(sql);
+  assert.deepEqual(d.usage!.others.map((o) => [o.tool, o.plan, o.windows[0].usedPct, o.resetsFree]), [["codex", "prolite", 2, 1]]);
+  // a project's token reads it back too (nothing private in it)
+  assert.equal((await call(B, "GET")).json.usage.others[0].tool, "codex");
+  // a figure without Codex (it was not measured this time): the last Codex figure stays
+  assert.equal((await call(A, "POST", fig({ measured_at: new Date().toISOString() }))).json.stored, true);
+  d = await loadDashboard(sql);
+  assert.equal(d.usage!.others.length, 1);
+  // a bad Codex figure → 400 with its field, nothing changes
+  const bad = await call(A, "POST", fig({ others: [{ ...codex, tool: "copilot" }], measured_at: new Date(Date.now() + 1000).toISOString() }));
+  assert.equal(bad.status, 400);
+  assert.ok(JSON.stringify(bad.json.error).includes("others.0.tool"));
+  // a Codex figure older than a day goes with the next Claude figure
+  await sql`update settings set claude_usage = jsonb_set(claude_usage, '{others,0,measured_at}', to_jsonb(${at(25 * 60)}::text)) where id = 1`;
+  await new Promise((ok) => setTimeout(ok, 1100));
+  assert.equal((await call(A, "POST", fig({ measured_at: new Date().toISOString() }))).json.stored, true);
+  d = await loadDashboard(sql);
+  assert.deepEqual(d.usage!.others, []);
+});
+
+test("usage any combination: a computer without Claude sends only other tools — Claude's stored figure stays, the tools join it", async () => {
+  await sql`update settings set claude_usage = null where id = 1`;
+  const codex = { tool: "codex", plan: null, windows: [{ minutes: 10080, used_pct: 7, resets_at: null }], measured_at: at(0) };
+  // nothing stored yet: the tools alone make a figure
+  assert.equal((await call(A, "POST", { measured_at: at(0), others: [codex] })).status, 200);
+  let d = await loadDashboard(sql);
+  assert.equal(d.usage!.fiveHour, null);
+  assert.deepEqual(d.usage!.others.map((o) => o.tool), ["codex"]);
+  // Claude's figure from another computer, then the tools-only one again: both stay
+  assert.equal((await call(A, "POST", fig({ measured_at: at(0) }))).status, 200);
+  const agy = { tool: "antigravity", plan: null, windows: [{ group: "Gemini", minutes: 300, used_pct: 3, resets_at: null }], measured_at: at(0) };
+  assert.equal((await call(B, "POST", { measured_at: at(0), others: [agy] })).status, 200);
+  d = await loadDashboard(sql);
+  assert.equal(d.usage!.fiveHour!.usedPct, 42);
+  assert.deepEqual(d.usage!.others.map((o) => o.tool), ["codex", "antigravity"]);
+  // a body with nothing at all is still refused
+  assert.equal((await call(A, "POST", { measured_at: at(0) })).status, 400);
+});

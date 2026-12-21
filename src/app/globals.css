@@ -2002,6 +2002,86 @@ dialog.browse::backdrop { background: #0d0f14; }
 .post-actions .btn { min-height: 44px; }
 .post-open { display: inline-flex; align-items: center; gap: 6px; }
 .posts-numbers { justify-self: start; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+/* the feed (Prispevky.tsx): Facebook's own cards — white, its colours and type, whatever the look around them */
+.feed { --fb-card: #ffffff; --fb-ink: #050505; --fb-mut: #65676b; --fb-line: #ced0d4; --fb-link: #0064d1; --fb-bg: #f0f2f5;
+  max-width: 590px; width: 100%; min-width: 0; margin-inline: auto; contain: inline-size; }
+/* every grid inside the feed holds its column: a long note or line never widens the posts past the feed (zakladatel 21. 12. 2026) */
+.feed, .feed .posts-group, .feed .posts-list { grid-template-columns: minmax(0, 1fr); }
+.feed .posts-list { gap: 18px; }
+.fb-filter { justify-self: center; justify-content: center; }
+.fb-filter button { padding: 5px 9px; gap: 5px; }
+.fb-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.fb-kk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.fb-kk .btn { min-height: 36px; }
+.fb-ctx { flex: 1 1 260px; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; font-size: 13px; color: var(--mut); }
+.fb-ctx .post-title { font-size: 13px; font-weight: 650; color: var(--ink-2); }
+.fb-ctx .post-stav { font-weight: 750; }
+.fb-note { flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
+.fb-item.s-ceka .post.fb { box-shadow: 0 0 0 3px var(--amber), 0 1px 2px oklch(0 0 0 / 0.2); }
+.fb-item.late .post.fb { box-shadow: 0 0 0 3px var(--red), 0 1px 2px oklch(0 0 0 / 0.2); }
+.post.fb { display: block; overflow: hidden; background: var(--fb-card); color: var(--fb-ink); border: 0; border-radius: 8px;
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.2); color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Historic", "Segoe UI", Helvetica, Arial, sans-serif; }
+.fb-head { display: flex; align-items: center; gap: 8px; padding: 12px 8px 0 16px; }
+.fb-avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
+.fb-avatar .pmark-img, .fb-avatar .pmark-mono { width: 40px !important; height: 40px !important; border-radius: 50% !important; }
+.fb-me { background: #e4e6eb; color: var(--fb-mut); font-size: 13px; font-weight: 700; }
+.fb-who { flex: 1; display: grid; min-width: 0; line-height: 1.3; }
+.fb-name { font-size: 15px; font-weight: 600; color: var(--fb-ink); overflow-wrap: anywhere; }
+.fb-when { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 3px; font-size: 13px; color: var(--fb-mut); white-space: pre; }
+.fb-when svg { stroke-width: 2.2; }
+.fb .post-when { font-weight: 400; color: var(--fb-mut); }
+.fb .post-when.late { color: #c4161c; font-weight: 600; }
+.fb .post-net { font-weight: 400; color: var(--fb-mut); }
+.fb-dots.post-main { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border-radius: 50%; color: var(--fb-mut); align-self: flex-start; }
+.fb-dots:hover { background: #f2f2f2; }
+.fb-text-wrap { position: relative; padding: 4px 16px 12px; }
+.fb-text { margin: 0; font-size: 15px; line-height: 1.3333; color: var(--fb-ink); white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.fb-text.open { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; }
+.fb-text a { color: var(--fb-link); text-decoration: none; }
+.fb-text a:hover { text-decoration: underline; }
+.fb-tag { color: var(--fb-link); }
+.fb-more { position: absolute; right: 16px; bottom: 12px; padding: 0 0 0 28px; font-size: 15px; line-height: 1.3333; color: var(--fb-ink);
+  background: linear-gradient(to right, transparent, var(--fb-card) 26px); }
+.fb-more span { font-weight: 600; color: var(--fb-mut); }
+.fb-more:hover span { text-decoration: underline; }
+.fb-loading { margin: -6px 16px 10px; font-size: 13px; color: var(--fb-mut); }
+.fb-pics { display: grid; gap: 4px; background: var(--fb-card); overflow: hidden; }
+.fb-pics.n2 { grid-template-columns: 1fr 1fr; aspect-ratio: 2 / 1; }
+.fb-pics.n2.tall { aspect-ratio: 1 / 1; }
+.fb-pics.n3 { grid-template-columns: 1fr 1fr; grid-template-rows: 2fr 1fr; aspect-ratio: 1 / 1; }
+.fb-pics.n3 > :first-child { grid-column: 1 / -1; }
+.fb-pics.n3.tall { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
+.fb-pics.n3.tall > :first-child { grid-column: 1; grid-row: 1 / -1; }
+.fb-pics.n4 { grid-template-columns: 1fr 1fr; aspect-ratio: 1 / 1; }
+.fb-pics.n5 { grid-template-columns: repeat(6, 1fr); grid-template-rows: 3fr 2fr; aspect-ratio: 1 / 1; }
+.fb-pics.n5 > :nth-child(-n + 2) { grid-column: span 3; }
+.fb-pics.n5 > :nth-child(n + 3) { grid-column: span 2; }
+.fb-pic { position: relative; display: block; min-width: 0; min-height: 0; padding: 0; background: #e4e6eb; }
+.fb-pic img { display: block; width: 100%; max-width: 100%; height: 100%; object-fit: cover; }
+.fb-plus { position: absolute; inset: 0; display: grid; place-items: center; background: oklch(0 0 0 / 0.45); color: #fff; font-size: 32px; font-weight: 600; }
+.fb-video-only { aspect-ratio: 16 / 9; background: #1c1e21; place-items: center; }
+.fb-play { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 64px; height: 64px;
+  border-radius: 50%; background: oklch(0 0 0 / 0.55); border: 3px solid #fff; color: #fff; }
+.fb-video-only .fb-play { position: static; translate: none; }
+.fb-play svg { margin-left: 4px; }
+.fb-bar { display: flex; align-items: center; gap: 22px; padding: 10px 16px; color: var(--fb-ink); }
+.fb-act { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: #050505; }
+.fb-act svg { color: #050505; stroke-width: 1.8; }
+.fb-stats { padding: 0 16px 12px; margin: 0; color: var(--fb-mut); }
+.fb .post-num b { color: var(--fb-ink); }
+.fb-comment { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 6px 8px; padding: 8px 16px 12px; border-top: 1px solid #e4e6eb; }
+.fb-avatar-s { width: 32px; height: 32px; font-size: 11.5px; }
+.fb-comment-box { display: flex; align-items: flex-end; min-width: 0; background: #f0f2f5; border-radius: 18px; padding: 2px 4px 2px 12px; }
+.fb-comment-box textarea { flex: 1; min-width: 0; min-height: 34px; max-height: 160px; padding: 7px 0; border: 0; background: transparent; resize: none;
+  font: inherit; font-size: 15px; line-height: 1.33; color: var(--fb-ink); outline: none; }
+.fb-comment-box textarea::placeholder { color: var(--fb-mut); }
+.fb-comment-box:focus-within { box-shadow: 0 0 0 2px #0866ff55; }
+.fb-send { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #0866ff; }
+.fb-send:disabled { color: #bcc0c4; }
+.fb-sent { grid-column: 2; margin: 0; font-size: 13px; color: var(--fb-mut); }
+.fb-sent a { color: var(--fb-link); font-weight: 600; }
 .dp-post-approve { margin-top: 12px; }
 .dp-post-text { white-space: pre-line; }
 @media (max-width: 520px) {
@@ -2094,13 +2174,31 @@ dialog.browse::backdrop { background: #0d0f14; }
 .usage-acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .usage-ago { flex: none; }
 .usage.stale .usage-line { --u-fill: oklch(0.6 0.015 265); --u-text: oklch(0.66 0.015 265); }
+/* Claude with other tools (Codex, Antigravity as "Gemini"): a plain table — "5 h" and "týden" headed once, a row
+   per tool, numbers only, coloured from 80 % (amber) and 95 % (red); at 100 % the time it comes back under the
+   number. Account, reset times and Antigravity's other model group are in the detail (owner 21. 12. 2026: the busier
+   version with bars, sub-rows and the e-mail was "hrozně nepřehledný"). An old figure greys only its tool. */
+.usage.named .usage-btn { display: block; padding: 6px 10px 8px; }
+.ut { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px; column-gap: 8px; row-gap: 2px; align-items: baseline; }
+.ut-h { display: flex; align-items: center; justify-content: flex-end; height: 22px; font-size: 11.5px; font-weight: 500; color: var(--shell-mut); }
+.ut-h.ut-first { justify-content: flex-start; gap: 3px; }
+.ut-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; line-height: 22px; color: var(--shell-ink); }
+.ut-cell { display: grid; justify-items: end; --u-text: var(--shell-ink); }
+.ut-cell.t-warn { --u-text: oklch(0.83 0.13 80); }
+.ut-cell.t-bad { --u-text: oklch(0.78 0.13 25); }
+.ut-cell.none { color: var(--shell-mut); font-size: 13px; line-height: 22px; }
+.ut-pct { font-size: 13px; font-weight: 600; line-height: 22px; color: var(--u-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ut-back { margin-top: -3px; font-size: 11px; line-height: 14px; color: var(--u-text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ut-name.stale { color: var(--shell-mut); }
+.ut-cell.stale { --u-text: oklch(0.66 0.015 265); }
+.ut-strip { display: none; }
 /* the detail (a click / tap / Enter): one row per limit like claude.ai's usage page. A computer: a popover in the top
    layer above the meter (beside the folded strip), placed by Usage.tsx; a phone: unfolds in place in the drawer. */
 .usage-detail {
   box-sizing: border-box; padding: 10px 12px 9px; border-radius: 10px; font-size: 12.5px; line-height: 1.4;
   background: var(--shell-3); color: var(--shell-ink); border: 1px solid var(--shell-line);
 }
-.usage-detail[popover] { position: fixed; inset: auto; margin: 0; width: 288px; max-width: calc(100vw - 16px); box-shadow: var(--shadow-pop); }
+.usage-detail[popover] { position: fixed; inset: auto; margin: 0; width: 288px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; box-shadow: var(--shadow-pop); }
 .usage-detail[popover]:not(:popover-open) { display: none; }
 .usage-detail:focus { outline: none; }
 .usage-detail:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -2119,7 +2217,11 @@ dialog.browse::backdrop { background: #0d0f14; }
 .ud-row { display: grid; gap: 4px; min-width: 0; --u-fill: oklch(0.8 0.1 272); --u-text: var(--shell-ink); }
 .ud-row.t-warn { --u-fill: var(--amber); --u-text: oklch(0.83 0.13 80); }
 .ud-row.t-bad { --u-fill: oklch(0.66 0.19 25); --u-text: oklch(0.78 0.13 25); }
-.usage.stale .ud-row { --u-fill: oklch(0.6 0.015 265); }
+.usage.stale .ud-row, .ud-tool.stale .ud-row { --u-fill: oklch(0.6 0.015 265); }
+.ud-tool + .ud-tool { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--shell-line); }
+.usage.named .ud-head { color: var(--shell-ink); font-size: 12.5px; }
+.ud-plan { margin-left: 8px; font-weight: 500; color: var(--shell-mut); }
+.ud-free { margin: 10px 0 0; font-size: 11.5px; color: var(--shell-mut); }
 .ud-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .ud-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
 .ud-val { flex: none; color: var(--u-text); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -2132,6 +2234,15 @@ dialog.browse::backdrop { background: #0d0f14; }
   [data-rail="sbaleny"] .usage-txt, [data-rail="sbaleny"] .usage-until, [data-rail="sbaleny"] .usage-note, [data-rail="sbaleny"] .usage-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   [data-rail="sbaleny"] .usage-btn .usage-bar { width: 5px; height: 22px; display: flex; align-items: flex-end; }
   [data-rail="sbaleny"] .usage-btn .usage-bar > span { width: 100%; height: var(--fill); }
+  /* with other tools: one small bar per row (its highest window), the table only in the tooltip and the detail */
+  [data-rail="sbaleny"] .usage.named .usage-btn { display: flex; justify-content: center; padding: 8px 0; min-height: 44px; }
+  [data-rail="sbaleny"] .usage.named .ut { display: none; }
+  [data-rail="sbaleny"] .usage.named .ut-strip { display: flex; gap: 5px; }
+  .ut-sbar { display: flex; align-items: flex-end; width: 5px; height: 22px; border-radius: 2px; background: oklch(1 0 0 / 0.12); overflow: hidden; --u-fill: oklch(0.8 0.1 272); }
+  .ut-sbar > span { display: block; width: 100%; height: var(--fill); background: var(--u-fill); }
+  .ut-sbar.t-warn { --u-fill: var(--amber); }
+  .ut-sbar.t-bad { --u-fill: oklch(0.66 0.19 25); }
+  .ut-sbar.stale { --u-fill: oklch(0.6 0.015 265); }
   /* the strip clips anything wider than itself: there the words are the button's native tooltip (and the detail, a
      popover in the top layer, opens beside the strip) */
 }
@@ -2146,6 +2257,12 @@ dialog.browse::backdrop { background: #0d0f14; }
 .usage-sheet .usage-txt { font-size: 13.5px; }
 .usage-sheet .usage-bar { background: var(--line); }
 .usage-sheet .usage-note { grid-column: 1 / -1; color: var(--mut); font-size: 12.5px; }
+.usage-sheet.named .usage-btn { display: block; }
+.usage-sheet .ut-name { color: var(--ink); }
+.usage-sheet .ut-h { color: var(--mut); }
+.usage-sheet .ut-cell { --u-text: var(--ink); }
+.usage-sheet .ut-cell.t-warn { --u-text: var(--amber-text); }
+.usage-sheet .ut-cell.t-bad { --u-text: var(--red-text); }
 .add-todo .ms-err { grid-column: 1 / -1; }
 
 /* Nastavení → Vzhled → Ikona aplikace: four previews, the chosen one framed (settings.appearance.icon) */
@@ -2461,6 +2578,22 @@ html:has(dialog.lightbox[open]) { overflow: hidden; scrollbar-gutter: auto; }
 .bubble, .msg-text { min-width: 0; overflow-wrap: anywhere; }
 
 /* Čísla · Přehled (NumbersBoard.tsx, migration 017) — the approved mockup of 5. 12. 2026, in Kokpit's panels; every rule under .nb */
+/* Rozbor dne (src/components/app/Analysis.tsx): above the Čísla views */
+.kp.an{margin-bottom:12px}
+.an-head{font-weight:700;font-size:1.05rem;line-height:1.35;margin:0 0 8px;color:var(--ink)}
+.an-points{margin:0 0 10px;padding-left:1.2em;list-style:disc;display:grid;gap:4px;line-height:1.45}
+.an-rec{margin:0 0 10px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 6px 6px 0;line-height:1.45;color:var(--ink)}
+.an-figs{display:flex;flex-wrap:wrap;gap:8px 20px;margin:0}
+.an-fig{display:grid;gap:0;min-width:0;align-content:start}
+.an-fig dt{font-size:.78rem;color:var(--mut)}
+.an-fig dd{margin:0;font-weight:700;font-size:1.1rem}
+.an-fig dd.an-note{font-weight:400;font-size:.78rem;color:var(--ink-2)}
+.an-older{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.an-older>summary,.an-day>summary{cursor:pointer;color:var(--ink-2);padding:4px 0;line-height:1.4}
+.an-day{margin:2px 0 0 12px}
+.an-day[open]{margin-bottom:8px}
+.an-day>summary .an-when{color:var(--mut);font-size:.85rem;margin-right:4px}
+.an-day .an-points{margin-top:6px}
 .nb{display:grid;gap:12px;grid-template-columns:repeat(12,minmax(0,1fr));align-items:stretch}
 .nb>section{min-width:0}
 .nb-grow{grid-column:span 5}

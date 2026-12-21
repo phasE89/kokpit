@@ -26,17 +26,37 @@ export type StoredUsage = {
   limits?: StoredLimit[];
   /** when `limits` were measured — they outlive figures of older clients that send none (`LIMITS_KEEP_MIN`) */
   limits_at?: string;
+  /** other AI tools' plan usage measured on the same computer (Codex, Gemini CLI), one per tool, each with its own time */
+  others?: StoredOther[];
   source: UsageSource | null;
   measured_at: string;
   received_at: string;
   accounts: string[];
 };
+/** Other AI tools whose plan usage the watcher measures next to Claude's (owner 21. 12. 2026). */
+export const OTHER_TOOLS = ["codex", "antigravity", "gemini"] as const;
+export type OtherTool = (typeof OTHER_TOOLS)[number];
+/** One window of another tool's plan: its length in minutes (300 = 5 h, 10080 = a week; null unknown), percent used,
+ *  when it starts again, and the group of models it counts for when the tool has several ("Gemini", "Claude/GPT" in
+ *  Antigravity; plain text, absent = the whole plan). */
+export type StoredWindow = { minutes: number | null; used_pct: number; resets_at: string | null; group?: string };
+/** Another tool's figure: `plan` its plan's name as the tool reports it ("prolite"), `resets_free` how many free full
+ *  resets of the limit the account holds (Codex grants some), `measured_at` its own time. */
+export type StoredOther = { tool: OtherTool; plan: string | null; windows: StoredWindow[]; resets_free?: number; measured_at: string };
+export const OTHERS_WINDOWS_MAX = 4;
+/** A tool's last figure stays shown this long after the watcher stopped sending it (then it goes). */
+export const OTHERS_KEEP_H = 24;
+const PLAN_RE = /^[A-Za-z0-9][A-Za-z0-9 _.+-]{0,23}$/;
+const GROUP_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9 _.+/-]{0,23}$/;
+
 export const USAGE_SOURCES = ["usage", "statusline"] as const;
 export type UsageSource = (typeof USAGE_SOURCES)[number];
 
 /** What the page gets (no fingerprints): the account as its number among those seen. */
 export type UsageBucket = { usedPct: number; resetsAt: string | null };
 export type UsageLimit = UsageBucket & { group: string; label: string | null; active: boolean };
+export type OtherWindow = { minutes: number | null; usedPct: number; resetsAt: string | null; group: string | null };
+export type OtherUsage = { tool: OtherTool; plan: string | null; windows: OtherWindow[]; resetsFree: number; measuredAt: string };
 export type ClaudeUsage = {
   fiveHour: UsageBucket | null;
   week: UsageBucket | null;
@@ -48,6 +68,8 @@ export type ClaudeUsage = {
   email: string | null;
   /** per-model / per-surface limits as sent (empty from older clients) */
   limits: UsageLimit[];
+  /** other tools (Codex, Gemini CLI) in OTHER_TOOLS order */
+  others: OtherUsage[];
 };
 const EMAIL_RE = /^[^@\s]{1,64}@[^@\s]{1,189}\.[A-Za-z]{2,24}$/;
 
@@ -123,8 +145,66 @@ function limitList(v: unknown, nowMs: number, errs: FieldError[]): StoredLimit[]
   return errs.length === n0 ? out : undefined;
 }
 
+/** `others`: [{tool, plan?, windows: [{minutes, used_pct, resets_at}], resets_free?, measured_at}], each tool once. */
+function otherList(v: unknown, nowMs: number, errs: FieldError[]): StoredOther[] | undefined {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > OTHER_TOOLS.length) { errs.push({ path: "others", message: t("seznam nejvýš {n} nástrojů [{tool, plan, windows, resets_free, measured_at}]", { n: OTHER_TOOLS.length }) }); return undefined; }
+  const out: StoredOther[] = [];
+  const n0 = errs.length;
+  v.forEach((x, i) => {
+    const path = `others.${i}`;
+    if (!isObj(x)) { errs.push({ path, message: t("musí být objekt {tool, plan, windows, resets_free, measured_at}") }); return; }
+    for (const k of Object.keys(x)) {
+      if (!["tool", "plan", "windows", "resets_free", "measured_at"].includes(k)) errs.push({ path: `${path}.${k}`, message: t("neznámé pole (tool, plan, windows, resets_free, measured_at)") });
+    }
+    const n1 = errs.length;
+    if (!OTHER_TOOLS.includes(x.tool as OtherTool) || out.some((o) => o.tool === x.tool)) errs.push({ path: `${path}.tool`, message: t("jedno z: {list}, každý jednou", { list: OTHER_TOOLS.join(", ") }) });
+    let plan: string | null = null;
+    if (x.plan !== undefined && x.plan !== null) {
+      if (typeof x.plan !== "string" || !PLAN_RE.test(x.plan)) errs.push({ path: `${path}.plan`, message: t("název tarifu: 1–24 znaků písmen, číslic, mezer a _ . + -") });
+      else plan = x.plan;
+    }
+    const ws: StoredWindow[] = [];
+    if (!Array.isArray(x.windows) || x.windows.length < 1 || x.windows.length > OTHERS_WINDOWS_MAX) {
+      errs.push({ path: `${path}.windows`, message: t("seznam 1–{n} oken [{minutes, used_pct, resets_at}]", { n: OTHERS_WINDOWS_MAX }) });
+    } else x.windows.forEach((w, j) => {
+      const wp = `${path}.windows.${j}`;
+      if (!isObj(w)) { errs.push({ path: wp, message: t("musí být objekt {minutes, used_pct, resets_at}") }); return; }
+      for (const k of Object.keys(w)) if (!["minutes", "used_pct", "resets_at", "group"].includes(k)) errs.push({ path: `${wp}.${k}`, message: t("neznámé pole (minutes, used_pct, resets_at, group)") });
+      let group: string | undefined;
+      if (w.group !== undefined && w.group !== null) {
+        if (typeof w.group !== "string" || !GROUP_NAME_RE.test(w.group)) errs.push({ path: `${wp}.group`, message: t("skupina modelů: 1–24 znaků písmen, číslic, mezer a _ . + - /") });
+        else group = w.group;
+      }
+      const min = w.minutes === undefined ? null : w.minutes;
+      if (min !== null && (typeof min !== "number" || !Number.isInteger(min) || min < 1 || min > 60 * 24 * 31)) errs.push({ path: `${wp}.minutes`, message: t("délka okna v minutách: celé číslo 1–44640, null = neznámá") });
+      const pct = w.used_pct;
+      if (typeof pct !== "number" || !Number.isFinite(pct) || pct < 0 || pct > 1000) errs.push({ path: `${wp}.used_pct`, message: t("číslo 0–1000 (procenta)") });
+      let resets: string | null = null;
+      if (w.resets_at !== undefined && w.resets_at !== null) {
+        const ts = instant(w.resets_at);
+        if (ts === null || ts < nowMs - 86_400_000 || ts > nowMs + 35 * 86_400_000) errs.push({ path: `${wp}.resets_at`, message: t("čas ISO 8601 (s časovým pásmem), nejvýš 35 dní dopředu") });
+        else resets = new Date(ts).toISOString();
+      }
+      if (typeof pct === "number" && Number.isFinite(pct)) ws.push({ minutes: typeof min === "number" ? min : null, used_pct: Math.round(pct * 10) / 10, resets_at: resets, ...(group ? { group } : {}) });
+    });
+    let free: number | undefined;
+    if (x.resets_free !== undefined && x.resets_free !== null) {
+      if (typeof x.resets_free !== "number" || !Number.isInteger(x.resets_free) || x.resets_free < 0 || x.resets_free > 99) errs.push({ path: `${path}.resets_free`, message: t("celé číslo 0–99") });
+      else free = x.resets_free;
+    }
+    const at = instant(x.measured_at);
+    if (at === null) errs.push({ path: `${path}.measured_at`, message: t("čas měření ISO 8601 s časovým pásmem") });
+    else if (at > nowMs + 5 * 60_000 || at < nowMs - 2 * 86_400_000) errs.push({ path: `${path}.measured_at`, message: t("čas měření nejvýš 5 minut dopředu a 2 dny zpátky") });
+    if (errs.length === n1 && at !== null) {
+      out.push({ tool: x.tool as OtherTool, plan, windows: ws, ...(free !== undefined ? { resets_free: free } : {}), measured_at: new Date(Math.min(at, nowMs)).toISOString() });
+    }
+  });
+  return errs.length === n0 ? out : undefined;
+}
+
 /**
- * Checks what the client sends: `{five_hour?, week?, limits?, account?, email?, measured_at, source?}`, each limit
+ * Checks what the client sends: `{five_hour?, week?, limits?, others?, account?, email?, measured_at, source?}`, each limit
  * `{used_pct, resets_at}`; at least one limit. Unknown fields are refused (nothing else may ride along).
  * `measured_at` a little in the future (clock skew) is moved to now; older than two days is refused.
  */
@@ -132,12 +212,14 @@ export function validateUsage(raw: unknown, nowMs: number): { usage: Omit<Stored
   const errs: FieldError[] = [];
   if (!isObj(raw)) return { usage: null, errors: [{ path: "", message: t("tělo musí být objekt {five_hour, week, account, measured_at, source}") }] };
   for (const k of Object.keys(raw)) {
-    if (!["five_hour", "week", "limits", "account", "email", "measured_at", "source"].includes(k)) errs.push({ path: k, message: t("neznámé pole (five_hour, week, limits, account, email, measured_at, source)") });
+    if (!["five_hour", "week", "limits", "others", "account", "email", "measured_at", "source"].includes(k)) errs.push({ path: k, message: t("neznámé pole (five_hour, week, limits, others, account, email, measured_at, source)") });
   }
   const five = bucket(raw.five_hour, "five_hour", nowMs, errs);
   const week = bucket(raw.week, "week", nowMs, errs);
   const limits = limitList(raw.limits, nowMs, errs);
-  if (five === null && week === null) errs.push({ path: "", message: t("chybí five_hour i week") });
+  const others = otherList(raw.others, nowMs, errs);
+  // any combination of tools: Claude's figure, the others', or both (a computer without Claude sends only `others`)
+  if (five === null && week === null && !others?.length) errs.push({ path: "", message: t("chybí five_hour i week") });
   let account: string | null = null;
   if (raw.account !== undefined && raw.account !== null) {
     if (typeof raw.account !== "string" || !ACCOUNT_RE.test(raw.account)) errs.push({ path: "account", message: t("krátký otisk účtu: 8–16 znaků 0-9a-f (nikdy e-mail)") });
@@ -151,14 +233,14 @@ export function validateUsage(raw: unknown, nowMs: number): { usage: Omit<Stored
   const at = instant(raw.measured_at);
   if (at === null) errs.push({ path: "measured_at", message: t("čas měření ISO 8601 s časovým pásmem") });
   else if (at > nowMs + 5 * 60_000 || at < nowMs - 2 * 86_400_000) errs.push({ path: "measured_at", message: t("čas měření nejvýš 5 minut dopředu a 2 dny zpátky") });
-  if (errs.length || five === undefined || week === undefined || limits === undefined || at === null) return { usage: null, errors: errs };
+  if (errs.length || five === undefined || week === undefined || limits === undefined || others === undefined || at === null) return { usage: null, errors: errs };
   let email: string | null = null;
   if (raw.email !== undefined && raw.email !== null) {
     if (typeof raw.email !== "string" || raw.email.length > 254 || !EMAIL_RE.test(raw.email)) errs.push({ path: "email", message: t("e-mail přihlášeného účtu Claude") });
     else email = raw.email;
   }
   if (errs.length) return { usage: null, errors: errs };
-  return { usage: { five_hour: five, week, ...(limits.length ? { limits } : {}), account, email, source, measured_at: new Date(Math.min(at, nowMs)).toISOString() }, errors: [] };
+  return { usage: { five_hour: five, week, ...(limits.length ? { limits } : {}), ...(others.length ? { others } : {}), account, email, source, measured_at: new Date(Math.min(at, nowMs)).toISOString() }, errors: [] };
 }
 
 /** Remembered account fingerprints after a new figure (oldest first, the newest account kept). */
@@ -175,7 +257,8 @@ export function toClaudeUsage(raw: unknown): ClaudeUsage | null {
     isObj(v) && typeof v.used_pct === "number" ? { usedPct: v.used_pct, resetsAt: typeof v.resets_at === "string" ? v.resets_at : null } : null;
   const fiveHour = b(raw.five_hour);
   const week = b(raw.week);
-  if (!fiveHour && !week) return null;
+  const others = toOthers(raw.others);
+  if (!fiveHour && !week && !others.length) return null;
   const accounts = knownAccounts(raw.accounts, null);
   const i = typeof raw.account === "string" ? accounts.indexOf(raw.account) : -1;
   const email = typeof raw.email === "string" && EMAIL_RE.test(raw.email) ? raw.email : null;
@@ -185,7 +268,25 @@ export function toClaudeUsage(raw: unknown): ClaudeUsage | null {
     if (x.label !== null && x.label !== undefined && label === null) return [];
     return [{ group: x.group, label, usedPct: x.used_pct, resetsAt: typeof x.resets_at === "string" ? x.resets_at : null, active: x.active === true }];
   });
-  return { fiveHour, week, account: i >= 0 ? i + 1 : null, accounts: accounts.length, measuredAt: raw.measured_at, email, limits };
+  return { fiveHour, week, account: i >= 0 ? i + 1 : null, accounts: accounts.length, measuredAt: raw.measured_at, email, limits, others };
+}
+
+/** The stored other tools → the page's, in OTHER_TOOLS order; anything of an unknown shape left out. */
+export function toOthers(raw: unknown): OtherUsage[] {
+  const list = Array.isArray(raw) ? raw : [];
+  return OTHER_TOOLS.flatMap((tool): OtherUsage[] => {
+    const x = list.find((o) => isObj(o) && o.tool === tool);
+    if (!isObj(x) || typeof x.measured_at !== "string" || !Number.isFinite(Date.parse(x.measured_at)) || !Array.isArray(x.windows)) return [];
+    const windows = x.windows.slice(0, OTHERS_WINDOWS_MAX).flatMap((w): OtherWindow[] =>
+      isObj(w) && typeof w.used_pct === "number" && Number.isFinite(w.used_pct)
+        ? [{ minutes: typeof w.minutes === "number" ? w.minutes : null, usedPct: w.used_pct, resetsAt: typeof w.resets_at === "string" ? w.resets_at : null,
+            group: typeof w.group === "string" && GROUP_NAME_RE.test(w.group) ? w.group : null }]
+        : []);
+    if (!windows.length) return [];
+    const plan = typeof x.plan === "string" && PLAN_RE.test(x.plan) ? x.plan : null;
+    const resetsFree = typeof x.resets_free === "number" && Number.isInteger(x.resets_free) ? Math.max(0, Math.min(99, x.resets_free)) : 0;
+    return [{ tool, plan, windows, resetsFree, measuredAt: x.measured_at }];
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -344,4 +445,151 @@ export function usageView(u: ClaudeUsage, now: string): UsageView {
   const extra = rows.filter((r) => r.key.startsWith("l")).map((r) => `${r.label}: ${r.value}`);
   const title = [...lines.map((l) => l.title), ...extra, `${measured}${account ? ` · ${account}` : ""}`].join("\n");
   return { lines, rows, stale, ago: stale ? when : null, account, measured: t("Změřeno {when}", { when: just }), title };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Other tools (Codex, Gemini CLI) under Claude in the same meter
+// ---------------------------------------------------------------------------------------------------------------
+
+/** How the page names each tool: Antigravity is "Gemini" — that is what the owner uses it for (owner 21. 12. 2026). */
+export const OTHER_NAMES: Record<OtherTool, string> = { codex: "Codex", antigravity: "Gemini", gemini: "Gemini" };
+/** The product a tool's figure comes from, where another group of models is counted ("Claude/GPT v Antigravity"). */
+const TOOL_PRODUCT: Record<OtherTool, string> = { codex: "Codex", antigravity: "Antigravity", gemini: "Gemini CLI" };
+
+/** A window's short name from its length: "5 h", "týden", "den", "3 h"; unknown → "limit". */
+export function windowLabel(minutes: number | null): string {
+  if (minutes === 10080) return t("týden");
+  if (minutes === 1440) return t("den");
+  if (minutes !== null && minutes % 1440 === 0) return tn(minutes / 1440, "{n} den|{n} dny|{n} dní");
+  if (minutes !== null && minutes >= 60) return `${Math.round(minutes / 60)}${NB}h`;
+  if (minutes !== null) return `${minutes}${NB}min`;
+  return t("limit");
+}
+/** The same, long, for the detail and tooltips: "5hodinový limit", "Týdenní limit", "Denní limit". */
+function windowLong(minutes: number | null): string {
+  if (minutes === 300) return t("5hodinový limit");
+  if (minutes === 10080) return t("Týdenní limit");
+  if (minutes === 1440) return t("Denní limit");
+  return `${t("Limit")} · ${windowLabel(minutes)}`;
+}
+/** A plan's name as the tool reports it, readable: "prolite" → "Pro Lite", "plus" → "Plus". */
+export function planName(plan: string | null): string | null {
+  if (!plan) return null;
+  const known: Record<string, string> = { prolite: "Pro Lite", pro: "Pro", plus: "Plus", free: "Free", team: "Team", business: "Business", enterprise: "Enterprise", edu: "Edu" };
+  return known[plan.toLowerCase()] ?? plan.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export type OtherLine = Omit<UsageLine, "key"> & { key: string; group: string | null; minutes: number | null };
+export type OtherView = {
+  tool: OtherTool;
+  /** "Codex" */
+  name: string;
+  /** "Pro Lite" or null */
+  plan: string | null;
+  /** shortest window first, as in Claude's (5 h, then the week) */
+  lines: OtherLine[];
+  rows: UsageRow[];
+  stale: boolean;
+  ago: string | null;
+  /** "Změřeno před 3 min" */
+  measured: string;
+  /** free full resets of the limit the account holds (Codex), 0 = none */
+  resetsFree: number;
+  title: string;
+};
+
+export function otherView(o: OtherUsage, now: string): OtherView {
+  const nowMs = Date.parse(now);
+  const age = nowMs - Date.parse(o.measuredAt);
+  const stale = !(age < USAGE_STALE_MIN * 60_000);
+  const name = OTHER_NAMES[o.tool];
+  const lines: OtherLine[] = [];
+  const rows: UsageRow[] = [];
+  // only the tool's own group of models (Gemini in Antigravity) when it has one: Claude and GPT counted inside
+  // Antigravity would show "Claude" twice on the page (owner 21. 12. 2026)
+  const mine = (g: string | null) => !g || g.toLowerCase().includes(name.toLowerCase());
+  const windows = o.windows.some((w) => mine(w.group)) ? o.windows.filter((w) => mine(w.group)) : o.windows;
+  const groups = [...new Set(windows.map((w) => w.group))];
+  const sorted = [...windows].sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group) || (a.minutes ?? 1e9) - (b.minutes ?? 1e9));
+  sorted.forEach((w, i) => {
+    const rolled = !!w.resetsAt && Date.parse(w.resetsAt) <= nowMs;
+    const pct = rolled ? null : Math.round(w.usedPct);
+    const when = w.resetsAt ? resetText(w.resetsAt, now) : null;
+    const reset = when === null ? null : rolled ? t("obnovilo se {when}", { when }) : t("obnoví se {when}", { when });
+    const fill = pct === null ? 0 : Math.max(0, Math.min(100, pct));
+    const tone = pct === null ? "ok" as const : usageTone(pct);
+    const value = pct === null ? "–" : pct >= 100 ? t("vyčerpáno") : `${pct}${NB}%`;
+    const key = `${o.tool}-${w.group ?? ""}-${w.minutes ?? `w${i}`}`;
+    const label = windowLabel(w.minutes);
+    // the tool's own group needs no name; another one (Claude/GPT in Antigravity) says where it is counted
+    const own = !w.group || w.group.toLowerCase().includes(name.toLowerCase());
+    const long = own ? windowLong(w.minutes) : `${t("{group} v {tool}", { group: w.group!, tool: TOOL_PRODUCT[o.tool] })} · ${windowLong(w.minutes)}`;
+    const title = `${name} · ${long}: ${pct === null ? t("obnovil se, nový údaj ještě nepřišel") : `${pct}${NB}%`}${reset && pct !== null ? ` · ${reset}` : ""}`;
+    lines.push({ key, label, until: w.resetsAt && !rolled ? untilText(w.resetsAt, now) : null, pct, fill, tone, reset, title, group: w.group, minutes: w.minutes });
+    rows.push({ key, label: long, pct, fill, tone, value, reset });
+  });
+  const when = agoText(age);
+  const just = Math.floor(age / 60_000) <= 0 ? t("právě teď") : when;
+  const plan = planName(o.plan);
+  const free = o.resetsFree > 0 ? [tn(o.resetsFree, "{n} obnovení limitu zdarma|{n} obnovení limitu zdarma|{n} obnovení limitu zdarma")] : [];
+  const title = [...lines.map((l) => l.title), ...free, t("{name} · změřeno {when}", { name, when: just })].join("\n");
+  return { tool: o.tool, name, plan, lines, rows, stale, ago: stale ? when : null, measured: t("Změřeno {when}", { when: just }), resetsFree: o.resetsFree, title };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The meter with several tools: a plain table (owner 21. 12. 2026 — "too busy": three rows, two columns, numbers only)
+//          5 h   týden
+//   Claude 42 %  83 %
+//   Codex   –    12 %
+//   Gemini 28 %  61 %
+// A tool with model groups (Antigravity) shows only its own group (Gemini) here; the rest is in the detail.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** One cell: the percent; at 100 % also when it comes back ("20:09", "čt 18:39"). */
+export type TableCell = { pct: number | null; tone: UsageTone; value: string; back: string | null };
+export type TableRow = { key: string; name: string; stale: boolean; five: TableCell | null; week: TableCell | null; max: number };
+
+/** Which column a window goes to: up to half a day → "5 h", longer → "týden". */
+const column = (minutes: number | null): "five" | "week" => (minutes !== null && minutes <= 720 ? "five" : "week");
+
+function cell(l: UsageLine | OtherLine, resetsAt: string | null, now: string): TableCell {
+  const value = l.pct === null ? "–" : `${l.pct}${NB}%`;
+  let back: string | null = null;
+  if (l.pct !== null && l.pct >= 100 && resetsAt) {
+    const today = pragueDay(now);
+    const day = pragueDay(resetsAt);
+    back = dayDiff(today, day) <= 0 ? pragueTime(resetsAt) : `${dowShort(day)}${NB}${pragueTime(resetsAt)}`;
+  }
+  return { pct: l.pct, tone: l.tone, value, back };
+}
+
+/** A tool's own model group: the one named like the tool ("Gemini" for Antigravity), else the first; null = no groups. */
+function ownGroup(name: string, groups: (string | null)[]): string | null {
+  if (groups.includes(null)) return null;
+  return groups.find((g) => g !== null && g.toLowerCase().includes(name.toLowerCase())) ?? groups[0] ?? null;
+}
+
+export function usageTable(u: ClaudeUsage, now: string): TableRow[] {
+  const v = usageView(u, now);
+  const out: TableRow[] = [];
+  const max = (cs: (TableCell | null)[]) => Math.max(0, ...cs.map((c) => c?.pct ?? 0));
+  const five = v.lines.find((l) => l.key === "five_hour");
+  const week = v.lines.find((l) => l.key === "week");
+  const c5 = five ? cell(five, u.fiveHour?.resetsAt ?? null, now) : null;
+  const cw = week ? cell(week, u.week?.resetsAt ?? null, now) : null;
+  if (c5 || cw) out.push({ key: "claude", name: "Claude", stale: v.stale, five: c5, week: cw, max: max([c5, cw]) });
+  for (const o of u.others ?? []) {
+    const ov = otherView(o, now);
+    if (!ov.lines.length) continue;
+    const g = ownGroup(ov.name, [...new Set(ov.lines.map((l) => l.group))]);
+    const ls = ov.lines.filter((l) => l.group === g);
+    const pick = (col: "five" | "week") => {
+      const l = ls.find((x) => column(x.minutes) === col);
+      const w = l ? o.windows.find((x) => x.group === g && x.minutes === l.minutes) : undefined;
+      return l ? cell(l, w?.resetsAt ?? null, now) : null;
+    };
+    const f = pick("five"), w = pick("week");
+    out.push({ key: o.tool, name: ov.name, stale: ov.stale, five: f, week: w, max: max([f, w]) });
+  }
+  return out;
 }

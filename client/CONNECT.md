@@ -195,7 +195,7 @@ owner has "Show the project anyway". Change the tabs, the icon or the logo later
 | **task** (`todo`) | what the owner should do (`owner: "martin"`) or what you take on (`owner: "claude"`) | `upsert` |
 | **idea** (`idea`) | an idea the owner decides on: Do it / Later / Don't | `upsert` |
 | **tile** (`tile`) | lasting status: version, health, queue, running jobs | `tile` / `upsert` |
-| **numbers** | metrics with history (users, orders, errors) | `metrics`, `board` |
+| **numbers** | metrics with history (users, orders, errors), a daily analysis | `metrics`, `board`, `analysis` |
 | **date / plan / log** | `event` with `due`, `plan` of an area, a `log` line | `upsert`, `log` |
 
 An item = an object with a stable `key` (letters, digits, `. _ : -`, at most 200). `upsert` goes by the key; the same
@@ -303,12 +303,14 @@ three groups: waiting for the owner's approval, scheduled, published. One item p
 |---|---|
 | `stav` (required) | `navrh` draft \| `ceka` waiting for the owner's approval \| `naplanovano` scheduled \| `zverejneno` published |
 | `sit` | the network, ≤ 30: `Facebook`, `Instagram` |
-| `text` | the text of the post as it goes out (≤ 5,000, paragraphs kept) |
-| `obrazky` | pictures `[{popis, asset}]`, ≤ 6, uploaded first: `$K asset FILE` (the card shows the first) |
+| `autor` | the name in the post's head as on the network (the page's name, ≤ 60); without it the project's name. A post of the owner's own profile: say `tvůj profil` in the title |
+| `text` | the text of the post as it goes out (≤ 5,000, paragraphs kept; web addresses and #hashtags show blue) |
+| `obrazky` | pictures `[{popis, asset}]`, ≤ 6, uploaded first: `$K asset FILE` (the card shows them as the network's grid) |
+| `video` | a video post: link to the video (`https://…`); its still goes first in `obrazky`, the card puts a play button on it |
 | `cas` | time `HH:MM` (with `due`) |
 | `odkaz` | the published post, only `https://…` |
 | `schvaleni` | key of the decision the owner approves it with (below) |
-| `cisla` | numbers of a published post `[{label, value, note?}]`, ≤ 6: reach, reactions, clicks |
+| `cisla` | numbers of a published post `[{label, value, note?}]`, ≤ 6: reach, reactions, clicks (labels with "reakc"/"koment"/"sdíl" go under the post by the like, comment and share icons) |
 | `zmereno` | when the numbers were read (`YYYY-MM-DD`, may carry a time) |
 | `poznamka` | a short note (≤ 1,000) |
 
@@ -688,6 +690,27 @@ whole ≤ 250 kB; `obrys` only of `M`, `L`, `Z` and numbers. Cells = centres of 
 `viewbox` coordinates; Kokpit draws the colour steps 1 · 2–3 · 4–7 · 8+. The **Per day** and **Total** views from
 `metrics` stay next to it.
 
+### Daily analysis (`analysis`)
+
+The Numbers card can carry **a short written analysis of the day** on top — what changed and why, with one
+recommendation. One a day; the same day sent again replaces it. Kokpit shows the newest in full and the older ones
+(14 days) folded under it:
+
+```bash
+$K analysis analysis.json      # PUT /api/v1/rozbor  (Czech name of the command: rozbor)
+```
+
+```json
+{"den": "2026-12-21", "nadpis": "A group brought 35 sign-ups",
+ "body": ["80–90 % of the page's posts are seen only by followers.", "A personal post in a group: 22 reactions in 4 h."],
+ "doporuceni": "After New Year, the same in one more group.",
+ "cisla": [{"label": "Followers", "value": "28", "note": "+4 a day"}]}
+```
+
+The fields: `den` day (tomorrow at the latest) and `nadpis` headline (≤ 160 characters) are required; `body` 0–6 points
+(≤ 400), `doporuceni` recommendation (≤ 400), `cisla` ≤ 6 figures (`label` ≤ 40, `value` ≤ 24, `note` ≤ 60). No line
+breaks. **Never names of people, contacts or message texts.** A Kokpit older than 21 December 2026 does not know it (404).
+
 ## 4b. Claude usage (left panel)
 
 Kokpit shows in its left panel how much of the 5-hour and the weekly Claude limit is used. Kokpit on the server has
@@ -728,6 +751,22 @@ From 90 % the watcher measures every minute; `say`, `done`, `upsert` and `claim`
 is older than a minute. When a limit runs out (100 %) or comes back, the watcher tells Kokpit by itself
 (`POST /limit`) — the owner sees a line in Messages and gets a notification; the session sends nothing (and does not
 report it with its own message).
+
+**Codex beside Claude** (21 Dec 2026). When Codex CLI is installed and signed in on the computer, the watcher asks it
+for its limits about every 5 minutes (`codex app-server`, request `account/rateLimits/read`, in an empty temporary
+folder — Codex reads its own sign-in, the client never sees it) and sends them with the Claude usage as `others`:
+`[{tool: "codex", plan, windows: [{minutes, used_pct, resets_at}], resets_free, measured_at}]` — only numbers and the
+plan's name, nothing that names the account. `say` / `done` never start Codex; they send the last figure (when under an
+hour old). Kokpit shows Codex under Claude. `KOKPIT_CODEX_USAGE=0` turns it off. The same for **Antigravity CLI**
+(`agy`): `agy usage --json` about every 5 minutes, its model groups ("Gemini", "Claude/GPT") as each window's `group`,
+percent = 1 − the remaining fraction; `KOKPIT_AGY_USAGE=0` turns it off. Not Gemini CLI: it no longer works with a
+personal Google account.
+
+**Any combination of tools.** The one switch `$K usage on` covers them all; every tool installed and signed in on the
+computer is sent, the rest are skipped silently. A computer without Claude Code sends only `others` (Kokpit keeps the
+Claude figure another computer sent). Kokpit shows Claude alone as before (two bars); with anything else, a "5 h /
+week" table with a row per tool that sent a figure. A new tool = a function in the client (like `codex_figure`,
+`agy_figure`) and its name in `OTHER_TOOLS` and `OTHER_NAMES` (`src/lib/usage.ts`).
 
 ## 5. Other commands
 

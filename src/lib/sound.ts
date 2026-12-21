@@ -3,6 +3,16 @@
  * The playing itself is `src/components/app/sound.ts`.
  */
 export const SOUND_MAX = 1024 * 1024;
+/** The built-in sounds for "it waits on you" (migration 036): a doorbell, a knock, an urgent beep. */
+export const ASK_TONES = ["zvonek", "tukani", "pipnuti"] as const;
+export type AskTone = (typeof ASK_TONES)[number];
+/** What is played: the owner's file (`hash`), or a built-in tone ("cink" = a plain message). */
+export type Sound = { tone: AskTone | "cink"; hash: string | null };
+/** Two places for a sound: a plain message, and what waits on the owner. */
+export type SoundSlot = "zprava" | "ceka";
+export const isSoundSlot = (v: unknown): v is SoundSlot => v === "zprava" || v === "ceka";
+export const isAskTone = (v: unknown): v is AskTone => (ASK_TONES as readonly unknown[]).includes(v);
+
 export type SoundType = "audio/wav" | "audio/mpeg" | "audio/ogg";
 
 /** The type by the file's first bytes (never by its name); null = not a sound we take. */

@@ -9,9 +9,9 @@
  * the top layer (never clipped by the panel; Esc, a click outside or leaving it by Tab close it), on a phone it unfolds
  * in place (`docs/vzhled.md` „Spotřeba Claude“).
  */
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useBoard } from "./state";
-import { usageView } from "@/lib/usage";
+import { otherView, usageTable, usageView, type OtherLine, type TableCell, type UsageLine, type UsageRow } from "@/lib/usage";
 import { t } from "@/lib/i18n";
 import { IconChevron } from "../Icons";
 
@@ -99,53 +99,109 @@ export function UsageMeter({ where, folded = false }: { where: "rail" | "sheet" 
 
   if (!usage) return null;
   const v = usageView(usage, now);
-  if (!v.lines.length) return null;
+  // Codex / Gemini CLI under Claude, each with its name over its bars (owner 21. 12. 2026); without them the meter
+  // stays as it was, with no name
+  const others = (usage.others ?? []).map((o) => otherView(o, now)).filter((o) => o.lines.length);
+  // any combination of tools: Claude alone keeps its two lines; anything else is the table
+  if (!v.lines.length && !others.length) return null;
+  const named = others.length > 0;
   const note = [v.account, v.ago].filter(Boolean).join(" · ");
-  const lines = v.lines.map((l) => `${l.label} ${l.pct === null ? t("obnoveno") : `${l.pct} %`}`).join(", ");
-  const label = `${t("Spotřeba Claude: {lines}", { lines })}${note ? ` · ${note}` : ""}`;
+  const said = (ls: (UsageLine | OtherLine)[]) => ls.map((l) => `${l.label} ${l.pct === null ? t("obnoveno") : `${l.pct} %`}`).join(", ");
+  const label = [...(v.lines.length ? [`${t("Spotřeba Claude: {lines}", { lines: said(v.lines) })}${note ? ` · ${note}` : ""}`] : []),
+    ...others.map((o) => `${o.name}: ${said(o.lines)}${o.ago ? ` · ${o.ago}` : ""}`)].join("; ");
+  const title = [...(v.lines.length ? [v.title] : []), ...others.map((o) => o.title)].join("\n\n");
+  const line = (l: UsageLine | OtherLine) => (
+    <span key={l.key} className={`usage-line t-${l.tone}`} data-k={l.key}>
+      {/* at 100 % the line says so plainly, with when it comes back (zakladatel 4. 12. 2026) */}
+      <span className="usage-head">
+        <span className="usage-txt">{l.label} · {l.pct === null ? "–" : l.pct >= 100 ? t("vyčerpáno") : `${l.pct} %`}</span>
+        {/* until when the window counts, right above the bar (zakladatel 4. 12. 2026) */}
+        {l.until && <span className="usage-until">{l.until}</span>}
+      </span>
+      {/* --n: the same figure without a unit, for looks that draw it as a gauge needle (rotate(calc(var(--n) * …))) */}
+      <span className="usage-bar" aria-hidden style={{ "--fill": `${l.fill}%`, "--n": l.fill } as React.CSSProperties}><span /></span>
+    </span>
+  );
+  const rowList = (rows: UsageRow[]) => (
+    <ul className="ud-rows">
+      {rows.map((r) => (
+        <li key={r.key} className={`ud-row t-${r.tone}`} data-k={r.key}>
+          <span className="ud-top"><span className="ud-label">{r.label}</span><span className="ud-val">{r.value}</span></span>
+          <span className="usage-bar" aria-hidden style={{ "--fill": `${r.fill}%` } as React.CSSProperties}><span /></span>
+          <span className="ud-reset">{r.reset ?? t("bez času obnovení")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+  const table = named ? usageTable(usage, now) : [];
+  const tcell = (c: TableCell | null, stale: boolean, key: string) => c ? (
+    <span key={key} className={`ut-cell t-${c.tone}${stale ? " stale" : ""}`}>
+      <span className="ut-pct">{c.value}</span>
+      {c.back && <span className="ut-back">{c.back}</span>}
+    </span>
+  ) : <span key={key} className="ut-cell none">–</span>;
   return (
-    <div ref={wrap} className={`usage usage-${where}${v.stale ? " stale" : ""}${open ? " open" : ""}${pop ? "" : " inline"}`} onKeyDown={onKey}>
+    <div ref={wrap} className={`usage usage-${where}${v.stale && !named ? " stale" : ""}${open ? " open" : ""}${pop ? "" : " inline"}${named ? " named" : ""}`} onKeyDown={onKey}>
       <button ref={btn} type="button" className="usage-btn" aria-label={label} aria-expanded={open} aria-controls={id}
-              title={folded && !open ? v.title : undefined} onBlur={onBlur}
+              title={(folded || named) && !open ? title : undefined} onBlur={onBlur}
               {...(pop ? { popoverTarget: id } : { onClick: () => setOpen((o) => !o) })}>
-        {v.lines.map((l) => (
-          <span key={l.key} className={`usage-line t-${l.tone}`} data-k={l.key}>
-            {/* at 100 % the line says so plainly, with when it comes back (zakladatel 4. 12. 2026) */}
-            <span className="usage-head">
-              <span className="usage-txt">{l.label} · {l.pct === null ? "–" : l.pct >= 100 ? t("vyčerpáno") : `${l.pct} %`}</span>
-              {/* until when the window counts, right above the bar (zakladatel 4. 12. 2026) */}
-              {l.until && <span className="usage-until">{l.until}</span>}
+        {/* With other tools the meter is a small table (owner 21. 12. 2026: "not compact enough"; design GPT-6.3-Astra):
+            columns "5 h" and "Týden" headed once, a row per tool, Antigravity's model groups indented under its name,
+            Claude's account under its row; at 100 % the reset time stands where the bar was. Without other tools it
+            stays as it was: two lines, the account (its e-mail, cut with … in the 264 px panel, else "účet 2" after a
+            switch) and a small arrow — the meter opens (owner 8. 12. 2026). */}
+        {named ? (
+          <>
+            <span className="ut">
+              <span className="ut-h ut-first">{t("Využito")}<span className="usage-open" aria-hidden><IconChevron size={13} /></span></span>
+              <span className="ut-h">5 h</span>
+              <span className="ut-h">{t("týden")}</span>
+              {table.map((r) => (
+                <Fragment key={r.key}>
+                  <span className={`ut-name${r.stale ? " stale" : ""}`} data-k={r.key}>{r.name}</span>
+                  {tcell(r.five, r.stale, `${r.key}-5h`)}
+                  {tcell(r.week, r.stale, `${r.key}-week`)}
+                </Fragment>
+              ))}
             </span>
-            {/* --n: the same figure without a unit, for looks that draw it as a gauge needle (rotate(calc(var(--n) * …))) */}
-            <span className="usage-bar" aria-hidden style={{ "--fill": `${l.fill}%`, "--n": l.fill } as React.CSSProperties}><span /></span>
-          </span>
-        ))}
-        {/* which account (its e-mail, cut with … in the 264 px panel, else "účet 2" after a switch) and a small arrow:
-            the meter opens — per-model limits such as Fable are only in the detail (owner 8. 12. 2026) */}
-        <span className="usage-more">
-          <span className="usage-note">
-            {v.account && <span className="usage-acct">{v.account}</span>}
-            {v.ago && <span className="usage-ago">{v.account ? ` · ${v.ago}` : v.ago}</span>}
-          </span>
-          <span className="usage-open" aria-hidden><IconChevron size={14} /></span>
-        </span>
+            {/* the folded strip: one small bar per row, its highest window */}
+            <span className="ut-strip" aria-hidden>
+              {table.map((r) => (
+                <span key={r.key} className={`ut-sbar t-${r.max >= 95 ? "bad" : r.max >= 80 ? "warn" : "ok"}${r.stale ? " stale" : ""}`} style={{ "--fill": `${Math.min(100, r.max)}%` } as React.CSSProperties}><span /></span>
+              ))}
+            </span>
+          </>
+        ) : (
+          <>
+            {v.lines.map(line)}
+            <span className="usage-more">
+              <span className="usage-note">
+                {v.account && <span className="usage-acct">{v.account}</span>}
+                {v.ago && <span className="usage-ago">{v.account ? ` · ${v.ago}` : v.ago}</span>}
+              </span>
+              <span className="usage-open" aria-hidden><IconChevron size={14} /></span>
+            </span>
+          </>
+        )}
       </button>
-      <div ref={box} id={id} className="usage-detail" role="group" aria-label={t("Spotřeba Claude — podrobnosti")} tabIndex={-1} onBlur={onBlur}
+      <div ref={box} id={id} className="usage-detail" role="group" aria-label={named ? t("Spotřeba AI — podrobnosti") : t("Spotřeba Claude — podrobnosti")} tabIndex={-1} onBlur={onBlur}
            {...(pop ? { popover: "auto" as const } : { hidden: !open })}>
-        <p className="ud-head">{t("Spotřeba Claude")}</p>
-        <ul className="ud-rows">
-          {v.rows.map((r) => (
-            <li key={r.key} className={`ud-row t-${r.tone}`} data-k={r.key}>
-              <span className="ud-top"><span className="ud-label">{r.label}</span><span className="ud-val">{r.value}</span></span>
-              <span className="usage-bar" aria-hidden style={{ "--fill": `${r.fill}%` } as React.CSSProperties}><span /></span>
-              <span className="ud-reset">{r.reset ?? t("bez času obnovení")}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="ud-foot">
-          <span className="ud-when">{v.measured}</span>
-          {v.account && <span className="ud-acct" title={`${t("Účet Claude:")} ${v.account}`}><span className="sr-only">{t("Účet Claude:")} </span>{v.account}</span>}
-        </p>
+        {v.rows.length > 0 && <section className={`ud-tool${v.stale && named ? " stale" : ""}`} data-tool="claude">
+          <p className="ud-head">{named ? "Claude" : t("Spotřeba Claude")}</p>
+          {rowList(v.rows)}
+          <p className="ud-foot">
+            <span className="ud-when">{v.measured}</span>
+            {v.account && <span className="ud-acct" title={`${t("Účet Claude:")} ${v.account}`}><span className="sr-only">{t("Účet Claude:")} </span>{v.account}</span>}
+          </p>
+        </section>}
+        {others.map((o) => (
+          <section key={o.tool} className={`ud-tool${o.stale ? " stale" : ""}`} data-tool={o.tool}>
+            <p className="ud-head">{o.name}{o.plan && <span className="ud-plan">{o.plan}</span>}</p>
+            {rowList(o.rows)}
+            {o.resetsFree > 0 && <p className="ud-free">↻ {t("{n}× obnovení limitu zdarma k dispozici", { n: o.resetsFree })}</p>}
+            <p className="ud-foot"><span className="ud-when">{o.measured}</span></p>
+          </section>
+        ))}
       </div>
     </div>
   );

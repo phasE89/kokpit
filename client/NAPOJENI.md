@@ -184,7 +184,7 @@ Karty, ikonu ani logo později neměň bez pokynu majitele — v Nastavení → 
 | **úkol** (`todo`) | co má udělat majitel (`owner: "martin"`) nebo co si bereš ty (`owner: "claude"`) | `upsert` |
 | **návrh** (`idea`) | nápad, o kterém majitel rozhodne Udělat / Později / Nedělat | `upsert` |
 | **dlaždice** (`tile`) | trvalý stav: verze, zdraví, fronta, běžící úlohy | `tile` / `upsert` |
-| **čísla** | metriky s historií (uživatelé, objednávky, chyby) | `metrics`, `board` |
+| **čísla** | metriky s historií (uživatelé, objednávky, chyby), rozbor dne | `metrics`, `board`, `rozbor` |
 | **termín / plán / záznam** | `event` s `due`, `plan` oblasti, řádek `log` | `upsert`, `log` |
 
 Položka = objekt se stálým `key` (písmena, číslice, `. _ : -`, max. 200). `upsert` podle klíče; stejné znění
@@ -290,12 +290,14 @@ kdy jde ven, je `due`, čas `body.cas`.
 |---|---|
 | `stav` (povinné) | `navrh` rozepsaný \| `ceka` čeká na schválení majitelem \| `naplanovano` naplánovaný \| `zverejneno` zveřejněný |
 | `sit` | síť, ≤ 30: `Facebook`, `Instagram` |
-| `text` | text příspěvku, jak odejde (≤ 5 000, odstavce zůstanou) |
-| `obrazky` | obrázky `[{popis, asset}]`, ≤ 6, nejdřív nahrané: `$K asset SOUBOR` (karta ukáže první) |
+| `autor` | jméno v hlavičce příspěvku jako na síti (jméno stránky, ≤ 60); bez něj jméno projektu. Příspěvek z majitelova profilu: napiš do titulku `tvůj profil` |
+| `text` | text příspěvku, jak odejde (≤ 5 000, odstavce zůstanou; webové adresy a #hashtagy budou modré) |
+| `obrazky` | obrázky `[{popis, asset}]`, ≤ 6, nejdřív nahrané: `$K asset SOUBOR` (karta je ukáže jako mřížku sítě) |
+| `video` | příspěvek s videem: odkaz na video (`https://…`); jeho snímek dej první do `obrazky`, karta na něj dá tlačítko přehrát |
 | `cas` | čas `HH:MM` (k `due`) |
 | `odkaz` | zveřejněný příspěvek, jen `https://…` |
 | `schvaleni` | klíč rozhodnutí, kterým ho majitel schvaluje (níž) |
-| `cisla` | čísla zveřejněného `[{label, value, note?}]`, ≤ 6: dosah, reakce, prokliky |
+| `cisla` | čísla zveřejněného `[{label, value, note?}]`, ≤ 6: dosah, reakce, prokliky (popisky s „reakc“/„koment“/„sdíl“ jdou pod příspěvek k ikonám To se mi líbí, Komentář, Sdílet) |
 | `zmereno` | kdy jsi čísla četl (`YYYY-MM-DD`, může být s časem) |
 | `poznamka` | krátká poznámka (≤ 1 000) |
 
@@ -646,6 +648,26 @@ Meze: přírůstky ≤ 12 řádků, denní počet ≤ 60 dní a ≤ 4 řady, ná
 stupně barev 1 · 2–3 · 4–7 · 8+ kreslí Kokpit. Názvy polí (`tymy`, `treneri`, …) jsou pevná pole API — dej do nich
 své dvě hlavní řady. Pohledy **Za den** a **Celkem** z `metrics` zůstávají vedle.
 
+### Rozbor dne (`rozbor`)
+
+Nahoře v kartě Čísla může být **krátký psaný rozbor dne** — co se změnilo a proč, s jedním doporučením. Jeden za den;
+týž den poslaný znovu ho nahradí. Kokpit ukáže nejnovější celý a starší (14 dní) sbalené pod ním:
+
+```bash
+$K rozbor rozbor.json      # PUT /api/v1/rozbor
+```
+
+```json
+{"den": "2026-12-21", "nadpis": "Skupina přivedla 35 registrací",
+ "body": ["Příspěvky stránky vidí z 80–90 % jen sledující.", "Osobní příspěvek do skupiny: 22 reakcí za 4 h."],
+ "doporuceni": "Po Novém roce totéž do jedné další skupiny.",
+ "cisla": [{"label": "Sledující", "value": "28", "note": "+4 za den"}]}
+```
+
+`den` (nejvýš zítřek) a `nadpis` (≤ 160 znaků) jsou povinné; `body` 0–6 odrážek (≤ 400), `doporuceni` (≤ 400), `cisla`
+≤ 6 (`label` ≤ 40, `value` ≤ 24, `note` ≤ 60). Text bez zalomení řádků. **Nikdy jména lidí, kontakty ani texty zpráv.**
+Kokpit starší než 21. 12. 2026 příkaz nezná (404).
+
 ## 4b. Spotřeba Claude (levý panel)
 
 Kokpit ukazuje v levém panelu, kolik je spotřebováno z 5hodinového a týdenního limitu Claude. Kokpit na serveru
@@ -683,6 +705,21 @@ s přihlášením) — Kokpit ho ukáže jen majiteli u ukazatele spotřeby (mí
 Od 90 % měří hlídač každou minutu; `say`, `done`, `upsert` a `claim` pošlou čerstvé číslo, je-li poslední starší než
 minutu. Když limit dojde (100 %) nebo se obnoví, hlídač to Kokpitu oznámí sám (`POST /limit`) — majitel uvidí řádek ve
 Zprávách a dostane upozornění; relace nic posílat nemusí (a vlastní zprávou to nehlásí).
+
+**Codex vedle Claude** (21. 12. 2026). Je-li na počítači nainstalovaný a přihlášený Codex CLI, hlídač se ho jednou za
+~5 minut zeptá na jeho limity (`codex app-server`, dotaz `account/rateLimits/read`, v prázdné dočasné složce — Codex si
+přihlášení čte sám, klient ho nevidí) a pošle je se spotřebou Claude jako `others`: `[{tool: "codex", plan, windows:
+[{minutes, used_pct, resets_at}], resets_free, measured_at}]` — jen čísla a název tarifu, nic, co by jmenovalo účet.
+`say` / `done` Codex nespouštějí, pošlou poslední číslo (je-li mladší než hodina). Kokpit ukáže Codex pod Claude se
+jménem nad pruhem. `KOKPIT_CODEX_USAGE=0` to vypne. Stejně **Antigravity CLI** (`agy`): `agy usage --json` jednou za
+~5 minut, skupiny modelů („Gemini“, „Claude/GPT“) jako `group` u každého okna, procento = 1 − zbývající podíl;
+`KOKPIT_AGY_USAGE=0` to vypne. Gemini CLI ne: s osobním účtem Google už nefunguje.
+
+**Jakákoli sestava nástrojů.** Jeden vypínač `$K usage on` platí pro všechny; každý nástroj, který na počítači je
+a je přihlášený, se pošle, ostatní se tiše vynechají. Počítač bez Claude Code pošle jen `others` (Kokpit si u sebe
+nechá údaj Claude z jiného počítače). Kokpit ukáže jen Claude postaru (dva pruhy); je-li cokoli dalšího, tabulku
+„5 h / týden“ s řádkem na nástroj, který údaj poslal. Nový nástroj = funkce v klientu (jako `codex_figure`,
+`agy_figure`), jméno v `OTHER_TOOLS` a `OTHER_NAMES` (`src/lib/usage.ts`).
 
 ## 5. Další příkazy
 

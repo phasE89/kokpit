@@ -190,6 +190,9 @@ a poslední měření spotřeby (i s e-mailem účtu Claude, jako v databázi).
   uložené odpovědi. Kdyby zneplatnění selhalo (výpadek cache), starý token by nejdéle do konce hodiny dostával
   svou poslední odpověď — nic nového, a zapisovat nemůže (zápisy jdou vždy přes databázi).
 - Vypnutí: `KOKPIT_QUIET=0`.
+- Ping „vidím Kokpit“ (`POST /push/videt`) se s cache ověřuje jen podpisem a platností cookie, bez epochy v databázi
+  (`signedIn`): cookie odhlášená všude jím může nejvýš na 90 s utišit upozornění jednoho zařízení, jehož id zná.
+  Všechno ostatní dál ověřuje i epochu.
 
 ## Stropy (jedna relace nezahltí stránku)
 

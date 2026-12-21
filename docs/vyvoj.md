@@ -35,6 +35,7 @@ zástupné obrázky).
 | proměnná | k čemu |
 |---|---|
 | `DATABASE_URL` | Postgres pro aplikaci (na Vercelu Neon **pooler**; `prepare: false`, TLS povinné mimo localhost) |
+| `KOKPIT_DATABASE_URL` | nepovinné; má přednost před `DATABASE_URL` — vlastní databáze (např. Supabase, pooler v režimu transakcí, port 6543), když `DATABASE_URL` drží integrace jiné databáze |
 | `DATABASE_URL_UNPOOLED` | nepovinné; přímé spojení — `npm run db:migrate` ho použije přednostně |
 | `KOKPIT_PASSWORD_HASH` | `scrypt:N:r:p:salt:hash` z `npm run hash-password` (bez `$`, Next by ho v `.env` rozvinul) |
 | `KOKPIT_SESSION_SECRET` | aspoň 32 znaků; podpis cookie. Změna = všichni odhlášeni |
@@ -42,6 +43,7 @@ zástupné obrázky).
 | `KOKPIT_VAPID_PUBLIC`, `KOKPIT_VAPID_PRIVATE` | klíče web push (`docs/upozorneni.md`); bez nich se upozornění neposílají |
 | `KOKPIT_TRUST_PROXY_HEADERS` | nepovinné, jen mimo Vercel: `1` = věřit `x-real-ip`/`x-forwarded-for` (důvěryhodná proxy, lokální testy). Na Vercelu se nenastavuje — IP dává `ipAddress()` |
 | `KOKPIT_QUIET` | nepovinné; klidné dotazy hlídačů bez databáze (níž). Na Vercelu zapnuté samy, `0` je vypne; jinde vypnuté, `1` je zapne **jen pro jeden proces serveru** (paměť procesu) |
+| `KOKPIT_PAGE_QUIET` | nepovinné; viditelná stránka se ptá databáze, jen když se něco zapsalo (níž, potřebuje `KOKPIT_QUIET`). Na Vercelu zapnuté samo, `0` vypne; jinde `1` zapne |
 
 Změna `KOKPIT_PASSWORD_HASH` nebo `KOKPIT_SESSION_SECRET` odhlásí všechna zařízení. Změna `KOKPIT_SESSION_SECRET`
 navíc znečitelní uložené tajemství druhého faktoru: kódy z aplikace přestanou platit, přihlásit se jde záložním
@@ -102,8 +104,20 @@ zapnutým agentem došel zhruba za 17 dní. Proto `src/lib/quiet.ts`:
   čte (`/novinky?cist=1`), jen když se řetězec pohnul, tedy když do databáze právě někdo psal. Záložka zapomenutá
   přes noc tak databázi nebudí, a přesto se do minuty dozví o nové zprávě a rozbliká titulek (`docs/vzhled.md`).
 
-**Co to neřeší:** otevřená a viditelná stránka Kokpitu se ptá sama (nastavení práce a průběh po 15 s, zprávy,
-obnovení dat po minutě) — dokud se majitel dívá, databáze běží. A **zápis mimo Kokpit** (psql, skript nad databází)
+- **Stránka na očích** (21. 12. 2026 — bezplatný Neon došel 21. den měsíce): i viditelná stránka se každým kolem ptá
+  nejdřív `GET /novinky` a databáze (nastavení práce a průběh po 15 s, povolení po 3 s, Zprávy a vlákno po 20 s,
+  obnovení dat po 2 min) jen tehdy, když se řetězec pohnul, nejméně však jednou za 12 minut (sezení, které zmlklo, se
+  nezapíše) — `src/lib/newsGate.ts`. Dotazy jednoho okamžiku sdílí jednu otázku; okno bez fokusu se na povolení ptá jen
+  po 15 s, čekající povolení se čte po 3 s jako dřív. Server to dovolí polem `gate` (na Vercelu, jinde
+  `KOKPIT_PAGE_QUIET=1`; e2e běží s ním). Co stránka dělá na pokyn (návrat do okna, zpráva, kterou právě poslal a čeká
+  na 👍), čte hned.
+- **Ping „vidím Kokpit“** (`POST /push/videt` po 60 s, aby zařízení na očích nedostávalo upozornění) jde do cache
+  (`vis:<id>`, 90 s), ne do databáze, a ověřuje jen podpis cookie (`signedIn`); cookie odhlášená všude by tak mohla
+  nejvýš na 90 s utišit jedno zařízení, jehož id zná. `sendPush` čte obojí.
+
+**Co to neřeší:** zápisy agentů (zpráva, průběh, příspěvek) databázi budí, a Neon pak běží ještě 5 minut. Při celodenní
+práci agentů je databáze vzhůru většinu dne (21. 12. 2026: zápisy samy 4–10 h denně) — na takový provoz se 100
+CU-hodin bezplatného Neonu nemusí vejít. A **zápis mimo Kokpit** (psql, skript nad databází)
 uvidí hlídač nejpozději za hodinu; po takovém zásahu stačí cokoli udělat ve stránce (každá akce budí).
 
 **Ověření na produkci:** druhý `GET /api/v1/pending` po sobě nese `x-kokpit-quiet: 1`; po zprávě napsané v Kokpitu

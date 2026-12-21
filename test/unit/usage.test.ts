@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { knownAccounts, resetText, toClaudeUsage, usageTone, usageView, validateUsage, type ClaudeUsage } from "../../src/lib/usage.ts";
+import { knownAccounts, otherView, planName, resetText, toClaudeUsage, toOthers, usageTable, usageTone, usageView, validateUsage, windowLabel, type ClaudeUsage } from "../../src/lib/usage.ts";
 
 /** Dates and times carry non-breaking spaces; the tests read them as plain ones. */
 const sp = (s: string | null | undefined) => (s ?? "").replace(/\u00a0/g, " ");
@@ -64,7 +64,7 @@ test("usage: remembered accounts keep their order, at most four", () => {
 
 test("usage: the stored row becomes the page's figure with the account number", () => {
   const u = toClaudeUsage({ ...good, five_hour: { used_pct: 42, resets_at: null }, received_at: iso(NOW), accounts: ["11111111", "fe9829ab"] });
-  assert.deepEqual(u, { fiveHour: { usedPct: 42, resetsAt: null }, week: { usedPct: 18, resetsAt: good.week.resets_at }, account: 2, accounts: 2, measuredAt: good.measured_at, email: null, limits: [] });
+  assert.deepEqual(u, { fiveHour: { usedPct: 42, resetsAt: null }, week: { usedPct: 18, resetsAt: good.week.resets_at }, account: 2, accounts: 2, measuredAt: good.measured_at, email: null, limits: [], others: [] });
   assert.equal(toClaudeUsage(null), null);
   assert.equal(toClaudeUsage({ measured_at: iso(NOW) }), null);
 });
@@ -90,7 +90,7 @@ test("usage: reset in Prague time — today, tomorrow, the weekday, later", () =
 
 const U = (o: Partial<ClaudeUsage> = {}): ClaudeUsage => ({
   fiveHour: { usedPct: 42.4, resetsAt: "2026-12-03T22:40:00Z" }, week: { usedPct: 83, resetsAt: "2026-12-10T09:00:00Z" },
-  account: 1, accounts: 1, measuredAt: iso(NOW - 3 * 60_000), email: null, limits: [], ...o,
+  account: 1, accounts: 1, measuredAt: iso(NOW - 3 * 60_000), email: null, limits: [], others: [], ...o,
 });
 
 test("usage view: two lines, tones, reset words, fresh = no 'před'", () => {
@@ -215,4 +215,101 @@ test("usage view: the account is its e-mail when known, else 'účet 2' after a 
   assert.equal(usageView(U({ account: 2, accounts: 2 }), iso(NOW)).account, "účet 2");
   assert.equal(usageView(U(), iso(NOW)).account, null);
   assert.match(usageView(U({ email: "martin@example.cz" }), iso(NOW)).title, /martin@example\.cz$/);
+});
+
+// ---- other tools (Codex, Gemini CLI) beside Claude ----
+const codex = (o: Record<string, unknown> = {}): Record<string, unknown> => ({
+  tool: "codex", plan: "prolite", windows: [{ minutes: 10080, used_pct: 2, resets_at: "2026-12-09T12:00:00Z" }],
+  resets_free: 1, measured_at: iso(NOW - 60_000), ...o,
+});
+
+test("usage others: a good Codex figure is stored with the Claude one; none stores nothing", () => {
+  const r = validateUsage({ ...good, others: [codex()] }, NOW);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.usage?.others, [{ tool: "codex", plan: "prolite", windows: [{ minutes: 10080, used_pct: 2, resets_at: "2026-12-09T12:00:00.000Z" }], resets_free: 1, measured_at: iso(NOW - 60_000) }]);
+  assert.equal(validateUsage({ ...good, others: [] }, NOW).usage?.others, undefined);
+  assert.equal(validateUsage(good, NOW).usage?.others, undefined);
+});
+
+test("usage others: strict — unknown tool, a tool twice, bad windows, unknown keys, a bad plan are refused", () => {
+  const bad = (others: unknown) => validateUsage({ ...good, others }, NOW).usage;
+  assert.equal(bad([codex({ tool: "copilot" })]), null);
+  assert.equal(bad([codex(), codex()]), null);
+  assert.equal(bad([codex({ windows: [] })]), null);
+  assert.equal(bad([codex({ windows: [{ minutes: 0, used_pct: 2, resets_at: null }] })]), null);
+  assert.equal(bad([codex({ windows: [{ minutes: 300, used_pct: -1, resets_at: null }] })]), null);
+  assert.equal(bad([codex({ windows: [{ minutes: 300, used_pct: 1, resets_at: "2027-03-01T00:00:00Z" }] })]), null);
+  assert.equal(bad([codex({ windows: [{ minutes: 300, used_pct: 1, resets_at: null, x: 1 }] })]), null);
+  assert.equal(bad([codex({ extra: true })]), null);
+  assert.equal(bad([codex({ plan: "<b>pro</b>" })]), null);
+  assert.equal(bad([codex({ resets_free: 1.5 })]), null);
+  assert.equal(bad([codex({ measured_at: iso(NOW - 3 * 86_400_000) })]), null);
+  assert.equal(bad({ codex: 1 }), null);
+  assert.notEqual(bad([codex({ plan: null, resets_free: undefined, windows: [{ minutes: null, used_pct: 0, resets_at: null }] })]), null);
+});
+
+test("usage others: the stored row becomes the page's, in a fixed order; junk is left out", () => {
+  const gem = { tool: "gemini", plan: null, windows: [{ minutes: 1440, used_pct: 26, resets_at: null }], measured_at: iso(NOW) };
+  const list = toOthers([gem, codex(), { tool: "codex" }, "x", { tool: "other", windows: [], measured_at: iso(NOW) }]);
+  assert.deepEqual(list.map((o) => o.tool), ["codex", "gemini"]);
+  assert.equal(list[0].resetsFree, 1);
+  assert.equal(list[1].resetsFree, 0);
+  assert.deepEqual(toOthers(undefined), []);
+  assert.deepEqual(toOthers([{ tool: "codex", windows: [{ used_pct: "x" }], measured_at: iso(NOW) }]), []);
+  assert.deepEqual(toClaudeUsage({ ...good, measured_at: iso(NOW), others: [codex()] })?.others.map((o) => o.tool), ["codex"]);
+});
+
+test("usage others view: name, readable plan, window names, shortest first, stale on its own", () => {
+  assert.equal(planName("prolite"), "Pro Lite");
+  assert.equal(planName("some_plan"), "Some Plan");
+  assert.equal(planName(null), null);
+  assert.equal(sp(windowLabel(300)), "5 h");
+  assert.equal(windowLabel(10080), "týden");
+  assert.equal(windowLabel(1440), "den");
+  assert.equal(windowLabel(null), "limit");
+  const [o] = toOthers([codex({ windows: [{ minutes: 10080, used_pct: 2, resets_at: "2026-12-09T12:00:00Z" }, { minutes: 300, used_pct: 96.4, resets_at: "2026-12-03T23:00:00Z" }] })]);
+  const v = otherView(o, iso(NOW));
+  assert.equal(v.name, "Codex");
+  assert.equal(v.plan, "Pro Lite");
+  assert.deepEqual(v.lines.map((l) => [sp(l.label), l.pct, l.tone]), [["5 h", 96, "bad"], ["týden", 2, "ok"]]);
+  assert.equal(sp(v.lines[0].until), "do zítra 0:00");
+  assert.equal(v.stale, false);
+  assert.equal(v.resetsFree, 1);
+  assert.match(v.title, /Codex · 5hodinový limit: 96/);
+  const old = otherView({ ...o, measuredAt: iso(NOW - 45 * 60_000) }, iso(NOW));
+  assert.equal(old.stale, true);
+  assert.equal(sp(old.ago), "před 45 min");
+});
+
+test("usage table: three rows — Claude, Codex, Gemini (Antigravity's own group only); columns by window length", () => {
+  const week = "2026-12-09T12:00:00Z";
+  const others = toOthers([
+    { tool: "antigravity", plan: null, measured_at: iso(NOW - 60_000), windows: [
+      { group: "Claude/GPT", minutes: 300, used_pct: 10, resets_at: null }, { group: "Claude/GPT", minutes: 10080, used_pct: 74, resets_at: week },
+      { group: "Gemini", minutes: 10080, used_pct: 61, resets_at: week }, { group: "Gemini", minutes: 300, used_pct: 100, resets_at: "2026-12-03T22:10:00Z" },
+    ] },
+    codex(),
+  ]);
+  const rows = usageTable(U({ others }), iso(NOW));
+  assert.deepEqual(rows.map((r) => `${r.name} ${r.five?.pct ?? "–"} ${r.week?.pct ?? "–"}`), ["Claude 42 83", "Codex – 2", "Gemini 100 61"]);
+  assert.ok(rows[2].five?.tone === "bad" && sp(rows[2].five.back) === "23:10" && rows[2].max === 100);
+  assert.ok(rows[0].week?.tone === "warn" && rows[0].week.back === null);
+  // the detail too shows only Gemini's own windows: Claude/GPT inside Antigravity would put "Claude" there twice
+  const v = otherView(others[1], iso(NOW));
+  assert.equal(v.name, "Gemini");
+  assert.deepEqual(v.rows.map((r) => r.label), ["5hodinový limit", "Týdenní limit"]);
+  // a tool whose groups are all foreign keeps them, named with where they are counted
+  const only = otherView(toOthers([{ tool: "antigravity", plan: null, measured_at: iso(NOW), windows: [{ group: "Claude/GPT", minutes: 300, used_pct: 1, resets_at: null }] }])[0], iso(NOW));
+  assert.deepEqual(only.rows.map((r) => r.label), ["Claude/GPT v Antigravity · 5hodinový limit"]);
+});
+
+test("usage any combination: only other tools (no Claude on that computer) pass, reach the page and make a table without Claude", () => {
+  const r = validateUsage({ measured_at: iso(NOW), others: [codex()] }, NOW);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.usage?.five_hour, null);
+  assert.equal(validateUsage({ measured_at: iso(NOW) }, NOW).usage, null); // nothing at all stays refused
+  const u = toClaudeUsage({ five_hour: null, week: null, account: null, measured_at: iso(NOW), others: [codex()] });
+  assert.ok(u);
+  assert.deepEqual(usageTable(u, iso(NOW)).map((x) => x.name), ["Codex"]);
+  assert.equal(toClaudeUsage({ five_hour: null, week: null, measured_at: iso(NOW) }), null);
 });

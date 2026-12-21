@@ -9,6 +9,7 @@ import webpush from "web-push";
 import type { Sql } from "../db.ts";
 import type { Project } from "../model.ts";
 import { BRAKE_MS, brake, notification, type PushEvent } from "./events.ts";
+import { visibleHere } from "../quiet.ts";
 
 /** The push contact (a URL of this Kokpit): KOKPIT_VAPID_SUBJECT, else the production address Vercel gives the build. */
 const subjectOf = (host: string | undefined) => (host?.trim() ? `https://${host.trim().replace(/^https?:\/\//, "")}` : "mailto:kokpit@example.com");
@@ -87,8 +88,9 @@ export async function sendPush(sql: Sql, project: Project, events: PushEvent[], 
   const wanted = p.messages === false ? events.filter((e) => e.kind !== "msg") : events;
   if (!wanted.length) return out;
   const subs = await sql`select id::text, endpoint, p256dh, auth, coalesce(visible_until > now(), false) as visible from push_subscriptions`;
+  const seen = await visibleHere(subs.map((s) => String(s.id)));
   await Promise.all(subs.map(async (s) => {
-    if (s.visible) {
+    if (s.visible || seen.has(String(s.id))) {
       if (flush) await sql`update push_throttle set held = 0 where subscription_id = ${String(s.id)} and project_id = ${project.id}`;
       out[String(s.id)] = "visible";
       return;

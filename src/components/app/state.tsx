@@ -8,7 +8,8 @@ import { createContext, startTransition, use, useCallback, useEffect, useMemo, u
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { addTodoAction, answerAction, answerIdeaAction, answerPermitAction, closeWaitingAction, deleteTodoAction, markVisitAction, editTodoAction, historyAction, ideasAction, itemFullAction, logAction, permitsAction, setTodoAction, setWorkSettingsAction, workSettingsAction, type Result } from "@/app/actions";
 import type { PermitAnswer, PermitView } from "@/lib/permits";
-import { heardNewest, unlockSound } from "./sound";
+import { heardNewest, heardPermits, unlockSound } from "./sound";
+import type { Sound } from "@/lib/sound";
 import type { TrailEntry } from "@/lib/data/load";
 import { LAST_PROJECT_COOKIE, parseRoute, type Dashboard, type Item, type OverviewFeed, type Owner, type ProjectData, type Route, type Series, type Visit } from "@/lib/model";
 import { EMPTY_FEED } from "@/lib/overview";
@@ -17,6 +18,7 @@ import type { Progress } from "@/lib/progress";
 import type { ClaudeUsage } from "@/lib/usage";
 import { hasShownDraft } from "@/lib/draft";
 import { pingVisible, readPushId } from "@/lib/push/client";
+import { newsGate } from "@/lib/newsGate";
 import { DEFAULT_SETTINGS, newerWork, type EffortId, type ModelId, type MsgSettings, type WorkSettings } from "@/lib/msgsettings";
 import { parseServedBuild, readReloadedFor, versionVerdict, writeReloadedFor, type VersionReason } from "@/lib/version";
 import { t } from "@/lib/i18n";
@@ -111,6 +113,8 @@ type Ctx = {
   pushMessages: boolean;
   /** The owner's own sound of a new message (Nastavení; migration 035), null = the built-in chime. */
   soundHash: string | null;
+  /** What sounds when something waits on him (migration 036). */
+  askSound: Sound;
   /** Přehled's small feed (Claude's latest messages, log lines, ideas awaiting review) — comes and refreshes with the page data. */
   feed: OverviewFeed;
   /** "Od tvé poslední návštěvy" (024) as the server counted it; undefined once Martin said "Mám přečteno" here. */
@@ -150,15 +154,17 @@ export type PermitCard = PermitView & { state: "wait" | "sending" | PermitAnswer
 
 /** How often the page asks for new permission prompts while visible, and how long an answered card stays. */
 const PERMIT_POLL_MS = 3_000;
+/** Without the window's focus and with no prompt waiting, the permits poll asks the news string this seldom. */
+const PERMIT_IDLE_MS = 15_000;
 /** A tab in the background: how often it asks whether anything was written (no database), and how often it reads the
  *  counts itself where it cannot ask that (or while a permission prompt waits — its hook may end without a word). */
 const BACK_POLL_MS = 30_000;
 const BACK_READ_MS = 60_000;
-type BackCounts = { unread: Record<string, number>; asks: Record<string, number>; newest: string; unreadAt: string; permits: PermitView[]; now: string };
+type BackCounts = { unread: Record<string, number>; asks: Record<string, number>; newest: string; newestAsk: string; unreadAt: string; permits: PermitView[]; now: string };
 const isCounts = (v: unknown): v is BackCounts => {
   const o = v as Partial<BackCounts> | null;
   return !!o && typeof o === "object" && !!o.unread && typeof o.unread === "object" && !!o.asks && typeof o.asks === "object"
-    && typeof o.newest === "string" && typeof o.unreadAt === "string" && Array.isArray(o.permits) && typeof o.now === "string";
+    && typeof o.newest === "string" && typeof o.newestAsk === "string" && typeof o.unreadAt === "string" && Array.isArray(o.permits) && typeof o.now === "string";
 };
 /** A push notification reached this device (public/sw.js tells every open window): ask now, not at the next tick. */
 const onPush = (fn: () => void): (() => void) => {
@@ -259,13 +265,17 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     return s && p.stav === "ceka-na-tebe" && p.updatedAt === s.seen ? { ...p, stav: "hotovo" as const, updatedAt: s.at, settled: true } : p;
   }), [progress, settled]);
   const [permitList, setPermitList] = useState<PermitView[]>([]);
+  const permitsNow = useRef(0); // prompts in the last answer: while one waits, its poll reads every 3 s
   const [permitSkew, setPermitSkew] = useState(0);
   // answered / sending / refused here: shown over the polled list until PERMIT_KEEP_MS after the answer
   const [permitLocal, setPermitLocal] = useState<Record<string, { view: PermitView; state: PermitCard["state"]; error?: string; until: number }>>({});
   const remotePermits = data.remotePermits !== false;
   // the sound of a new message: the first tap or key on the page allows it, a poll that brings a newer message plays it
   const soundHash = data.soundHash ?? null;
-  useEffect(() => unlockSound(soundHash), [soundHash]);
+  const askTone = data.askSound?.tone ?? "zvonek";
+  const askHash = data.askSound?.hash ?? null;
+  const askSound = useMemo<Sound>(() => ({ tone: askTone, hash: askHash }), [askTone, askHash]);
+  useEffect(() => unlockSound(soundHash, askHash), [soundHash, askHash]);
   // "Mám přečteno" tapped while this mark was shown: hidden until the page data brings a newer one
   const [visitRead, setVisitRead] = useState<string | null>(null);
   const [refreshing, startRefresh] = useTransition();
@@ -321,57 +331,78 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     const t = setInterval(() => setClock({ base: data.now, ms: Date.now() - start }), 30_000);
     return () => clearInterval(t);
   }, [data.now]);
-  // Refresh when coming back to the tab (at most once a minute) and every 2 minutes while visible.
+  // Refresh when coming back to the tab (at most once a minute) and every 2 minutes while visible — only when something
+  // was written since the last refresh (src/lib/newsGate.ts; at least every 12 minutes).
   useEffect(() => {
-    const tick = (force: boolean) => {
-      if (document.visibilityState !== "visible" || old.current) return;
+    const gate = newsGate();
+    let asking = false;
+    const tick = async (force: boolean) => {
+      if (document.visibilityState !== "visible" || old.current || asking) return;
       if (!force && Date.now() - last.current < 60_000) return;
       if (force && Date.now() - last.current < 110_000) return;
       // Never refresh under someone who is typing: wait until the field is left (focusout) or sent.
       if (isTyping(document.activeElement)) { deferred = true; return; }
+      asking = true;
+      try { if (!(await gate.due())) return; } finally { asking = false; }
+      if (document.visibilityState !== "visible" || old.current) return;
+      if (isTyping(document.activeElement)) { deferred = true; return; }
       deferred = false;
       last.current = Date.now();
+      gate.done();
       startRefresh(() => router.refresh());
     };
     let deferred = false;
     // Going away and coming back also ask for a new build: then it loads by itself (nobody is looking at the old one).
     const onVis = () => {
       if (document.visibilityState === "hidden") { lastCheck.current = 0; void checkVersion("hidden"); return; }
-      void checkVersion("return").then((ok) => { if (ok) tick(false); });
+      void checkVersion("return").then((ok) => { if (ok) void tick(false); });
     };
-    const onLeave = () => { if (deferred) window.setTimeout(() => tick(false), 0); };
+    const onLeave = () => { if (deferred) window.setTimeout(() => void tick(false), 0); };
     document.addEventListener("visibilitychange", onVis);
     document.addEventListener("focusout", onLeave);
     const iv = setInterval(() => {
-      if (document.visibilityState === "visible") void checkVersion("tick").then((ok) => { if (ok) tick(true); });
+      if (document.visibilityState === "visible") void checkVersion("tick").then((ok) => { if (ok) void tick(true); });
     }, 120_000);
     return () => { document.removeEventListener("visibilitychange", onVis); document.removeEventListener("focusout", onLeave); clearInterval(iv); };
   }, [router, checkVersion]);
 
   /** The counts a poll brought (asked at `asked`): what he has read since is read, whatever the (older) count says. */
-  const takeUnread = useCallback((r: { unread: Record<string, number>; asks: Record<string, number>; newest: string; unreadAt: string }, asked: number) => {
-    heardNewest(r.newest, soundHash);
+  const takeUnread = useCallback((r: { unread: Record<string, number>; asks: Record<string, number>; newest: string; newestAsk: string; unreadAt: string }, asked: number) => {
+    heardNewest(r.newest, r.newestAsk, soundHash, askSound);
     const n = Object.fromEntries(Object.entries(r.unread).map(([pid, c]) => [pid, (readAt.current[pid] ?? 0) >= asked ? 0 : c]));
     const at = r.unreadAt;
     const asks = { ...r.asks };
     for (const [pid, seen] of Object.entries(asksAt.current)) if (seen.t >= asked) { if (seen.n) asks[pid] = seen.n; else delete asks[pid]; }
     setLiveUnread((cur) => (cur && cur.at === at ? cur : { at, n, asks }));
-  }, [soundHash]);
+  }, [soundHash, askSound]);
   const takePermits = useCallback((list: PermitView[], now: string) => {
+    permitsNow.current = list.length;
+    heardPermits(list.map((p) => p.createdAt), soundHash, askSound);
     setPermitSkew(Date.parse(now) - Date.now());
     setPermitList((cur) => (JSON.stringify(cur) === JSON.stringify(list) ? cur : list));
-  }, []);
+  }, [soundHash, askSound]);
 
   // Work settings switched on another device: one light question at once on coming back and every 15 s while visible
   // (the page data refreshes only every 2 minutes). The newer state wins — a poll never undoes a switch made here.
+  // The database only when something was written since (src/lib/newsGate.ts).
   useEffect(() => {
     let off = false;
+    let busy = false;
+    const gate = newsGate();
     const ask = async () => {
-      if (document.visibilityState !== "visible") return;
-      let r: Awaited<ReturnType<typeof workSettingsAction>>;
-      const asked = Date.now();
-      try { r = await workSettingsAction(); } catch { return; }
-      if (off || !r.ok) return;
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        if (!(await gate.due()) || off) return;
+        let r: Awaited<ReturnType<typeof workSettingsAction>>;
+        const asked = Date.now();
+        try { r = await workSettingsAction(); } catch { return; }
+        if (off || !r.ok) return;
+        gate.done();
+        take(r, asked);
+      } finally { busy = false; }
+    };
+    const take = (r: Extract<Awaited<ReturnType<typeof workSettingsAction>>, { ok: true }>, asked: number) => {
       const got = r.work;
       const pr = r.progress;
       takeUnread(r, asked);
@@ -392,16 +423,26 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
 
   // Permission prompts of Claude Code: a light question every 3 s while the page is visible (and at once on coming
   // back). A prompt has no deadline; the server lists it only while its hook still asks. Nothing while the switch is off.
+  // While none waits, the database only when something was written (a new prompt is a session's write), and the news
+  // string every 3 s only while the window has the focus (every 15 s otherwise); one that waits is read every 3 s.
   useEffect(() => {
     if (!remotePermits) return;
     let off = false;
     let busy = false;
+    let lastNews = 0;
+    const gate = newsGate();
     const ask = async () => {
       if (busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
+        if (!permitsNow.current) {
+          if (!document.hasFocus() && Date.now() - lastNews < PERMIT_IDLE_MS) return;
+          lastNews = Date.now();
+          if (!(await gate.due()) || off) return;
+        }
         const r = await permitsAction();
         if (off || !r.ok) return;
+        gate.done();
         takePermits(r.permits, r.now);
       } catch { /* offline: the next tick asks again */ } finally { busy = false; }
     };
@@ -569,6 +610,7 @@ export function BoardProvider({ data, children }: { data: Dashboard; children: R
     limitWarn: !!data.limitWarn,
     pushMessages: data.pushMessages !== false,
     soundHash,
+    askSound,
     feed: data.overview ?? EMPTY_FEED,
     visit: data.visit && (visitRead === null || data.visit.mark !== visitRead) ? data.visit : undefined,
     markVisited: () => {

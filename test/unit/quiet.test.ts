@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   generation, generationAll, keepBeat, keepPending, keepUsage, liveBeats, liveUsage, quietBeat, quietOn, quietPending, quietUsage,
-  newsStamp, resetQuietMemo, setQuietCache, toTheHour, wake, wakeAll, type QuietCache,
+  newsStamp, quietVisible, resetQuietMemo, setQuietCache, toTheHour, visibleHere, wake, wakeAll, type QuietCache,
 } from "../../src/lib/quiet.ts";
 
 type Entry = { value: string; tags: string[]; ttl?: number };
@@ -307,5 +307,23 @@ test("quiet: every entry ends at the next full hour, never sooner than in a minu
   assert.equal(at("2026-12-12T12:30:00Z"), 1800);
   assert.equal(at("2026-12-12T12:59:00Z"), 60);
   assert.equal(at("2026-12-12T12:59:50Z"), 60);
+  setQuietCache(undefined);
+});
+
+test("quiet: a device on screen is kept 90 s in the cache, gone when it says so; no cache = the database", async () => {
+  const { cache, store } = fake();
+  setQuietCache(cache);
+  assert.equal(await quietVisible(PA, true), true);
+  assert.equal(store.get(`vis:${PA}`)?.ttl, 90);
+  assert.deepEqual([...await visibleHere([PA, PB])], [PA]);
+  assert.equal(await quietVisible(PA, false), true);
+  assert.deepEqual([...await visibleHere([PA, PB])], []);
+  setQuietCache(null);
+  assert.equal(await quietVisible(PA, true), false);
+  assert.deepEqual([...await visibleHere([PA])], []);
+  const broken: QuietCache = { ...cache, async set() { throw new Error("down"); }, async get() { throw new Error("down"); } };
+  setQuietCache(broken);
+  assert.equal(await quietVisible(PA, true), false);
+  assert.deepEqual([...await visibleHere([PA])], []);
   setQuietCache(undefined);
 });

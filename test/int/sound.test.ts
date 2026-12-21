@@ -7,7 +7,7 @@ import { COOKIE, signSession } from "../../src/lib/auth/session.ts";
 import { createProject, setArchived } from "../../src/lib/data/projects.ts";
 import { unreadByProject } from "../../src/lib/data/messages.ts";
 import { loadDashboard } from "../../src/lib/data/load.ts";
-import { setSoundFile } from "../../src/lib/data/sound.ts";
+import { setAskTone, setSoundFile } from "../../src/lib/data/sound.ts";
 import { SOUND_MAX } from "../../src/lib/sound.ts";
 
 const BASE = process.env.TEST_BASE ?? "http://localhost:57472";
@@ -26,6 +26,8 @@ before(async () => {
 });
 after(async () => {
   await setSoundFile(sql, null, null);
+  await setSoundFile(sql, null, null, "ceka");
+  await setAskTone(sql, "zvonek");
   await sql.end();
 });
 
@@ -43,7 +45,7 @@ test("sound: the owner's file is stored, served to him only, and taken back", as
   assert.equal(r.headers.get("content-type"), "audio/wav");
   assert.match(r.headers.get("cache-control") ?? "", /^private/);
   assert.deepEqual(new Uint8Array(await r.arrayBuffer()), wav);
-  assert.equal((await fetch(`${BASE}/media/zvuk`, { headers: { cookie, "if-none-match": r.headers.get("etag") as string } })).status, 304);
+  assert.equal((await fetch(`${BASE}/media/zvuk?v=${hash}`, { headers: { cookie, "if-none-match": r.headers.get("etag") as string } })).status, 304);
   assert.equal((await fetch(`${BASE}/media/zvuk`, { redirect: "manual" })).status, 303, "not signed in");
   assert.equal((await fetch(`${BASE}/media/zvuk`, { redirect: "manual", headers: { authorization: `Bearer ${A.token}` } })).status, 303, "nor a project's token");
 });
@@ -66,4 +68,33 @@ test("sound: `newest` moves with an agent's message, also one already read; arch
   assert.equal(poll.newest, two.newest);
   await setArchived(sql, A.id, true, null);
   assert.equal((await unreadByProject(sql)).newest, "");
+});
+
+test("sound: what waits on him has its own file and built-in tone; `newestAsk` moves with a question and a decision only", async () => {
+  await setAskTone(sql, "zvonek");
+  const main = await setSoundFile(sql, wav, null);
+  const other = new Uint8Array([...wav, 1, 2]);
+  const ask = await setSoundFile(sql, other, null, "ceka");
+  await setAskTone(sql, "tukani");
+  const d = await loadDashboard(sql);
+  assert.deepEqual([d.soundHash, d.askSound], [main, { tone: "tukani", hash: ask }]);
+  assert.deepEqual(new Uint8Array(await (await fetch(`${BASE}/media/zvuk?v=${ask}`, { headers: { cookie } })).arrayBuffer()), other);
+  assert.deepEqual(new Uint8Array(await (await fetch(`${BASE}/media/zvuk?v=${main}`, { headers: { cookie } })).arrayBuffer()), wav);
+  await assert.rejects(sql`update settings set ask_tone = 'fanfara'`);
+
+  await setArchived(sql, A.id, false, null);
+  const call = async (method: string, path: string, body: unknown) => {
+    const r = await fetch(`${BASE}/api/v1${path}`, { method, headers: { "x-real-ip": "10.61.0.2", authorization: `Bearer ${A.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+    assert.ok(r.ok, `${path} ${r.status}`);
+  };
+  await call("POST", "/messages", { text: "Jen zpráva." });
+  const none = await unreadByProject(sql);
+  assert.equal(none.newestAsk, "");
+  await call("POST", "/messages", { text: "Pustit to?", odpovedi: ["Ano", "Ne"] });
+  const q = await unreadByProject(sql);
+  assert.equal(q.newestAsk, q.newest);
+  await call("PUT", "/items", [{ key: "d1", kind: "decision", title: "Co s tím?", body: { options: [{ id: "a", label: "A" }] } }]);
+  const dec = await unreadByProject(sql);
+  assert.ok(dec.newestAsk > q.newestAsk);
+  assert.equal(dec.newest, q.newest, "a decision is no message");
 });

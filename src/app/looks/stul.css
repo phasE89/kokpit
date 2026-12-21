@@ -275,6 +275,9 @@
   }
   :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-more { position: absolute; right: 0; bottom: 0; color: var(--shell-mut); }
   :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage-note { display: none; }
+  /* with Codex / Antigravity the meter is a small table instead of the two dials: engraved serif on the leather */
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .usage.named .usage-btn { padding: 4px 8px 6px; }
+  :root[data-look="klubovna"][data-tema="stul"] .usage-rail .ut :is(.ut-name, .ut-pct) { font-family: var(--serif); font-size: 14px; }
 }
 @keyframes stul-needle { from { transform: rotate(-135deg); } }
 

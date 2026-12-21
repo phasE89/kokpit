@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sniffSound, soundDue, soundOn } from "../../src/lib/sound.ts";
+import { isAskTone, isSoundSlot, sniffSound, soundDue, soundOn } from "../../src/lib/sound.ts";
 
 const b = (s: string) => new Uint8Array(Buffer.from(s, "latin1"));
 
@@ -25,4 +25,9 @@ test("sound: only a message newer than what the page knew, once per browser", ()
 
 test("sound: the device's own choice; without one it sounds only with the owner's file", () => {
   assert.deepEqual([soundOn(null, null), soundOn(null, "ab"), soundOn("on", null), soundOn("off", "ab"), soundOn("x", null)], [false, true, true, false, false]);
+});
+
+test("sound: the built-in tones and the two places", () => {
+  assert.deepEqual(["zvonek", "tukani", "pipnuti", "cink", "", null].map(isAskTone), [true, true, true, false, false, false]);
+  assert.deepEqual(["zprava", "ceka", "x", undefined].map(isSoundSlot), [true, true, false, false]);
 });

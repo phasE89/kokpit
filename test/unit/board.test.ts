@@ -1,7 +1,7 @@
 /** Čísla · Přehled: the board is checked strictly — aggregates only, sizes capped, unknown fields refused. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dailyView, validateBoard } from "../../src/lib/board.ts";
+import { dailyView, validateAnalysis, validateBoard } from "../../src/lib/board.ts";
 
 const NOW = Date.parse("2026-12-05T10:00:00Z");
 const good = {
@@ -73,4 +73,20 @@ test("board: the daily panel sums 7 days against the 7 before and pairs a day wi
   assert.deepEqual(few.days.map((x) => x.prev), [null, null, null, null, null, null, null, 0, 1]);
   assert.deepEqual(few.rady.map((r) => [r.d7, r.pred]), [[2 + 3 + 4 + 5 + 6 + 7 + 8, null], [7, null]]);
   assert.deepEqual(dailyView({ ...many, dny: many.dny.slice(0, 3) }).rady[0], { nazev: "a", d7: 3, pred: null });
+});
+
+test("rozbor dne: nadpis, body, doporučení, čísla; přísně jako přehled", () => {
+  const a = validateAnalysis({ den: "2026-12-05", nadpis: " Skupina přivedla 35 registrací ", body: ["Sledující vidí 80–90 %."], doporuceni: "Totéž do české skupiny.",
+    cisla: [{ label: "Sledující", value: "28", note: "+4 za den" }] }, NOW);
+  assert.equal(a.nadpis, "Skupina přivedla 35 registrací");
+  assert.deepEqual(a.cisla, [{ label: "Sledující", value: "28", note: "+4 za den" }]);
+  assert.deepEqual(validateAnalysis({ den: "2026-12-05", nadpis: "Jen nadpis" }, NOW), { den: "2026-12-05", nadpis: "Jen nadpis", body: [] });
+  assert.equal(validateAnalysis({ den: "2026-12-06", nadpis: "Zítra (jiné pásmo)" }, NOW).den, "2026-12-06");
+  const bad = [
+    { den: "2026-12-08", nadpis: "Budoucnost" }, { den: "2026-02-30", nadpis: "Není den" }, { den: "2026-12-05" },
+    { den: "2026-12-05", nadpis: "x", jmena: ["Jan"] }, { den: "2026-12-05", nadpis: "x", body: Array(7).fill("a") },
+    { den: "2026-12-05", nadpis: "x", body: ["a".repeat(401)] }, { den: "2026-12-05", nadpis: "x", cisla: [{ label: "a", value: "1", kontakt: "x" }] },
+    { den: "2026-12-05", nadpis: "řádek\nnový" },
+  ];
+  for (const b of bad) assert.throws(() => validateAnalysis(b, NOW), (e: Error & { code?: string }) => e.code === "invalid_board", JSON.stringify(b));
 });

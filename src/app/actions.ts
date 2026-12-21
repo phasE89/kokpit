@@ -18,8 +18,8 @@ import { projectMailDays } from "@/lib/data/items";
 import { closeWaiting, listProgress } from "@/lib/data/progress";
 import { markVisit } from "@/lib/data/visit";
 import type { Progress } from "@/lib/progress";
-import { getBoard } from "@/lib/data/numbersBoard";
-import type { Board } from "@/lib/board";
+import { getAnalyses, getBoard } from "@/lib/data/numbersBoard";
+import type { Analysis, Board } from "@/lib/board";
 import type { MailDay } from "@/lib/calendar";
 import { recentLimits, setLimitWarn, setPushMessages, type LimitEvent } from "@/lib/data/limits";
 import { wakeAll } from "@/lib/quiet";
@@ -35,7 +35,8 @@ import type { Item, Series } from "@/lib/model";
 import { validateProject } from "@/lib/validate";
 import { KokpitError } from "@/lib/errors";
 import { uploadMartinAsset } from "@/lib/data/assets";
-import { setSoundFile } from "@/lib/data/sound";
+import { setAskTone, setSoundFile } from "@/lib/data/sound";
+import { isAskTone, isSoundSlot, type SoundSlot } from "@/lib/sound";
 import { ASSET_MAX_INPUT } from "@/lib/images";
 import { setProjectPush } from "@/lib/data/push";
 import { answerPermit, listPermits, setRemotePermits } from "@/lib/data/permits";
@@ -328,13 +329,22 @@ export async function setLimitWarnAction(on: boolean) {
 }
 
 /** Push for a plain message from a session too (default on); off = only what waits on the owner. */
-/** Nastavení → Zvuk nové zprávy (migration 035): the owner's own sound file (null = back to the built-in chime). */
-export async function uploadSoundAction(form: FormData | null) {
+/** Nastavení → Zvuk (migrations 035, 036): the owner's own file for one of the two sounds (null = back to the built-in one). */
+export async function uploadSoundAction(slot: SoundSlot, form: FormData | null) {
   return run(async (ip) => {
-    if (!form) return { hash: await setSoundFile(getSql(), null, ip) };
+    if (!isSoundSlot(slot)) throw new KokpitError(400, "sound_slot", t("Takový zvuk tu není."));
+    if (!form) return { hash: await setSoundFile(getSql(), null, ip, slot) };
     const f = form.get("sound");
     if (!(f instanceof File) || f.size === 0) throw new KokpitError(400, "sound_empty", t("Vyber soubor se zvukem."));
-    return { hash: await setSoundFile(getSql(), new Uint8Array(await f.arrayBuffer()), ip) };
+    return { hash: await setSoundFile(getSql(), new Uint8Array(await f.arrayBuffer()), ip, slot) };
+  });
+}
+
+export async function setAskToneAction(tone: string) {
+  return run(async () => {
+    if (!isAskTone(tone)) throw new KokpitError(400, "sound_tone", t("Takový zvuk tu není."));
+    await setAskTone(getSql(), tone);
+    return {};
   });
 }
 
@@ -405,7 +415,7 @@ export async function workSettingsAction() {
   return run(async () => {
     const sql = getSql();
     const [work, progress, counts] = await Promise.all([listWorkSettings(sql), listProgress(sql), unreadByProject(sql)]);
-    return { work, progress, unread: counts.unread, asks: counts.asks, newest: counts.newest, unreadAt: counts.now };
+    return { work, progress, unread: counts.unread, asks: counts.asks, newest: counts.newest, newestAsk: counts.newestAsk, unreadAt: counts.now };
   }, false, false);
 }
 
@@ -464,10 +474,12 @@ export async function mailDaysAction(projectId: string): Promise<Result<{ days: 
 }
 
 /** Čísla · Přehled: the project's board (migration 017), loaded with the tab. */
-export async function numbersBoardAction(projectId: string): Promise<Result<{ board: Board | null }>> {
+export async function numbersBoardAction(projectId: string): Promise<Result<{ board: Board | null; analyses: Analysis[] }>> {
   return run(async () => {
-    if (!/^[0-9a-f-]{36}$/.test(projectId)) return { board: null };
-    return { board: await getBoard(getSql(), projectId) };
+    if (!/^[0-9a-f-]{36}$/.test(projectId)) return { board: null, analyses: [] };
+    const sql = getSql();
+    const [board, analyses] = await Promise.all([getBoard(sql, projectId), getAnalyses(sql, projectId)]);
+    return { board, analyses };
   }, false, false);
 }
 

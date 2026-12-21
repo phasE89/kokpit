@@ -64,7 +64,7 @@ function wav(): Buffer {
   for (let i = 0; i < n; i++) d.writeInt16LE(Math.round(8000 * Math.sin(i / 3)), i * 2);
   return Buffer.concat([h, d]);
 }
-const reset = () => db(async (sql) => { await sql`update settings set sound = null, sound_type = null, sound_hash = null`; });
+const reset = () => db(async (sql) => { await sql`update settings set sound = null, sound_type = null, sound_hash = null, ask_tone = 'zvonek', ask_sound = null, ask_sound_type = null, ask_sound_hash = null`; });
 
 test.beforeEach(reset);
 test.afterAll(reset);
@@ -87,13 +87,13 @@ test("zvuk: zapnout, vyzkoušet, vlastní soubor; zpráva zahraje na stránce i 
   await expect(sw).toBeChecked();
   await expect.poll(() => played(page)).toEqual(["chime", "chime"]);
   // his own file: heard right after the upload, and by "Vyzkoušet"; a file that is no sound is refused
-  await page.locator("#zvuk-soubor").setInputFiles({ name: "x.wav", mimeType: "audio/wav", buffer: Buffer.from("<svg>") });
+  await page.locator("#zvuk-zprava").setInputFiles({ name: "x.wav", mimeType: "audio/wav", buffer: Buffer.from("<svg>") });
   await expect(box.getByRole("alert")).toContainText("WAV, MP3 nebo OGG");
-  await page.locator("#zvuk-soubor").setInputFiles({ name: "hotovo.wav", mimeType: "audio/wav", buffer: wav() });
+  await page.locator("#zvuk-zprava").setInputFiles({ name: "hotovo.wav", mimeType: "audio/wav", buffer: wav() });
   await expect(box.getByRole("button", { name: "Vrátit výchozí" })).toBeVisible();
   await expect(box.getByRole("alert")).toHaveCount(0);
   await expect.poll(() => played(page)).toEqual(["chime", "chime", "file"]);
-  await box.getByRole("button", { name: "Vyzkoušet" }).click();
+  await box.getByRole("button", { name: "Vyzkoušet" }).first().click();
   await expect.poll(async () => (await played(page)).length).toBe(4);
   await box.scrollIntoViewIfNeeded();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/zvuk-${LOOK}-${info.project.name}.png` });
@@ -103,7 +103,7 @@ test("zvuk: zapnout, vyzkoušet, vlastní soubor; zpráva zahraje na stránce i 
   await expect.poll(async () => (await played(page)).length, { timeout: 25_000 }).toBe(5);
   // and with the tab in the background; a push tells the window to ask at once
   await setVisibility(page, "hidden");
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(4_500); // past the gap after the sound before (SOUND_GAP_MS)
   await say(request, token, "A ještě jedna.");
   await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "kokpit-push" } })));
   await expect.poll(async () => (await played(page)).length, { timeout: 8_000 }).toBe(6);
@@ -136,4 +136,47 @@ test("zvuk: tlačítko s reproduktorem — vypnuté mlčí a vydrží obnovení 
   await expect.poll(() => played(page)).toEqual(["file"]);
   await say(request, token, "Nahlas.");
   await expect.poll(async () => (await played(page)).length, { timeout: 25_000 }).toBe(2);
+});
+
+test("zvuk: když se čeká na něj — jiný zvuk u otázky, rozhodnutí a žádosti o povolení; výběr v Nastavení", async ({ page, request }, info) => {
+  test.setTimeout(150_000);
+  const token = await tokenFor("vyletnik");
+  // a plain message sounds by his file, so that the built-in tones are told apart from it
+  await db(async (sql) => { await sql`update settings set sound = ${wav()}, sound_type = 'audio/wav', sound_hash = '0123456789abcdef'`; });
+  await listen(page);
+  await login(page);
+  await page.goto("/nastaveni");
+  await page.waitForLoadState("networkidle");
+  const ask = page.getByRole("group", { name: "Když se čeká na tebe" });
+  const tone = (name: string) => ask.getByRole("button", { name });
+  await expect(tone("Zvonek")).toHaveAttribute("aria-pressed", "true");
+  const total = async () => (await played(page)).length;
+  for (const [name, notes] of [["Zaťukání", 8], ["Naléhavé pípnutí", 6], ["Zvonek", 6]] as const) {
+    const before = await total();
+    await tone(name).click();
+    await expect.poll(total, name).toBe(before + notes);
+    await expect(tone(name)).toHaveAttribute("aria-pressed", "true");
+  }
+  await tone("Zaťukání").click();
+  await expect.poll(() => db(async (sql) => (await sql`select ask_tone from settings`)[0].ask_tone)).toBe("tukani");
+  await ask.scrollIntoViewIfNeeded();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/zvuk-ceka-${LOOK}-${info.project.name}.png` });
+
+  const auth = { authorization: `Bearer ${token}` };
+  const heard = async (what: () => Promise<void>, expected: string[], ms: number) => {
+    await page.waitForTimeout(4_500); // the gap after the sound before (SOUND_GAP_MS)
+    const before = await total();
+    await what();
+    await expect.poll(async () => (await played(page)).slice(before), { timeout: ms }).toEqual(expected);
+  };
+  const knock = Array(8).fill("chime");
+  await heard(async () => { expect((await request.post("/api/v1/messages", { headers: auth, data: { text: "Pustit to?", odpovedi: ["Ano", "Ne"] } })).status()).toBe(201); }, knock, 25_000);
+  await heard(() => say(request, token, "Jen zpráva."), ["file"], 25_000);
+  await heard(async () => { expect((await request.put("/api/v1/items", { headers: auth, data: [{ key: "zvuk-d", kind: "decision", title: "Co s tím?", body: { options: [{ id: "a", label: "A" }] } }] })).status()).toBe(200); }, knock, 25_000);
+  await heard(async () => { expect((await request.post("/api/v1/permits", { headers: auth, data: { nonce: randomBytes(24).toString("base64url"), tool: "Bash", kind: "command", summary: "npm test" } })).status()).toBe(201); }, knock, 8_000);
+  // two messages at the same moment: one sound, not two cutting into each other (owner 21. 12. 2026)
+  await heard(async () => { await Promise.all([say(request, token, "První."), say(request, token, "Druhá.")]); }, ["file"], 25_000);
+  await page.waitForTimeout(5_000);
+  expect((await played(page)).slice(-2), "no second sound after the first").not.toEqual(["file", "file"]);
+  await db(async (sql) => { await sql`delete from items where key = 'zvuk-d'`; await sql`delete from permit_requests`; });
 });

@@ -47,7 +47,7 @@ const BODY_FIELDS: Record<ItemKind, string[]> = {
   idea: ["skore", "pracnost", "prinos", "oddily", "cisla", "metrika", "obrazky", "stav_poznamka", "souvisi", "volby", "stitek"],
   msg: [],
   ticket: ["jira", "stav", "priorita", "odkaz", "poznamka", "pr", "zmeneno"],
-  post: ["stav", "sit", "text", "obrazky", "cas", "odkaz", "schvaleni", "cisla", "zmereno", "poznamka"],
+  post: ["stav", "sit", "autor", "text", "video", "obrazky", "cas", "odkaz", "schvaleni", "cisla", "zmereno", "poznamka"],
 };
 
 /** A post for a social network (the Příspěvky tab): its state — a draft, waiting for the owner's approval, scheduled,
@@ -291,7 +291,13 @@ export function validateBody(kind: ItemKind, body: unknown, errs: FieldError[], 
       if (!POST_STAV.includes(body.stav as PostStav)) errs.push({ path: `${p}.stav`, message: t("jeden z: {values}", { values: POST_STAV.join(", ") }) });
       else out.stav = body.stav;
       put("sit", text(errs, `${p}.sit`, body.sit, 30));
+      put("autor", text(errs, `${p}.autor`, body.autor, 60));
       put("text", text(errs, `${p}.text`, body.text, 5000, true));
+      if (body.video !== undefined && body.video !== null) {
+        const h = safeHttps(body.video);
+        if (!h) errs.push({ path: `${p}.video`, message: t("jen https://… (nejvýš 500 znaků)") });
+        else out.video = h;
+      }
       if (body.obrazky !== undefined) {
         if (!Array.isArray(body.obrazky) || body.obrazky.length > 6) errs.push({ path: `${p}.obrazky`, message: t("nejvýš 6 obrázků {popis, asset}") });
         else out.obrazky = validateImages(body.obrazky, errs, `${p}.obrazky`, true);
@@ -681,7 +687,7 @@ export function validateMetrics(raw: unknown, areas: Area[], today: string): { m
 // Messages (POST /api/v1/messages from the session, the Zprávy tab from Martin)
 // ---------------------------------------------------------------------------------------------------------------
 
-export const MSG_MAX = { claude: 4000, martin: 2000, images: 4, replies: 4, reply: 40 };
+export const MSG_MAX = { claude: 4000, martin: 20000, images: 4, replies: 4, reply: 40 };
 
 /**
  * A session's message: `{text, obrazky?, odkaz?, souvisi?, odpovedi?, odpoved_na?}` (`odpoved_na` = the id of the message it answers). Text: paragraphs, "- " bullets, "1. ",

@@ -34,6 +34,7 @@ import { PostBody } from "./Prispevky";
 import { weekStrip, type Pasma, type Week } from "@/lib/pasma";
 import { getLang, t, tk } from "@/lib/i18n";
 import { FAST_MS, waitsFresh } from "@/lib/msgread";
+import { newsGate } from "@/lib/newsGate";
 
 export function DetailHost() {
   const { detail, closeDetail } = useBoard();
@@ -115,11 +116,24 @@ function ItemThread({ p, it, ask = false }: { p: ProjectData; it: Item; ask?: bo
   useEffect(() => { listRef.current = list ?? []; }, [list]);
   useEffect(() => {
     let off = false;
-    const load = async () => {
-      if (document.visibilityState !== "visible") return;
-      const r = await threadAction(pid, key);
-      if (off) return;
-      if (!r.ok) { setFailed(true); return; }
+    let busy = false;
+    const gate = newsGate();
+    // the 20 s tick reads only when something was written since (src/lib/newsGate.ts)
+    const load = async (tick = false) => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        if (tick && !(await gate.due())) return;
+        if (off) return;
+        const r = await threadAction(pid, key);
+        if (off) return;
+        if (!r.ok) { setFailed(true); return; }
+        gate.done();
+        show(r.items);
+      } finally { busy = false; }
+    };
+    const show = (items: Extract<Awaited<ReturnType<typeof threadAction>>, { ok: true }>["items"]) => {
+      const r = { items };
       // the list never moves the detail; a new message from Claude below the visible part shows "↓ Nová zpráva"
       const fresh = known.current ? r.items.filter((m) => !known.current!.has(m.id) && m.createdBy === "claude").length : 0;
       known.current = new Set(r.items.map((m) => m.id));
@@ -127,7 +141,7 @@ function ItemThread({ p, it, ask = false }: { p: ProjectData; it: Item; ask?: bo
       setList(r.items);
     };
     void load();
-    const t = window.setInterval(() => void load(), 20_000);
+    const t = window.setInterval(() => void load(true), 20_000);
     // he wrote here a moment ago and the session has not read it yet: ask every few seconds for the 👍 (as in Zprávy)
     const quick = window.setInterval(() => { if (waitsFresh(listRef.current, Date.now())) void load(); }, FAST_MS);
     return () => { off = true; window.clearInterval(t); window.clearInterval(quick); };

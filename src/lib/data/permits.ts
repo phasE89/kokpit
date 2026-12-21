@@ -65,16 +65,18 @@ export async function createPermit(sql: Sql, projectId: string, raw: unknown): P
  * An answered, unexpired request moves to `consumed` in the same statement that returns its answer — so the answer
  * leaves the server exactly once; later calls say `consumed` without it. Another project's id = 404.
  */
-export async function readPermit(sql: Sql, projectId: string, id: string): Promise<{ id: string; status: PermitStatus; nonce: string; answer?: PermitAnswer }> {
+export async function readPermit(sql: Sql, projectId: string, id: string): Promise<{ id: string; status: PermitStatus; nonce: string; answer?: PermitAnswer; back?: true }> {
   if (!UUID.test(id)) throw gone();
   const [taken] = await sql`update permit_requests set status = 'consumed', consumed_at = now()
     where id = ${id} and project_id = ${projectId} and status = 'answered' and expires_at > now()
     returning id::text, nonce, answer`;
   if (taken) return { id: String(taken.id), status: "answered", nonce: String(taken.nonce), answer: taken.answer as PermitAnswer };
-  const [seen] = await sql`update permit_requests set seen_at = now()
-    where id = ${id} and project_id = ${projectId} and status = 'pending' and expires_at > now()
-    returning id::text, nonce`;
-  if (seen) return { id: String(seen.id), status: "pending", nonce: String(seen.nonce) };
+  // `back` = it had dropped off the page (its hook was silent) and is live again: the route wakes the owner's page
+  const [seen] = await sql`update permit_requests r set seen_at = now()
+    from (select id, seen_at as before from permit_requests where id = ${id}) o
+    where r.id = o.id and r.project_id = ${projectId} and r.status = 'pending' and r.expires_at > now()
+    returning r.id::text, r.nonce, o.before <= now() - make_interval(secs => ${PERMIT_SEEN_SEC}) as back`;
+  if (seen) return { id: String(seen.id), status: "pending", nonce: String(seen.nonce), ...(seen.back ? { back: true as const } : {}) };
   const [r] = await sql`select id::text, nonce, status, expires_at > now() as live from permit_requests where id = ${id} and project_id = ${projectId}`;
   if (!r) throw gone();
   const st = String(r.status) as PermitStatus;

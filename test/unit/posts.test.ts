@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateItem } from "../../src/lib/validate.ts";
 import { barTabs, nowList, tabCounts, type Item } from "../../src/lib/model.ts";
-import { approvalOf, postGroups, postLate, postOf, postsWaiting } from "../../src/lib/posts.ts";
+import { approvalOf, ownProfile, reactionsOf, textParts, postDays, postGroups, postLate, postOf, postsWaiting } from "../../src/lib/posts.ts";
 import { eventOfChange } from "../../src/lib/push/events.ts";
 import { lightItem } from "../../src/lib/data/load.ts";
 
@@ -106,4 +106,38 @@ test("post: read defensively; the first load cuts a long text", () => {
   assert.equal(light.body._textCut, true);
   assert.equal(postOf(light).textCut, true);
   assert.equal(lightItem(item({ body: { stav: "naplanovano", text: "krátký" } })).body._textCut, undefined);
+});
+
+test("posts: a post of his own profile is told by its title; picture sizes travel to the feed", () => {
+  assert.deepEqual(["Sdílení do skupiny — tvůj profil", "Tvuj profil: pozvánka", "Turnaj", "Share — your profile"].map(ownProfile), [true, true, false, true]);
+  const a = "00000000-0000-4000-8000-000000000001";
+  assert.deepEqual(postOf(item({ body: { stav: "naplanovano", obrazky: [{ popis: "x", asset: a, _w: 739, _h: 1600 }, { asset: a, _w: 0, _h: 5 }] } })).obrazky,
+    [{ popis: "x", asset: a, w: 739, h: 1600 }, { popis: "", asset: a }]);
+});
+
+test("posts: the page's name and a video link are checked; numbers and text as Facebook shows them", () => {
+  assert.deepEqual(v({ ...ok, body: { ...ok.body, autor: "Turnajovka", video: "https://video.example/a" } }).errors, []);
+  assert.deepEqual(paths({ ...ok, body: { ...ok.body, autor: "x".repeat(61) } }), ["items[0].body.autor"]);
+  for (const bad of ["http://video.example/a", "javascript:alert(1)"]) assert.deepEqual(paths({ ...ok, body: { ...ok.body, video: bad } }), ["items[0].body.video"], bad);
+  const r = reactionsOf([{ label: "dosah", value: "1 240", note: null }, { label: "reakcí", value: "37", note: null }, { label: "komentářů", value: "4", note: null }, { label: "sdílení", value: "2", note: null }]);
+  assert.deepEqual([r.like, r.comment, r.share, r.rest.map((x) => x.label)], ["37", "4", "2", ["dosah"]]);
+  assert.deepEqual(textParts("Víc na turnajovka.cz. Nebo https://a.example/x?y=1, #turnaj, piš na info@turnajovka.cz"), [
+    { text: "Víc na " }, { text: "turnajovka.cz", href: "https://turnajovka.cz" }, { text: ". Nebo " },
+    { text: "https://a.example/x?y=1", href: "https://a.example/x?y=1" }, { text: ", " }, { text: "#turnaj", tag: true },
+    { text: ", piš na info@turnajovka.cz" }]);
+});
+
+test("posts: the feed by day — passed, today, tomorrow, each later day, no day last; then the published", () => {
+  const T = "2026-12-21";
+  const p = (key: string, due: string | null, stav: string, cas?: string, status = "open") => item({ key, due, status: status as Item["status"], body: { stav, ...(cas ? { cas } : {}) } });
+  const items = [p("leden", "2027-01-10", "navrh"), p("dnes-vecer", T, "naplanovano", "19:00"), p("dnes-rano", T, "ceka", "08:00"),
+    p("zitra", "2026-12-22", "naplanovano"), p("pozde", "2026-12-19", "naplanovano"), p("bez", null, "navrh"),
+    p("venku", "2026-12-20", "zverejneno"), p("staré", "2026-12-18", "zverejneno", undefined, "done"), p("pryč", T, "naplanovano", undefined, "dropped")];
+  const { coming, out } = postDays(items, T);
+  assert.deepEqual(coming.map((d) => [d.key, d.when, d.items.map((i) => i.key)]), [
+    ["late", "late", ["pozde"]], [T, "dnes", ["dnes-rano", "dnes-vecer"]], ["2026-12-22", "zitra", ["zitra"]],
+    ["2027-01-10", "pozdeji", ["leden"]], ["bez-data", "pozdeji", ["bez"]]]);
+  assert.deepEqual(coming.map((d) => d.label).slice(0, 3), ["Čas už prošel", "Dnes", "Zítra"]);
+  assert.match(coming[3].label, /^Neděle\s10\.\s1\.\s2027$/);
+  assert.deepEqual(out.map((d) => d.items.map((i) => i.key)), [["venku", "staré"]]);
 });

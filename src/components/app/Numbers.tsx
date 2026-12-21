@@ -7,10 +7,12 @@
  */
 import { useEffect, useState } from "react";
 import { NumbersBoard } from "./NumbersBoard";
+import { AnalysisPanel } from "./Analysis";
 import { numbersBoardAction } from "@/app/actions";
-import type { Board } from "@/lib/board";
+import type { Analysis, Board } from "@/lib/board";
 
-const boardCache = new Map<string, Board | null>();
+type Got = { board: Board | null; analyses: Analysis[] };
+const boardCache = new Map<string, Got>();
 import { useBoard } from "./state";
 import { Empty } from "./common";
 import { BarsWithAverage, LineChart, Legend, Sparkline, type ChartSeries } from "./Charts";
@@ -45,7 +47,35 @@ export function movingAverage(values: number[], n = 7): (number | null)[] {
   return values.map((_, i) => (i + 1 < n ? null : values.slice(i + 1 - n, i + 1).reduce((a, b) => a + b, 0) / n));
 }
 
-export function Numbers({ p: light }: { p: ProjectData }) {
+/** Čísla: "Rozbor dne" on top (when the session sends one), the views under it. */
+export function Numbers({ p }: { p: ProjectData }) {
+  const { today } = useBoard();
+  const pid = p.project.id;
+  // the board (migration 017) and the analyses (037) come with the tab; a failed question shows the older views
+  const [got, setGot] = useState<Got | undefined>(() => boardCache.get(pid));
+  useEffect(() => {
+    let off = false;
+    void numbersBoardAction(pid).then((r) => {
+      if (off) return;
+      const g = r.ok ? { board: r.board, analyses: r.analyses } : { board: null, analyses: [] };
+      if (r.ok) boardCache.set(pid, g);
+      setGot(g);
+    }, () => { if (!off) setGot({ board: null, analyses: [] }); });
+    return () => { off = true; };
+  }, [pid]);
+  // the board decides the first view: until it is known, a placeholder (no jump from "Za den" to "Přehled" after a moment)
+  if (got === undefined) return <div className="skeleton" style={{ height: 240 }} aria-label={t("Načítám čísla")} />;
+  const views = metricDefs(p.metrics).length > 0 || !!got.board;
+  if (!views && !got.analyses.length) return <Empty title={t("Zatím žádná čísla.")} />;
+  return (
+    <>
+      {got.analyses.length > 0 && <AnalysisPanel list={got.analyses} today={today} />}
+      {views && <NumbersViews p={p} board={got.board} />}
+    </>
+  );
+}
+
+function NumbersViews({ p: light, board }: { p: ProjectData; board: Board | null }) {
   const { today, now, history, loadHistory } = useBoard();
   const pid = light.project.id;
   useEffect(() => { loadHistory(pid); }, [pid, loadHistory]);
@@ -59,16 +89,6 @@ export function Numbers({ p: light }: { p: ProjectData }) {
   const [view, setView] = useState<"board" | "day" | "total">("board");
   const [drange, setDrange] = useState<DailyRangeId>("14");
   // "Přehled" (the board the session sends, migration 017) comes first when the project has one
-  const [board, setBoard] = useState<Board | null | undefined>(() => boardCache.get(pid));
-  useEffect(() => {
-    let off = false;
-    // a failed question shows the older views (never an endless placeholder)
-    void numbersBoardAction(pid).then((r) => { if (off) return; if (r.ok) boardCache.set(pid, r.board); setBoard(r.ok ? r.board : null); }, () => { if (!off) setBoard(null); });
-    return () => { off = true; };
-  }, [pid]);
-  // the board decides the first view: until it is known, a placeholder (no jump from "Za den" to "Přehled" after a moment)
-  if (board === undefined) return <div className="skeleton" style={{ height: 240 }} aria-label={t("Načítám čísla")} />;
-  if (!defs.length && !board) return <Empty title={t("Zatím žádná čísla.")} />;
   const running = defs.filter((d) => d.cumulative);
   const v = view === "board" && board ? "board" : running.length ? (view === "board" ? "day" : view) : "total";
   const updatedAt = lastUpdated(p.metrics);

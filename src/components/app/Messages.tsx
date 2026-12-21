@@ -27,6 +27,7 @@ import { createPortal } from "react-dom";
 import { useBoard } from "./state";
 import { useAgent } from "./common";
 import { agentOf, agentVars, type AgentVars } from "@/lib/agent";
+import { MSG_MAX } from "@/lib/validate";
 import { Lightbox, RichText } from "./Ideas";
 import { IconArrowDown, IconArrowUp, IconAsk, IconClose, IconExternal, IconImage, IconReplyTo } from "../Icons";
 import { SettingsTag, ProjectMsgSettings, useMsgSettings } from "./MsgSettings";
@@ -45,6 +46,7 @@ import { CONNECT_SAY } from "@/lib/folderfile";
 import { useDraft } from "./useDraft";
 import { useReplyTo, type ReplyTo } from "./useReplyTo";
 import { asPreview, replySnippet, type ReplyPreview } from "@/lib/msgreply";
+import { newsGate } from "@/lib/newsGate";
 import { FAST_MS, openMine, readLabel, readMark, waitsFresh, withSeen } from "@/lib/msgread";
 import { t, tk, tn } from "@/lib/i18n";
 
@@ -245,7 +247,7 @@ export function Composer({ pid, field, souvisi, onSent, label, placeholder, repl
               if (files.length) { e.preventDefault(); addFiles(files); }
             }}>
         <label htmlFor={fieldId} className="sr-only">{label}</label>
-        <textarea id={fieldId} ref={area} className="field" rows={2} maxLength={2000} value={draft} placeholder={placeholder}
+        <textarea id={fieldId} ref={area} className="field" rows={2} maxLength={MSG_MAX.martin} value={draft} placeholder={placeholder}
                   aria-describedby={target ? quoteId : undefined}
                   onChange={(e) => { setDraft(e.target.value); grow(e.currentTarget); }}
                   onPaste={(e) => {
@@ -749,11 +751,14 @@ export function Messages({ p }: { p: ProjectData }) {
   // grows (zakladatel 6. 12. 2026: "vidím na baru, že mám novou, ale reálně žádnou nevidím" — the count came with the
   // board's refresh on return, the list waited for its next 20 s tick). A failed question (a new version of Kokpit was
   // deployed, the old page's server action is gone) asks the board to refresh, which loads the new version.
+  // The 20 s tick reads the database only when something was written since (src/lib/newsGate.ts); the other questions
+  // (coming back, the count grew, a fresh message of his waiting for the 👍) read at once.
   const pollNow = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
     let busy = false;
     let off = false; // the tab was left: an answer that comes after that shows nothing and marks nothing as read
-    const ask = async () => {
+    const gate = newsGate();
+    const ask = async (tick = false) => {
       if (off || busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
@@ -761,12 +766,15 @@ export function Messages({ p }: { p: ProjectData }) {
         // the first page has not come yet: asking "anything after nothing?" would return the whole history, append it
         // after the first page and count it as new ("130 nových" — owner 8. 12. 2026); the first load shows the newest
         if (!cur) return;
+        if (tick && !(await gate.due())) return;
+        if (off) return;
         const last = cur.items[cur.items.length - 1]?.createdAt;
         let r: Awaited<ReturnType<typeof messagesAction>>;
         // Martin's messages still waiting for the session go along: the answer says which it has read since (the 👍)
         try { r = await messagesAction(pid, { after: last ?? "1970-01-01T00:00:00Z", open: openMine(cur.items) }); } catch { if (!off) refreshRef.current(); return; }
         if (off) return;
         if (!r.ok) { if (r.stale) refreshRef.current(); return; }
+        gate.done();
         // limit events come with every question (a few rows): a new or resolved one shows without a message
         if (JSON.stringify(r.limits) !== JSON.stringify(limitCache.get(pid) ?? [])) { limitCache.set(pid, r.limits); setLimits(r.limits); }
         putAsks(r.asks); // also one answered on another device stops waiting here
@@ -787,8 +795,8 @@ export function Messages({ p }: { p: ProjectData }) {
         }
       } finally { busy = false; }
     };
-    pollNow.current = ask;
-    const iv = window.setInterval(() => void ask(), POLL_MS);
+    pollNow.current = () => ask();
+    const iv = window.setInterval(() => void ask(true), POLL_MS);
     // he wrote a moment ago and the session has not read it yet: ask every few seconds, so the 👍 comes when it does
     const quick = window.setInterval(() => { if (waitsFresh(cache.get(pid)?.items ?? [], Date.now())) void ask(); }, FAST_MS);
     const onVis = () => { if (document.visibilityState === "visible") void ask(); };

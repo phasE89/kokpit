@@ -73,7 +73,7 @@ test("Martin's message: in /pending once, /seen by the session of that project o
   const m = await postMartinMessage(sql, A.id, "  Pošli mi to zítra.\u0007 ", null);
   assert.equal(m.body.text, "Pošli mi to zítra.");
   assert.equal(m.createdBy, "martin");
-  await assert.rejects(postMartinMessage(sql, A.id, "x".repeat(2001), null), /2000/);
+  await assert.rejects(postMartinMessage(sql, A.id, "x".repeat(20001), null), /20000/);
   await assert.rejects(postMartinMessage(sql, A.id, "   ", null), /Napiš/);
   const p1 = await pendingMsgs(A.token);
   assert.deepEqual(p1.map((p) => p.text), ["Pošli mi to zítra."]);

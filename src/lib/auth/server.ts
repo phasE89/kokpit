@@ -44,6 +44,15 @@ export const isMartin = cache(async (): Promise<boolean> => {
   }
 });
 
+/**
+ * The session cookie's signature and expiry only — no database, so the epoch ("odhlásit všude") is NOT checked. Only
+ * for what a cookie that was logged out everywhere may still do without harm: telling that Kokpit is on screen.
+ */
+export async function signedIn(): Promise<boolean> {
+  const token = (await cookies()).get(COOKIE)?.value;
+  return !!(await verifySession(secret(), pwHash(), token));
+}
+
 /** For pages: not logged in → login page. */
 export async function requireMartin(): Promise<void> {
   if (!(await isMartin())) redirect("/prihlaseni");

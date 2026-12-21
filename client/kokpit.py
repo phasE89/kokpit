@@ -176,6 +176,7 @@ Jazyk výpisů: KOKPIT_LANG=cs|en, jinak `lang` z nastavení, jinak jazyk Kokpit
                                                Ve Zprávách mu přestane svítit. Jde až poté, co od otázky něco napsal; id je u jeho zprávy
                                                na řádku `čeká tvoje otázka:`. Čekat ji nech, jen když psal o něčem jiném a odpověď pořád potřebuješ
   kokpit.py [-p P] board SOUBOR.json           karta Čísla · Přehled (přírůstky, návštěvy, mapa pokrytí…, jen součty)
+  kokpit.py [-p P] rozbor SOUBOR.json          Rozbor dne nahoře v Číslech (den, nadpis, body, doporuceni, cisla; týž den nahradí)
   kokpit.py [-p P] settings                    nastavení práce projektu (model, effort): čím zadávat práci pomocníkům
   kokpit.py [-p P] claim KLÍČ ČAS              PŘEVZÍT odpověď (answered → working), ČAS = answered_at z `pending`/`watch`.
                                                Nepřevzato (409) = NIC NEPROVÁDĚT. Vypíše odpověď, kterou smíš provést.
@@ -277,6 +278,7 @@ Language of the output: KOKPIT_LANG=cs|en, else `lang` of the config, else the K
                                                Only after they wrote something since the question; the id is on the line `your question waits:`
                                                of their message. Leave it waiting only when they wrote about something else and you still need the answer
   kokpit.py [-p P] board FILE.json             the Numbers · Overview card (growth, visits, coverage map…, totals only)
+  kokpit.py [-p P] analysis FILE.json          the daily analysis on top of Numbers (den, nadpis, body, doporuceni, cisla; same day replaces)
   kokpit.py [-p P] settings                    the project's work settings (model, effort): what to give work to helpers with
   kokpit.py [-p P] claim KEY TIME              CLAIM an answer (answered → working), TIME = answered_at from `pending`/`watch`.
                                                Not claimed (409, NEPŘEVZATO) = DO NOTHING. Prints the answer you may carry out.
@@ -357,7 +359,7 @@ RULE: never post passwords, tokens, e-mails, phone numbers or the contents of pr
 """}
 
 # English names of commands, flags and progress states → the Czech ones the code (and the API) uses.
-CMD_ALIASES = {"progress": "prubeh"}
+CMD_ALIASES = {"progress": "prubeh", "analysis": "rozbor"}
 FLAG_ALIASES = {
     "prubeh": {"--title": "--nazev", "--state": "--stav", "--work": "--prace", "--step": "--krok", "--step-done": "--krok-hotovo"},
     "say": {"--replies": "--odpovedi", "--about": "--souvisi", "--reply-to": "--odpoved-na", "--image": "--obrazek", "--link": "--odkaz",
@@ -1164,6 +1166,178 @@ def usage_from_anthropic(token, timeout=10):
     return {"five_hour": five, "week": week, **({"limits": limits} if limits else {})}
 
 
+CODEX_EVERY = 300          # Codex's plan usage: asked at most every 5 minutes (it starts Codex's app server for a moment)
+PLAN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.+-]{0,23}$")
+
+
+def codex_rate_limits(timeout=20):
+    """Codex's own answer to `account/rateLimits/read` from its app server (`codex app-server`, JSON lines on stdin and
+    stdout), or None when Codex is not installed, not signed in or does not answer in time. Codex reads its own sign-in;
+    nothing of it passes through here. Runs in an empty temporary folder."""
+    exe = shutil.which("codex")
+    if not exe or os.environ.get("KOKPIT_CODEX_USAGE") == "0":
+        return None
+    import select
+    import tempfile
+    msgs = [
+        {"method": "initialize", "id": 1, "params": {"clientInfo": {"name": "kokpit", "title": "Kokpit", "version": "1"}}},
+        {"method": "initialized"},
+        {"method": "account/rateLimits/read", "id": 2},
+    ]
+    with tempfile.TemporaryDirectory(prefix="kokpit-codex-") as tmp:
+        try:
+            pr = subprocess.Popen([exe, "app-server"], cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            return None
+        try:
+            pr.stdin.write("".join(json.dumps(m) + "\n" for m in msgs).encode())
+            pr.stdin.flush()
+            end = time.time() + timeout
+            buf = b""
+            while time.time() < end:
+                ready, _, _ = select.select([pr.stdout], [], [], max(0.05, end - time.time()))
+                if not ready:
+                    break
+                chunk = os.read(pr.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                buf += chunk
+                if len(buf) > 2_000_000:
+                    break
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    try:
+                        m = json.loads(line.decode("utf-8", "replace"))
+                    except ValueError:
+                        continue
+                    if isinstance(m, dict) and m.get("id") == 2:
+                        return m.get("result") if isinstance(m.get("result"), dict) else None
+            return None
+        except OSError:
+            return None
+        finally:
+            with contextlib.suppress(Exception):
+                pr.stdin.close()
+            with contextlib.suppress(Exception):
+                pr.terminate()
+                pr.wait(timeout=3)
+            with contextlib.suppress(Exception):
+                pr.kill()
+
+
+def codex_figure(res, now=None):
+    """Codex's answer → Kokpit's `others` item {tool, plan, windows, resets_free, measured_at}, or None without a window.
+    Only the numbers and the plan's name go; nothing that names the account."""
+    if not isinstance(res, dict):
+        return None
+    now = now or time.time()
+    rl = res.get("rateLimits") if isinstance(res.get("rateLimits"), dict) else {}
+    wins = []
+    for k in ("primary", "secondary"):
+        w = rl.get(k)
+        if not isinstance(w, dict):
+            continue
+        pct = w.get("usedPercent")
+        if not isinstance(pct, (int, float)) or isinstance(pct, bool) or not (0 <= pct <= 1000):
+            continue
+        mins = w.get("windowDurationMins")
+        mins = mins if isinstance(mins, int) and not isinstance(mins, bool) and 1 <= mins <= 44640 else None
+        at = w.get("resetsAt")
+        resets = _utc(at) if isinstance(at, (int, float)) and not isinstance(at, bool) and now - 86400 < at < now + 35 * 86400 else None
+        wins.append({"minutes": mins, "used_pct": round(float(pct), 1), "resets_at": resets})
+    if not wins:
+        return None
+    plan = rl.get("planType")
+    plan = plan if isinstance(plan, str) and PLAN_RE.match(plan) else None
+    cr = res.get("rateLimitResetCredits")
+    free = cr.get("availableCount") if isinstance(cr, dict) else None
+    free = free if isinstance(free, int) and not isinstance(free, bool) and 0 <= free <= 99 else None
+    return {"tool": "codex", "plan": plan, "windows": wins[:4], **({"resets_free": free} if free is not None else {}),
+            "measured_at": _utc(now)}
+
+
+AGY_WINDOWS = {"5h": 300, "weekly": 10080, "daily": 1440}
+
+
+def agy_usage(timeout=30):
+    """Antigravity CLI's own quota answer (`agy usage --json`, an empty temporary folder), or None when it is not
+    installed, not signed in or does not answer in time. agy reads its own sign-in; nothing of it passes through here."""
+    exe = shutil.which("agy") or (os.path.expanduser("~/.local/bin/agy") if os.path.isfile(os.path.expanduser("~/.local/bin/agy")) else None)
+    if not exe or os.environ.get("KOKPIT_AGY_USAGE") == "0":
+        return None
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="kokpit-agy-") as tmp:
+        try:
+            r = subprocess.run([exe, "usage", "--json"], cwd=tmp, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+        except (OSError, subprocess.SubprocessError):
+            return None
+    if r.returncode != 0 or len(r.stdout) > 1_000_000:
+        return None
+    try:
+        d = json.loads(r.stdout.decode("utf-8", "replace"))
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _agy_group(g):
+    """A model group's short name: "Gemini Models" → "Gemini", "Claude and GPT models" → "Claude/GPT"."""
+    name = g.get("name") if isinstance(g.get("name"), str) else ""
+    short = re.sub(r"\s+models?$", "", name.strip(), flags=re.I).replace(" and ", "/")
+    short = re.sub(r"[^A-Za-z0-9 _.+/-]", "", short).strip()[:24]
+    return short if short and re.match(r"^[A-Za-z0-9]", short) else None
+
+
+def agy_figure(d, now=None):
+    """`agy usage --json` → Kokpit's `others` item {tool: antigravity, windows: [{group, minutes, used_pct, resets_at}]}
+    (used = 1 − remaining), at most 4 windows; None without one. Only numbers and the groups' names go."""
+    now = now or time.time()
+    cmd = d.get("command") if isinstance(d, dict) else None
+    data = cmd.get("data") if isinstance(cmd, dict) else None
+    groups = data.get("groups") if isinstance(data, dict) else None
+    if not isinstance(groups, list):
+        return None
+    wins = []
+    for g in groups[:4]:
+        if not isinstance(g, dict) or not isinstance(g.get("buckets"), list):
+            continue
+        grp = _agy_group(g)
+        for b in g["buckets"][:4]:
+            if not isinstance(b, dict):
+                continue
+            rf = b.get("remaining_fraction")
+            if not isinstance(rf, (int, float)) or isinstance(rf, bool) or not (0 <= rf <= 1):
+                continue
+            at = _iso_ts(b.get("reset_time")) if isinstance(b.get("reset_time"), str) else None
+            resets = _utc(at) if at is not None and now - 86400 < at < now + 35 * 86400 else None
+            wins.append({"minutes": AGY_WINDOWS.get(b.get("window")), "used_pct": round((1 - float(rf)) * 100, 1),
+                         "resets_at": resets, **({"group": grp} if grp else {})})
+    if not wins:
+        return None
+    return {"tool": "antigravity", "plan": None, "windows": wins[:4], "measured_at": _utc(now)}
+
+
+def other_usage(st, now=None, measure=True):
+    """Other tools' figures to send beside Claude's (`others`): Codex and Antigravity, each asked at most every
+    CODEX_EVERY seconds (only when `measure`; say / done reuse the last one), the last figure reused in between while it
+    is under an hour old."""
+    now = now or time.time()
+    out = []
+    for key, ask in (("codex", lambda: codex_figure(codex_rate_limits(), now)), ("agy", lambda: agy_figure(agy_usage(), now))):
+        c = st.get(key) if isinstance(st.get(key), dict) else {}
+        if measure and now - float(c.get("tried_at") or 0) >= CODEX_EVERY:
+            c = {**c, "tried_at": now}
+            fig = ask()
+            if fig:
+                c["fig"] = fig
+            st[key] = c
+        fig = c.get("fig")
+        if isinstance(fig, dict) and (_iso_ts(fig.get("measured_at")) or 0) > now - 3600:
+            out.append(fig)
+    return out
+
+
 def usage_from_statusline(week_reset, now=None, window=600):
     """The newest status line figures (`rate_limits`) of the last `window` s whose weekly reset is `week_reset` (or a week
     later) — i.e. of the same account. Highest percent wins (a session that has not called the API lately is behind)."""
@@ -1343,15 +1517,31 @@ def usage_tick(cfg, force=False, send=True, every=None):
     st["tried_at"] = now
     _save_usage_state(st)
     try:
-        fig = measure_usage(st, now)
+        # any combination of tools: Claude's figure when Claude Code is signed in here, the others (Codex, Antigravity)
+        # when they are; a computer with no Claude still sends the others
         try:
-            answer = api(cfg, "POST", "/usage", fig) if send else None
-        except KokpitError as e:
-            # a Kokpit older than the per-model limits refuses the field: the main figure still goes
-            if e.status != 400 or not fig.get("limits"):
+            fig = measure_usage(st, now)
+        except UsageUnavailable:
+            others = other_usage(st, now, measure=every is None)
+            if not others:
                 raise
-            fig = {k: v for k, v in fig.items() if k != "limits"}
-            answer = api(cfg, "POST", "/usage", fig)
+            fig = {"measured_at": _utc(now), "others": others}
+        else:
+            others = other_usage(st, now, measure=every is None)
+            if others:
+                fig = {**fig, "others": others}
+        answer = None
+        while send:
+            try:
+                answer = api(cfg, "POST", "/usage", fig)
+                break
+            except KokpitError as e:
+                # a Kokpit older than the other tools (`others`) or the per-model limits refuses the field: drop the
+                # newest one and send again — Claude's main figure always goes
+                drop = next((k for k in ("others", "limits") if fig.get(k)), None)
+                if e.status != 400 or not drop:
+                    raise
+                fig = {k: v for k, v in fig.items() if k != drop}
     except (UsageUnavailable, KokpitError, urllib.error.URLError, OSError, ValueError) as e:
         st["error"] = str(getattr(e, "message", None) or e)[:200]
         st["error_at"] = now
@@ -1406,8 +1596,15 @@ def usage_line(fig):
         if isinstance(x, dict) and x.get("label"):
             g = {"weekly": tr("týden"), "five_hour": "5 h"}.get(x.get("group"), str(x.get("group")).replace("_", " "))
             parts.append(f"{g} {x['label']}: {float(x.get('used_pct') or 0):.0f} %")
-    parts.append(tr("účet {account}", account=fig.get("account") or "?"))
-    parts.append(tr("zdroj {source}", source=fig.get("source")))
+    if fig.get("five_hour") or fig.get("week"):
+        parts.append(tr("účet {account}", account=fig.get("account") or "?"))
+        parts.append(tr("zdroj {source}", source=fig.get("source")))
+    # other tools: "Codex týden: 2 % · Gemini 5 h: 0 %, týden: 0 %"
+    names = {"codex": "Codex", "antigravity": "Gemini"}
+    for o in fig.get("others") or []:
+        ws = [w for w in o.get("windows") or [] if not w.get("group") or "gemini" in str(w.get("group")).lower()] or o.get("windows") or []
+        cells = [f"{ {300: '5 h', 1440: tr('den'), 10080: tr('týden')}.get(w.get('minutes'), 'limit') }: {float(w.get('used_pct') or 0):.0f} %" for w in ws]
+        parts.append(f"{names.get(o.get('tool'), o.get('tool'))} " + ", ".join(cells))
     return " · ".join(parts)
 
 
@@ -2727,7 +2924,7 @@ def permit_decision(answer, terminal=False):
 # The client's own commands that a PermissionRequest for this client allows by itself (Codex escalates them out of its
 # sandbox for the network). Never: trust, connect, codex-setup, codex-hook, permit, permits, watch, guard, usage, image —
 # the owner's own switches, what starts or changes hooks and watchers, what reads Claude's sign-in, what needs no network.
-PERMIT_SELF_CMDS = ("guide", "upsert", "list", "pending", "seen", "answered", "board", "settings", "claim", "done", "prubeh", "progress", "set",
+PERMIT_SELF_CMDS = ("guide", "upsert", "list", "pending", "seen", "answered", "board", "rozbor", "analysis", "settings", "claim", "done", "prubeh", "progress", "set",
                     "drop", "log", "tile", "metrics", "heartbeat", "setup", "tabs", "setup-done", "icon", "logo", "say", "asset")
 PERMIT_SELF_ENV = ("KOKPIT_PROJECT", "KOKPIT_LANG")
 
@@ -3301,6 +3498,13 @@ def main():
                 body = json.load(f)
             r = api(cfg, "PUT", "/board", body)
             print(tr("přehled čísel uložen {at}", at=r.get("updated_at", "")))
+        elif cmd == "rozbor":
+            if len(a) != 1:
+                die(tr("kokpit.py rozbor SOUBOR.json   (Rozbor dne v Číslech; týž den nahradí)"))
+            with open(a[0], encoding="utf-8") as f:
+                body = json.load(f)
+            r = api(cfg, "PUT", "/rozbor", body)
+            print(tr("rozbor dne {den} uložen", den=r.get("den", "")))
         elif cmd == "metrics":
             with open(a[0], encoding="utf-8") as f:
                 body = json.load(f)
@@ -3391,17 +3595,17 @@ def main():
                 os.makedirs(HOME, exist_ok=True)
                 with open(flag, "w", encoding="utf-8") as f:
                     f.write("")
-                print(tr("Měření spotřeby Claude je na tomhle počítači zapnuté (hlídač ji pošle do Kokpitu každých ~5 minut)."))
+                print(tr("Měření spotřeby je na tomhle počítači zapnuté: Claude, Codex a Antigravity, které tu jsou přihlášené (hlídač ji pošle do Kokpitu každých ~5 minut)."))
             else:
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(flag)
-                print(tr("Měření spotřeby Claude je na tomhle počítači vypnuté."))
+                print(tr("Měření spotřeby je na tomhle počítači vypnuté."))
         elif cmd == "usage":
             send = "--neposilat" not in a
             try:
                 fig, answer = usage_tick(cfg, force=True, send=send)
             except UsageUnavailable as e:
-                print(tr("Spotřebu Claude se nepodařilo zjistit: {why}", why=e), file=sys.stderr)
+                print(tr("Spotřebu se nepodařilo zjistit (Claude: {why}; Codex ani Antigravity tu nejsou přihlášené)", why=e), file=sys.stderr)
                 return 6
             print(usage_line(fig))
             if answer is not None:
@@ -3478,9 +3682,9 @@ EN = {
     "Logo může mít nejvýš 3,9 MB.": "A logo can be at most 3.9 MB.",
     "Soubor je prázdný.": "The file is empty.",
     "první nastavení hotové — Kokpit teď ukazuje projekt celý": "first setup done — Kokpit now shows the whole project",
-    "Měření spotřeby Claude je na tomhle počítači zapnuté (hlídač ji pošle do Kokpitu každých ~5 minut).":
-        "Measuring Claude usage is on on this computer (the watcher sends it to Kokpit every ~5 minutes).",
-    "Měření spotřeby Claude je na tomhle počítači vypnuté.": "Measuring Claude usage is off on this computer.",
+    "Měření spotřeby je na tomhle počítači zapnuté: Claude, Codex a Antigravity, které tu jsou přihlášené (hlídač ji pošle do Kokpitu každých ~5 minut).":
+        "Measuring usage is on on this computer: Claude, Codex and Antigravity, those signed in here (the watcher sends it to Kokpit every ~5 minutes).",
+    "Měření spotřeby je na tomhle počítači vypnuté.": "Measuring usage is off on this computer.",
     "HLÍDAČ KOKPITU NEBĚŽÍ ({project}): majitelovy zprávy by zůstaly nepřečtené. Než skončíš, pusť ho znovu "
     "na pozadí: kokpit.py -p {project} watch":
         "THE KOKPIT WATCHER IS NOT RUNNING ({project}): the owner's messages would stay unread. Before you end, start it "
@@ -3701,6 +3905,8 @@ EN = {
     'kokpit.py tile KLÍČ SKUPINA "štítek" "hodnota" [tón] [poznámka] [odkaz]': 'kokpit.py tile KEY GROUP "label" "value" [tone] [note] [link]',
     "kokpit.py board SOUBOR.json   (Čísla · Přehled, celý najednou)": "kokpit.py board FILE.json   (Numbers · Overview, all at once)",
     "přehled čísel uložen {at}": "numbers overview saved {at}",
+    "kokpit.py rozbor SOUBOR.json   (Rozbor dne v Číslech; týž den nahradí)": "kokpit.py analysis FILE.json   (the daily analysis in Numbers; the same day replaces it)",
+    "rozbor dne {den} uložen": "analysis of {den} saved",
     "čísla: {metrics}, body historie: {points}, odebráno: {removed}": "metrics: {metrics}, history points: {points}, removed: {removed}",
     'kokpit.py say "text" [--odpovedi "A|B"] [--souvisi KLÍČ] [--odpoved-na ID] [--obrazek SOUBOR] [--odkaz URL [--popis TEXT]] [--mail SOUBOR.json]':
         'kokpit.py say "text" [--replies "A|B"] [--about KEY] [--reply-to ID] [--image FILE] [--link URL [--link-label TEXT]] [--mail FILE.json]',
@@ -3708,7 +3914,8 @@ EN = {
     "odesláno ({at})": "sent ({at})",
     "kokpit.py asset SOUBOR": "kokpit.py asset FILE",
     "známka života {at}": "heartbeat {at}",
-    "Spotřebu Claude se nepodařilo zjistit: {why}": "Could not measure the Claude usage: {why}",
+    "Spotřebu se nepodařilo zjistit (Claude: {why}; Codex ani Antigravity tu nejsou přihlášené)": "Could not measure the usage (Claude: {why}; neither Codex nor Antigravity is signed in here)",
+    "den": "day",
     "Kokpit má novější údaj ({at})": "Kokpit has a newer figure ({at})",
     "uloženo v Kokpitu": "saved in Kokpit",
     "--obrazky-slozka chce cestu": "--images-dir needs a path",

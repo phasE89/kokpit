@@ -6,7 +6,7 @@
 import type { Sql } from "../db.ts";
 import { bad } from "../errors.ts";
 import { t } from "../i18n.ts";
-import { knownAccounts, validateUsage, type StoredUsage } from "../usage.ts";
+import { OTHERS_KEEP_H, knownAccounts, validateUsage, type StoredOther, type StoredUsage } from "../usage.ts";
 
 /** Per-model limits stay this long over figures that carry none. */
 export const LIMITS_KEEP_MIN = 60;
@@ -20,6 +20,17 @@ export async function saveUsage(sql: Sql, raw: unknown, at?: number): Promise<{ 
     const [row] = await tx`select claude_usage from settings where id = 1 for update`;
     const prev = (row?.claude_usage ?? null) as Partial<StoredUsage> | null;
     const prevAt = typeof prev?.measured_at === "string" ? Date.parse(prev.measured_at) : NaN;
+    // only other tools (a computer without Claude): they join the stored figure, Claude's part stays as it was
+    if (!usage.five_hour && !usage.week) {
+      const sent = usage.others ?? [];
+      const kept = (Array.isArray(prev?.others) ? prev.others as StoredOther[] : []).filter((o) =>
+        !sent.some((n) => n.tool === o.tool) && now - Date.parse(o.measured_at) < OTHERS_KEEP_H * 3_600_000);
+      const base: StoredUsage = prev && typeof prev.measured_at === "string"
+        ? { ...(prev as StoredUsage), accounts: knownAccounts(prev.accounts, null) }
+        : { five_hour: null, week: null, account: null, source: null, measured_at: usage.measured_at, received_at: new Date(now).toISOString(), accounts: [] };
+      await tx`update settings set claude_usage = ${tx.json({ ...base, others: [...sent, ...kept] } as never)} where id = 1`;
+      return { stored: true, measured_at: usage.measured_at };
+    }
     if (Number.isFinite(prevAt) && prevAt > Date.parse(usage.measured_at)) return { stored: false, measured_at: prev!.measured_at as string };
     // A watcher with an older client sends no per-model limits: the ones measured a while ago for the same account
     // stay (owner 8. 12. 2026: Fable vanished from the detail whenever an old watcher sent its figure).
@@ -28,7 +39,15 @@ export async function saveUsage(sql: Sql, raw: unknown, at?: number): Promise<{ 
       && Date.parse(usage.measured_at) - keepAt < LIMITS_KEEP_MIN * 60_000;
     const limits = usage.limits?.length ? { limits: usage.limits, limits_at: usage.measured_at }
       : keep ? { limits: prev!.limits, limits_at: prev!.limits_at } : {};
-    const next: StoredUsage = { ...usage, ...limits, received_at: new Date(now).toISOString(), accounts: knownAccounts(prev?.accounts, usage.account) };
+    // other tools: each one's newest figure; one the watcher no longer sends (logged out, not installed any more) stays
+    // OTHERS_KEEP_H hours, then goes
+    const sent = usage.others ?? [];
+    const kept = (Array.isArray(prev?.others) ? prev.others as StoredOther[] : []).filter((o) =>
+      !sent.some((n) => n.tool === o.tool) && now - Date.parse(o.measured_at) < OTHERS_KEEP_H * 3_600_000);
+    const { others: _o, ...rest } = usage;
+    void _o;
+    const others = [...sent, ...kept];
+    const next: StoredUsage = { ...rest, ...limits, ...(others.length ? { others } : {}), received_at: new Date(now).toISOString(), accounts: knownAccounts(prev?.accounts, usage.account) };
     await tx`update settings set claude_usage = ${tx.json(next as never)} where id = 1`;
     return { stored: true, measured_at: usage.measured_at };
   });

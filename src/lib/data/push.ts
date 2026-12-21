@@ -50,10 +50,16 @@ export async function deleteSubscription(sql: Sql, raw: unknown, ip: string | nu
   return r.length > 0;
 }
 
-/** This device has Kokpit open and visible (or not any more). Unknown id → 404 (the device drops its id). */
-export async function setVisible(sql: Sql, raw: unknown): Promise<void> {
+/** The body of a visibility ping: `{ id, visible }`. */
+export function visibleBody(raw: unknown): { id: string; visible: boolean } {
   const o = (raw && typeof raw === "object" ? raw : {}) as { id?: unknown; visible?: unknown };
   if (typeof o.id !== "string" || !/^[0-9a-f-]{36}$/.test(o.id) || typeof o.visible !== "boolean") throw bad("invalid_body", t("Chybí id nebo visible."));
+  return { id: o.id, visible: o.visible };
+}
+
+/** This device has Kokpit open and visible (or not any more). Unknown id → 404 (the device drops its id). */
+export async function setVisible(sql: Sql, raw: unknown): Promise<void> {
+  const o = visibleBody(raw);
   const r = await sql`update push_subscriptions set visible_until = ${o.visible ? sql`now() + make_interval(secs => ${VISIBLE_SEC})` : null}
     where id = ${o.id} returning id`;
   if (!r.length) throw notFound(t("Odběr tu není."));

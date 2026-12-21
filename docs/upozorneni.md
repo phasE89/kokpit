@@ -62,7 +62,14 @@ Hraje ho otevřená stránka (i na pozadí), ne push: zvuk systémového upozorn
   (`localStorage` `kokpit-sound-played`). Pravidla: `src/lib/sound.ts`, přehrání: `src/components/app/sound.ts`.
 - **Zapnout / vypnout:** tlačítko s reproduktorem (levý panel; na telefonu hlavička) a Nastavení. Volí si každé zařízení
   samo (`localStorage` `kokpit-sound`); bez volby hraje, jen když má majitel nahraný vlastní zvuk.
-- **Vlastní zvuk:** Nastavení → Zvuk nové zprávy (WAV, MP3, OGG ≤ 1 MB, typ podle obsahu), nebo `scripts/set-sound.ts`.
+- **Když se čeká na něj** (20. 12. 2026, „nějaký speciální zvuk, pokud mi pošleš zprávu, na kterou musím reagovat“): otázka
+  s `odpovedi`, nové otevřené rozhodnutí (`newestAsk`) nebo žádost o povolení hrají jiný zvuk — zvonek (výchozí),
+  zaťukání, naléhavé pípnutí (`settings.ask_tone`), nebo druhý vlastní soubor (`settings.ask_sound*`, migrace `036`).
+  Přijde-li zároveň i běžná zpráva, zahraje jen tenhle. Zpráva bez tlačítek, i když se ptá textem, se pozná jako běžná.
+- **Pauza** (21. 12. 2026, „když přijdou dvě zprávy skoro ve stejnou chvíli, ozve se nepříjemný useknutý zvuk“): po
+  zvuku další nejdřív za 4 s, a ne dřív, než ten první dohraje a uplyne vteřina (`SOUND_GAP_MS`); platí pro všechny
+  záložky prohlížeče (`localStorage` `kokpit-sound-quiet`). Ukázka v Nastavení a zapnutí hrají vždy.
+- **Vlastní zvuk:** Nastavení → Zvuk zpráv (WAV, MP3, OGG ≤ 1 MB, typ podle obsahu), nebo `scripts/set-sound.ts`.
   `settings.sound*` (migrace `035`), podává ho `/media/zvuk` jen přihlášenému. Bez něj dva krátké tóny. Soubor se zvukem
   nikdy nepatří do repozitáře.
 - Prohlížeč dovolí zvuk až po prvním klepnutí nebo klávese na stránce.

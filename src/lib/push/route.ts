@@ -1,6 +1,6 @@
 /** Shared guard of Martin's `/push/*` routes: his session (with epoch), same-origin JSON, errors as JSON. */
 import "server-only";
-import { isMartin, requestIp } from "../auth/server.ts";
+import { isMartin, requestIp, signedIn } from "../auth/server.ts";
 import { getSql, type Sql } from "../db.ts";
 import { KokpitError } from "../errors.ts";
 import { t } from "../i18n.ts";
@@ -9,10 +9,11 @@ import { ownerLocale } from "../api.ts";
 const H = { "Cache-Control": "no-store", "Content-Type": "application/json; charset=utf-8" };
 const out = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers: H });
 
-export function martinRoute(fn: (sql: Sql, body: unknown, ip: string | null) => Promise<unknown>) {
+/** `epoch: false` = the cookie's signature only, no database (`signedIn`): just for the visibility ping. */
+export function martinRoute(fn: (sql: Sql, body: unknown, ip: string | null) => Promise<unknown>, o: { epoch?: boolean } = {}) {
   return async (req: Request): Promise<Response> => {
     await ownerLocale();
-    if (!(await isMartin())) return out(401, { error: { code: "unauthorized", message: t("Nepřihlášeno.") } });
+    if (!(await (o.epoch === false ? signedIn() : isMartin()))) return out(401, { error: { code: "unauthorized", message: t("Nepřihlášeno.") } });
     // the browser always sends Origin on fetch POST/DELETE; another site's form never gets here with the Lax cookie,
     // this is the second lock
     const origin = req.headers.get("origin");

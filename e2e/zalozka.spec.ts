@@ -140,11 +140,11 @@ test("záložka: /novinky je za přihlášením a nic z něj neprodlužuje přih
   await login(page);
   const s = await page.request.get("/novinky");
   expect(s.status()).toBe(200);
-  expect(Object.keys(await s.json())).toEqual(["stamp"]);
+  expect(Object.keys(await s.json())).toEqual(["stamp", "gate"]);
   expect(s.headers()["cache-control"]).toContain("no-store");
   expect(s.headers()["set-cookie"] ?? "").toBe("");
   const c = await page.request.get("/novinky?cist=1");
   expect(c.status()).toBe(200);
-  expect(Object.keys(await c.json()).sort()).toEqual(["asks", "newest", "now", "permits", "unread", "unreadAt"]);
+  expect(Object.keys(await c.json()).sort()).toEqual(["asks", "newest", "newestAsk", "now", "permits", "unread", "unreadAt"]);
   expect(c.headers()["set-cookie"] ?? "").toBe("");
 });

@@ -173,6 +173,27 @@ export async function newsStamp(): Promise<string | null> {
   }, null);
 }
 
+/**
+ * The owner's devices that have Kokpit on screen (`POST /push/videt` every 60 s, src/lib/push/send.ts sends them
+ * nothing meanwhile): kept here for `VIS_TTL` s instead of a database write a minute. false = no cache (the database).
+ */
+const VIS_TTL = 90; // = VISIBLE_SEC of src/lib/data/push.ts
+export async function quietVisible(id: string, visible: boolean): Promise<boolean> {
+  return guarded("visible", async (c) => {
+    if (visible) await c.set(`vis:${id}`, 1, { ttl: VIS_TTL, name: "kokpit-visible" });
+    else await c.delete(`vis:${id}`);
+    return true;
+  }, false);
+}
+/** Which of these devices said here that Kokpit is on their screen (none without a cache). */
+export async function visibleHere(ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  return guarded("visible", async (c) => {
+    const v = await Promise.all(ids.map((id) => c.get(`vis:${id}`)));
+    return new Set(ids.filter((_, i) => v[i] === 1));
+  }, new Set<string>());
+}
+
 /** Runs `fn` after `ms`, kept alive by the platform where it can (elsewhere the process lives on anyway). */
 function later(ms: number, fn: () => Promise<unknown>): void {
   const run = new Promise<void>((res) => setTimeout(res, ms)).then(fn).catch((e) => console.error("quiet: wake again", e));

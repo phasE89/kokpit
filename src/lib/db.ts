@@ -2,6 +2,8 @@
  * Postgres connection — lazy, so `next build` never needs DATABASE_URL. Works with plain Postgres and with Neon's
  * pooler (PgBouncer transaction mode: `prepare: false`). Timestamps come back as ISO strings with microseconds (UTC),
  * dates as `YYYY-MM-DD` — the page sends `updated_at` back verbatim and the server compares it exactly.
+ * `KOKPIT_DATABASE_URL` wins over `DATABASE_URL`: a database of one's own (Supabase, say) where a Marketplace
+ * integration keeps `DATABASE_URL` pointed at its own.
  */
 import postgres from "postgres";
 
@@ -32,7 +34,7 @@ export function pgTimestamp(raw: string): string {
 
 export function getSql(): Sql {
   if (g.__kokpitSql) return g.__kokpitSql;
-  const url = process.env.DATABASE_URL;
+  const url = process.env.KOKPIT_DATABASE_URL || process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL není nastavená.");
   const local = /@(localhost|127\.0\.0\.1)(:\d+)?\//.test(url);
   const sql = postgres(url, {

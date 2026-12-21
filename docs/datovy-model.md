@@ -71,10 +71,10 @@ je nezmění; když rozhodnutí nebo návrh ztratí odpověď, ztratí i `model`
   `other`; první `tone: "primary"` je hlavní tlačítko v řádku, `danger` červený obrys.
 - **ticket** `{jira: "WEB-1234", stav: rozdelane|review|moje|volne, priorita?: ≤ 30, odkaz?: https ≤ 500, poznamka?: ≤ 4 000,
   pr?: https, zmeneno?: YYYY-MM-DD[Thh:mm…]}` — stavy `open`/`done`/`dropped` (zavřený z karty Jira zmizí); migrace `008_tickets_tabs.sql`.
-- **post** (příspěvek na sociální síť, karta Příspěvky) `{stav: navrh|ceka|naplanovano|zverejneno, sit?: ≤ 30, text?: ≤ 5 000,
+- **post** (příspěvek na sociální síť, karta Příspěvky) `{stav: navrh|ceka|naplanovano|zverejneno, sit?: ≤ 30, autor?: ≤ 60, video?: https, text?: ≤ 5 000,
   obrazky?: [{popis, asset}] ≤ 6, cas?: HH:MM, odkaz?: https, schvaleni?: klíč rozhodnutí, cisla?: [{label, value, note?}] ≤ 6,
   zmereno?: YYYY-MM-DD[Thh:mm…], poznamka?: ≤ 1 000}` + `due` = den — stavy `open`/`done`/`dropped`; do Teď ani do
-  upozornění nejde (schválení je rozhodnutí `schvaleni`); v prvním načtení text zkrácený na 600 znaků (`_textCut`);
+  upozornění nejde (schválení je rozhodnutí `schvaleni`); v prvním načtení text zkrácený na 600 znaků (`_textCut`), obrázky s rozměry (`_w`, `_h`);
   migrace `034_posts.sql` (18. 12. 2026).
 - **idea** `{skore?: 1–10, pracnost?: "S"|"S–M"|"M"|"L"… (≤ 12 znaků), prinos?: věta ≤ 300, oddily?: [{nadpis ≤ 80, text ≤ 6 000}] ≤ 12,
   cisla?: [{label, value, note?}] ≤ 8, metrika?: {label, ted, cil}, obrazky?: [{popis, asset}] ≤ 6, stav_poznamka?, souvisi?, volby?: {udelat?, pozdeji?, nedelat?} (popisky tlačítek, 1–24 znaků), stitek?: 1–24 znaků}` —
@@ -140,7 +140,7 @@ denní přírůstky (přírůstek dne = hodnota dne − hodnota předchozího dn
   panelu otevře klepnutí na název projektu / jinam do jeho řádku (výchozí `ted` / `zpravy`); server přijme jen známou
   kartu, neznámou uloženou hodnotu při čtení zahodí. Bez migrace (klíče JSON).
 - `settings.sound`, `sound_type`, `sound_hash` (migrace `035`) — majitelův vlastní zvuk nové zprávy (≤ 1 MB), `null` = výchozí
-  tóny; `docs/upozorneni.md`.
+  tóny; `ask_tone`, `ask_sound*` (migrace `036`) — totéž pro to, co čeká na něj; `docs/upozorneni.md`.
 - `settings.session_epoch` — „odhlásit všude“ ho zvýší; cookie nese epochu, server ji porovnává.
 - `settings.totp_secret`, `totp_pending`, `totp_on_at`, `totp_last_step` a tabulka `second_factor_codes (code_hash,
   used_at)` (migrace `030`) — druhý faktor při přihlášení: zašifrované tajemství aplikace, poslední přijatý krok,
@@ -182,7 +182,8 @@ dává `/media/item/<id>/<n>?w=96`), u termínů a úkolů `co`/`proc`/`kroky` a
 ## `settings.claude_usage` (migrace `010`)
 
 Jeden poslední stav spotřeby Claude pro celý Kokpit: `{five_hour: {used_pct, resets_at} | null, week: … | null,
-account, source, measured_at, received_at, accounts: [otisky]}` (≤ 4 kB). `account`/`accounts` jsou krátké neutrální
+account, source, measured_at, received_at, accounts: [otisky], limits?, others?}` (≤ 16 kB od migrace `038`; `others` =
+spotřeba Codexu / Antigravity, jeden údaj na nástroj se svým časem, drží se 24 h). `account`/`accounts` jsou krátké neutrální
 otisky účtu (sha256 id účtu, 8 znaků), nikdy e-mail ani token. Zapisuje `POST /api/v1/usage`, čte `loadDashboard()`
 (stránka dostane místo otisku jen pořadové číslo účtu).
 
@@ -204,6 +205,11 @@ vyřídil majitel, ne Claude (blok „Od tvé poslední návštěvy“ ho mezi �
 ## `number_boards` (migrace `017`)
 
 Jeden řádek na projekt: `body` jsonb (přehled karty Čísla, ≤ 256 kB, jen součty), `updated_at`. Přepisuje se celý.
+
+## `number_analyses` (migrace `037`)
+
+Rozbor dne v kartě Čísla: klíč (`project_id`, `den`), `body` jsonb (`{den, nadpis, body, doporuceni?, cisla?}`, ≤ 16 kB),
+`updated_at`. Týž den se přepíše; starší než 60 dní maže každý zápis.
 
 ## `permit_requests` (migrace `022`, `023`, `033`)
 

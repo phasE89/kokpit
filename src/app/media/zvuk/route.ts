@@ -11,10 +11,10 @@ const deny = async () => {
   return new Response(t("Nenalezeno."), { status: 404, headers: { "Cache-Control": "no-store" } });
 };
 
-/** The owner's own sound of a new message, for the signed-in owner only (the page asks with ?v=<hash>). */
+/** A sound file of the owner's (a new message, or what waits on him), for him only; `?v=<hash>` says which. */
 export async function GET(req: Request) {
   if (!(await isMartin())) return deny();
-  const r = await soundFile(getSql());
+  const r = await soundFile(getSql(), new URL(req.url).searchParams.get("v") ?? "");
   if (!r) return deny();
   const etag = `"${r.hash}"`;
   const headers = {

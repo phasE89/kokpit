@@ -144,3 +144,28 @@ export function dailyView(d: BoardDaily): { days: { den: string; n: number; prev
     rady: d.rady.map((nazev, k) => ({ nazev, d7: sum(k, L - 7, L), pred: L >= 14 ? sum(k, L - 14, L - 7) : null })),
   };
 }
+
+/**
+ * "Rozbor dne" (21. 12. 2026, the owner to the social-media session: "klidně ve stránce Čísla dělej i nějaký zajímavý
+ * analýzy jednou denně"): a short written analysis a day on top of the Čísla tab — a headline, 1–6 points, one
+ * recommendation, up to 6 figures. One per day per project (PUT /api/v1/rozbor, migration 037; the same day again
+ * replaces it), the last 14 are shown. Text, so the same rule as the board: never names of people or contacts.
+ */
+export type Analysis = { den: string; nadpis: string; body: string[]; doporuceni?: string; cisla?: { label: string; value: string; note?: string }[] };
+export const ANALYSES_SHOWN = 14;
+
+export function validateAnalysis(raw: unknown, now = Date.now()): Analysis {
+  const o = obj(raw, "rozbor", ["den", "nadpis", "body", "doporuceni", "cisla"]);
+  const den = day(o.den, "den");
+  if (!dayAfter(den)) throw bad("invalid_board", t("{path}: den YYYY-MM-DD", { path: "den" }));
+  // a day of the future: at most tomorrow (another time zone), never later
+  if (den > new Date(now + 36 * 3600_000).toISOString().slice(0, 10)) throw bad("invalid_board", t("den: nejvýš zítřek"));
+  const body = list(o.body ?? [], "body", 6, (x, q) => str(x, q, 400));
+  const a: Analysis = { den, nadpis: str(o.nadpis, "nadpis", 160), body };
+  if (o.doporuceni !== undefined) a.doporuceni = str(o.doporuceni, "doporuceni", 400);
+  if (o.cisla !== undefined) a.cisla = list(o.cisla, "cisla", 6, (x, q) => {
+    const c = obj(x, q, ["label", "value", "note"]);
+    return { label: str(c.label, `${q}.label`, 40), value: str(c.value, `${q}.value`, 24), ...(c.note !== undefined ? { note: str(c.note, `${q}.note`, 60) } : {}) };
+  });
+  return a;
+}

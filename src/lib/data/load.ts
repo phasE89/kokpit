@@ -17,6 +17,7 @@ import { t } from "../i18n.ts";
 import { toClaudeUsage } from "../usage.ts";
 import { loadVisit } from "./visit.ts";
 import { saveUsage } from "./usage.ts";
+import { isAskTone } from "../sound.ts";
 import { liveBeats, liveUsage } from "../quiet.ts";
 
 /** How many days of history the charts get when Čísla opens. */
@@ -53,6 +54,19 @@ function stripDetail(i: Item): Item {
   const nextPlan = days.filter((x) => byDay.get(x)?.[1]).slice(0, Math.max(0, 12 - lastActual.length)).slice(0, 4);
   const spark = [...lastActual, ...nextPlan].map((x) => byDay.get(x) as [number, number]);
   return { ...i, body: { ...rest, _detail: true, ...(spark.length ? { _spark: spark } : {}) } };
+}
+
+/** Pixel size of the pictures of posts (`_w`, `_h`), so the feed of the Příspěvky card keeps their shape. */
+async function postImageSizes(sql: Sql, items: Item[]): Promise<void> {
+  const pics = (i: Item) => (i.kind === "post" && Array.isArray(i.body.obrazky) ? (i.body.obrazky as Record<string, unknown>[]) : []);
+  const ids = [...new Set(items.flatMap((i) => pics(i).map((o) => o?.asset)).filter((a): a is string => typeof a === "string" && /^[0-9a-f-]{36}$/.test(a)))];
+  if (!ids.length) return;
+  const dims = new Map((await sql`select id::text as id, width, height from assets where id::text in ${sql(ids)} and width is not null`)
+    .map((a) => [String(a.id), [Number(a.width), Number(a.height)]] as const));
+  for (const i of items) {
+    if (!pics(i).length) continue;
+    i.body = { ...i.body, obrazky: pics(i).map((o) => { const d = typeof o?.asset === "string" ? dims.get(o.asset) : undefined; return d ? { ...o, _w: d[0], _h: d[1] } : o; }) };
+  }
 }
 
 /** The light version of an item for the first load (see the module comment). */
@@ -200,7 +214,7 @@ export async function loadDashboard(sql: Sql): Promise<Dashboard> {
           from metric_points) p
         where day > current_date - ${FIRST_DAYS}::int or day = before
         order by project_id, key, area, day`,
-    sql`select claude_usage, limit_warn, remote_permits, push_messages, sound_hash from settings where id = 1`,
+    sql`select claude_usage, limit_warn, remote_permits, push_messages, sound_hash, ask_tone, ask_sound_hash from settings where id = 1`,
     loadOverviewFeed(sql),
     loadVisit(sql),
   ]);
@@ -212,11 +226,15 @@ export async function loadDashboard(sql: Sql): Promise<Dashboard> {
     byProject.set(pd.project.id, pd);
     list.push(pd);
   }
-  for (const r of items) byProject.get(String(r.project_id))?.items.push(lightItem(toItem(r)));
+  const all = items.map((r) => ({ projectId: String(r.project_id), item: lightItem(toItem(r)) }));
+  await postImageSizes(sql, all.map((x) => x.item));
+  for (const x of all) byProject.get(x.projectId)?.items.push(x.item);
   for (const r of metrics) byProject.get(String(r.project_id))?.metrics.push(toMetric(r));
   series(points, byProject);
   await liveInto(sql, list);
-  return { now, today: pragueDay(now), projects: list, usage: toClaudeUsage(settings[0]?.claude_usage), limitWarn: !!settings[0]?.limit_warn, pushMessages: settings[0]?.push_messages !== false, remotePermits: settings[0]?.remote_permits !== false, soundHash: (settings[0]?.sound_hash as string | null) ?? null, overview, visit };
+  return { now, today: pragueDay(now), projects: list, usage: toClaudeUsage(settings[0]?.claude_usage), limitWarn: !!settings[0]?.limit_warn, pushMessages: settings[0]?.push_messages !== false, remotePermits: settings[0]?.remote_permits !== false, soundHash: (settings[0]?.sound_hash as string | null) ?? null,
+    askSound: { tone: isAskTone(settings[0]?.ask_tone) ? settings[0].ask_tone : "zvonek", hash: (settings[0]?.ask_sound_hash as string | null) ?? null },
+    overview, visit };
 }
 
 /** Full body of one item (decision details, full note). */

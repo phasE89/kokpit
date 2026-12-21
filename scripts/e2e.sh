@@ -18,6 +18,8 @@ eval "$(node -e 'const k=require("web-push").generateVAPIDKeys();console.log(`ex
 export KOKPIT_PUSH_ALLOW_LOCAL=1
 # quiet polls as on Vercel (src/lib/quiet.ts), here with the in-memory cache of the one server process
 export KOKPIT_QUIET=1
+# … and the visible page's polls rest while nothing was written (src/lib/newsGate.ts), as on Vercel
+export KOKPIT_PAGE_QUIET=1
 export KOKPIT_SESSION_SECRET="e2e-secret-$(openssl rand -hex 24)"
 export E2E_BASE="http://localhost:$PORT"
 OLD=$(ss -ltnp 2>/dev/null | grep ":$PORT " | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2 || true)

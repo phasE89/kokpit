@@ -393,13 +393,20 @@ E2E `e2e/verze.spec.ts` podvrhne `/verze` v prohlížeči (`page.route`) a vidit
 
 ## Karta Příspěvky (18. 12. 2026, majitel: „tab FB, kde budou všechny plánovaný příspěvky a čísla“)
 
-- Obecná karta pro kteroukoli síť (`kind: post`, `src/lib/posts.ts`, `Prispevky.tsx`). Skupiny Čeká na tvé schválení ·
-  Naplánované (nejbližší nahoře) · Zveřejněné (nejnovější nahoře), na počítači od 1100 px karty po dvou. Karta
-  příspěvku: náhled prvního obrázku (84 px, na mobilu 64; bez obrázku megafon), síť, kdy („zítra 12:00“), stav slovem
-  (čeká amber, zveřejněný zelený), název, první tři řádky textu, u zveřejněného až čtyři čísla. Čekající má vlevo
-  amber proužek a tlačítko „Schválit…“ (otevře rozhodnutí relace `schvaleni`); prošlý čas bez zveřejnění červený
-  proužek a štítek „čas už prošel“. Zveřejněný má „Otevřít příspěvek“ (nová karta). Klepnutí = detail: celý text,
-  obrázky, čísla a kdy změřena.
+- Obecná karta pro kteroukoli síť (`kind: post`, `src/lib/posts.ts`, `Prispevky.tsx`). Od 21. 12. 2026 po dnech
+  (`postDays`): Čas už prošel · Dnes · Zítra · každý další den („Středa 24. 12.“) · Bez data, nakonec Zveřejněné
+  (nejnovější nahoře); čekající na schválení stojí na svém dni. Nahoře filtr Vše · Naplánované · Dnes (i prošlé) ·
+  Zítra · Později · Zveřejněné s počty, volba zůstane v zařízení (`localStorage` `kokpit-prispevky`). Jeden sloupec
+  uprostřed, nejvýš 590 px; každá mřížka uvnitř má sloupec `minmax(0, 1fr)`, aby dlouhý text nic neroztáhl. Pod každým
+  příspěvkem „Napiš komentář relaci…“: odejde jako zpráva relaci se `souvisi` = klíč příspěvku, dál se to řeší ve Zprávách. Od 20. 12. 2026 jako feed
+  Facebooku („ať to vypadá přesně jak na FB“): bílá karta v barvách a písmu Facebooku v každém vzhledu — kulaté logo
+  projektu, jméno (`autor`, jinak jméno projektu; „Tvůj profil“, má-li titulek „tvůj profil“), „kdy · síť · 🌐“,
+  „•••“ (= detail s historií); text na tři řádky a „… Zobrazit víc“ (zkrácený se dočte), adresy a #hashtagy modře;
+  obrázky od kraje ke kraji — jeden ve svém tvaru (4 : 5 až 1,91 : 1), 2 vedle sebe, 3 jako velký + dva, 4 jako 2 × 2,
+  5–6 jako 2 + 3 s „+N“, klepnutí zvětší; `video` = první obrázek s tlačítkem přehrát, otevře odkaz; dole palec,
+  komentář, sdílení s čísly (`cisla` podle popisku), zbytek čísel menším řádkem. Kokpitova část nad kartou, malá:
+  stav, titulek relace, poznámka, „Schválit…“ (rozhodnutí `schvaleni`), „Otevřít příspěvek“. Čekající má amber
+  obrys, prošlý čas bez zveřejnění červený a štítek „čas už prošel“.
 - Počet na záložce = kolik čeká na schválení. Sledující a dosah v čase jsou v Číslech; karta na ně odkazuje dole.
 
 ## Zprávy k položce a sbalitelný levý panel (2. 12. 2026, zakladatel přes relaci jiného projektu)
@@ -446,6 +453,18 @@ E2E `e2e/verze.spec.ts` podvrhne `/verze` v prohlížeči (`page.route`) a vidit
   přepnutí účtu; dlouhý e-mail se zkrátí „…“ a panel 264 px nikdy nepřeteče. Údaj starší než 20 minut zešedne
   a dostane „před 35 min“ (za e-mailem, ten se zkracuje první); okno, které se mezitím obnovilo, ukáže „–“ místo starého
   procenta. Když žádný údaj není, není tam nic. Sbalený ukazatel zůstává takhle malý — víc se do něj nedává.
+  **Více nástrojů = prostá tabulka** (21. 12. 2026): přijde-li i spotřeba Codexu nebo Antigravity (`others`),
+  ukazatel je tabulka se sloupci „5 h“ a „týden“ nadepsanými jednou („Využito“ a šipka vlevo nahoře) a řádkem 22 px
+  na nástroj: Claude, Codex, Gemini (= Antigravity, jen jeho vlastní skupina modelů). Jen čísla 13 px tabulkovými
+  číslicemi, od 80 % amber, od 95 % červeně; okno, které nástroj nemá, „–“; při 100 % pod číslem čas obnovení
+  („20:09“, „čt 18:39“). E-mail, časy obnovení a stáří údaje jsou v bublině a v podrobnostech; starý údaj zešedne
+  jen u svého nástroje. Majitel dvě bohatší verze odmítl (nejdřív jméno nad pruhy na okno — „není kompaktní“; pak
+  tabulka s pruhy, podřádky skupin Antigravity a e-mailem — „hrozně nepřehledný, proč tam je víckrát Claude, stačí
+  jen Gemini“). Claude/GPT počítané v Antigravity se neukazují nikde. Sbalený proužek: jedna malá čára na řádek
+  (nejvyšší okno). Noční stůl: tabulka místo ciferníků, patkovým písmem. Tabulka (vzhled): ve stavovém řádku jména
+  a procenta. Bez dalších nástrojů zůstává vše jako dřív. V podrobnostech je pod Claude oddíl na nástroj: „Codex
+  Pro Lite“ s řádkem na okno a „↻ 1× obnovení limitu zdarma k dispozici“, „Gemini“ s 5hodinovým a týdenním limitem,
+  každý se svým „Změřeno před …“.
   **Podrobnosti** (klepnutí, klik, Enter; stránka spotřeby na claude.ai v malém): nadpis „Spotřeba Claude“, řádek na
   limit — „5 h“, „Týden · všechny modely“, pak limity po modelech „Týden · Fable“ (z `limits`; limit všech modelů, který
   jen opakuje horní údaj, se nevypisuje) — vlevo jméno (dlouhé se zkrátí „…“), vpravo procento / „vyčerpáno“ v tónu,

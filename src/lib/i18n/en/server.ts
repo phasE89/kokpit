@@ -83,6 +83,7 @@ export const SERVER: Record<string, string> = {
   "Projekt má nejvýš {max} obrázků — nepoužívané se mažou samy po dni, nebo stáhni staré položky.": "A project can have at most {max} images — unused ones are deleted on their own after a day, or withdraw old items.",
   "Zvuk může mít nejvýš 1 MB.": "A sound can have at most 1 MB.",
   "Zvuk jen jako WAV, MP3 nebo OGG.": "A sound only as WAV, MP3 or OGG.",
+  "Takový zvuk tu není.": "There is no such sound.",
   "Vyber soubor se zvukem.": "Choose a sound file.",
   "Obrázky projektu by měly víc než {max} MB.": "The project's images would take more than {max} MB.",
   "Obrázky všech projektů by měly víc než {max} MB.": "The images of all projects would take more than {max} MB.",

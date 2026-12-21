@@ -59,7 +59,8 @@ class ClientTest(unittest.TestCase):
         os.makedirs(kokpit.CLAUDE_HOME)
         kokpit.USAGE_URL = "http://127.0.0.1:9/api/oauth/usage"
         # the tests below were written against the Czech output, which must stay as it is; language tests change it
-        env = mock.patch.dict(os.environ, {"KOKPIT_LANG": "cs"})
+        # … and never this computer's Codex or Antigravity (they are asked only where a test fakes them)
+        env = mock.patch.dict(os.environ, {"KOKPIT_LANG": "cs", "KOKPIT_CODEX_USAGE": "0", "KOKPIT_AGY_USAGE": "0"})
         env.start()
         self.addCleanup(env.stop)
         kokpit.LANG = None
@@ -756,6 +757,106 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(["limits" in b for b in sent], [True, False])
         self.assertNotIn("limits", got)
 
+    def test_codex_figure_takes_only_numbers_and_the_plan(self):
+        now = 1_798_000_000
+        res = {"rateLimits": {"primary": {"usedPercent": 2, "windowDurationMins": 10080, "resetsAt": now + 6 * 86400},
+                              "secondary": {"usedPercent": 97.26, "windowDurationMins": 300, "resetsAt": now + 3600},
+                              "planType": "prolite", "credits": {"balance": "0"}},
+               "rateLimitResetCredits": {"availableCount": 1, "credits": [{"id": "x"}]}, "accountId": "b43c3f86-secret"}
+        fig = kokpit.codex_figure(res, now)
+        self.assertEqual(fig, {"tool": "codex", "plan": "prolite", "windows": [
+            {"minutes": 10080, "used_pct": 2.0, "resets_at": kokpit._utc(now + 6 * 86400)},
+            {"minutes": 300, "used_pct": 97.3, "resets_at": kokpit._utc(now + 3600)}], "resets_free": 1, "measured_at": kokpit._utc(now)})
+        self.assertNotIn("b43c3f86", json.dumps(fig))
+        # junk: no window → nothing; a bad plan, a reset far away and a bool percent are left out
+        self.assertIsNone(kokpit.codex_figure({"rateLimits": {"primary": None}}, now))
+        self.assertIsNone(kokpit.codex_figure(None, now))
+        odd = kokpit.codex_figure({"rateLimits": {"primary": {"usedPercent": 5, "windowDurationMins": True, "resetsAt": now + 90 * 86400},
+                                                  "secondary": {"usedPercent": True}, "planType": "<b>x</b>"}}, now)
+        self.assertEqual(odd["windows"], [{"minutes": None, "used_pct": 5.0, "resets_at": None}])
+        self.assertIsNone(odd["plan"])
+        self.assertNotIn("resets_free", odd)
+
+    def test_codex_asked_at_most_every_five_minutes_and_rides_with_claude(self):
+        calls = []
+        res = {"rateLimits": {"primary": {"usedPercent": 2, "windowDurationMins": 10080, "resetsAt": None}, "planType": "plus"}}
+        with mock.patch.object(kokpit, "codex_rate_limits", lambda timeout=20: calls.append(1) or res), \
+                mock.patch.object(kokpit, "agy_usage", lambda timeout=30: None):
+            st = {}
+            now = time.time()
+            self.assertEqual(kokpit.other_usage(st, now)[0]["tool"], "codex")
+            self.assertEqual(len(kokpit.other_usage(st, now + 60)), 1)
+            self.assertEqual(len(calls), 1)
+            # say / done never start Codex, they reuse the last figure
+            kokpit.other_usage(st, now + 400, measure=False)
+            self.assertEqual(len(calls), 1)
+            kokpit.other_usage(st, now + 400)
+            self.assertEqual(len(calls), 2)
+            # a figure older than an hour is not sent
+            self.assertEqual(kokpit.other_usage(st, now + 400 + 3700, measure=False), [])
+        sent = []
+        fig = {"five_hour": {"used_pct": 1, "resets_at": None}, "week": None, "account": None, "measured_at": kokpit._utc(time.time()), "source": "usage"}
+
+        def old_kokpit(cfg, m, p, body=None, timeout=30):
+            sent.append(body)
+            if "others" in body:
+                raise kokpit.KokpitError(400, "invalid_usage", "x", [{"path": "others"}])
+            return {"stored": True}
+        with mock.patch.object(kokpit, "codex_rate_limits", lambda timeout=20: res), mock.patch.object(kokpit, "agy_usage", lambda timeout=30: None), \
+                mock.patch.object(kokpit, "measure_usage", lambda st, now=None: fig), \
+                mock.patch.object(kokpit, "api", old_kokpit):
+            kokpit.usage_tick(("https://x.cz", "kk_x"), force=True)
+        # an older Kokpit refuses `others`: Claude's figure still goes (with its per-model limits, when it has them)
+        self.assertEqual(["others" in b for b in sent], [True, False])
+
+    def test_agy_figure_groups_and_used_share(self):
+        now = 1_798_000_000
+        d = {"status": "SUCCESS", "response": "x", "command": {"name": "usage", "data": {"description": "x", "groups": [
+            {"name": "Gemini Models", "description": "Models within this group: …", "buckets": [
+                {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.39, "reset_time": kokpit._utc(now + 5 * 86400)},
+                {"id": "gemini-5h", "window": "5h", "remaining_fraction": 1, "reset_time": kokpit._utc(now + 3600)}]},
+            {"name": "Claude and GPT models", "buckets": [
+                {"id": "3p-weekly", "window": "weekly", "remaining_fraction": 0, "reset_time": None},
+                {"id": "3p-5h", "window": "5h", "remaining_fraction": True}]}]}}}
+        fig = kokpit.agy_figure(d, now)
+        self.assertEqual(fig, {"tool": "antigravity", "plan": None, "measured_at": kokpit._utc(now), "windows": [
+            {"minutes": 10080, "used_pct": 61.0, "resets_at": kokpit._utc(now + 5 * 86400), "group": "Gemini"},
+            {"minutes": 300, "used_pct": 0.0, "resets_at": kokpit._utc(now + 3600), "group": "Gemini"},
+            {"minutes": 10080, "used_pct": 100.0, "resets_at": None, "group": "Claude/GPT"}]})
+        self.assertIsNone(kokpit.agy_figure({"command": {"data": {"groups": []}}}, now))
+        self.assertIsNone(kokpit.agy_figure(None, now))
+        with mock.patch.dict(os.environ, {"KOKPIT_AGY_USAGE": "0"}):
+            self.assertIsNone(kokpit.agy_usage())
+
+    def test_no_claude_here_still_sends_the_other_tools(self):
+        sent = []
+        agy = {"command": {"data": {"groups": [{"name": "Gemini Models", "buckets": [{"window": "5h", "remaining_fraction": 0.9}]}]}}}
+
+        def fake_api(cfg, m, p, body=None, timeout=30):
+            sent.append(body)
+            return {"stored": True}
+
+        def no_claude(st, now=None):
+            raise kokpit.UsageUnavailable("Claude Code tu není přihlášený")
+        with mock.patch.object(kokpit, "measure_usage", no_claude), mock.patch.object(kokpit, "codex_rate_limits", lambda timeout=20: None), \
+                mock.patch.object(kokpit, "agy_usage", lambda timeout=30: agy), mock.patch.object(kokpit, "api", fake_api):
+            fig, _ = kokpit.usage_tick(("https://x.cz", "kk_x"), force=True)
+        self.assertEqual(list(sent[0]), ["measured_at", "others"])
+        self.assertEqual(sent[0]["others"][0]["tool"], "antigravity")
+        self.assertIn("Gemini 5 h: 10 %", kokpit.usage_line(fig))
+        # nothing anywhere (and no recent figure of the tools): the Claude reason is raised as before
+        os.remove(kokpit._usage_state_path())
+        with mock.patch.object(kokpit, "measure_usage", no_claude), mock.patch.object(kokpit, "codex_rate_limits", lambda timeout=20: None), \
+                mock.patch.object(kokpit, "agy_usage", lambda timeout=30: None), mock.patch.object(kokpit, "api", fake_api):
+            with self.assertRaises(kokpit.UsageUnavailable):
+                kokpit.usage_tick(("https://x.cz", "kk_x"), force=True)
+
+    def test_codex_off_or_missing_asks_nothing(self):
+        with mock.patch.object(kokpit.shutil, "which", lambda n: None):
+            self.assertIsNone(kokpit.codex_rate_limits())
+        with mock.patch.dict(os.environ, {"KOKPIT_CODEX_USAGE": "0"}), mock.patch.object(kokpit.shutil, "which", lambda n: "/bin/false"):
+            self.assertIsNone(kokpit.codex_rate_limits())
+
     def test_usage_redirect_refused(self):
         kokpit.USAGE_URL = f"http://127.0.0.1:{self.serve(Redirecting)}/api/oauth/usage"
         self.claude_login()
@@ -1161,7 +1262,19 @@ class ClientTest(unittest.TestCase):
             self.run_main(["-p", "p", "watch", "--images-dir", "/tmp/a"])
             self.run_main(["-p", "p", "watch", "--obrazky-slozka", "/tmp/a"])
         self.assertEqual(seen, ["/tmp/a", "/tmp/a"])
-        self.assertEqual(kokpit.CMD_ALIASES, {"progress": "prubeh"})
+        self.assertEqual(kokpit.CMD_ALIASES, {"progress": "prubeh", "analysis": "rozbor"})
+
+    def test_rozbor_puts_one_day_and_analysis_is_the_same(self):
+        self.config("p")
+        f = os.path.join(self.home, "rozbor.json")
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump({"den": "2026-12-21", "nadpis": "N", "body": ["a"]}, fh)
+        for cmd in ("rozbor", "analysis"):
+            sent = []
+            rc, out, _, _ = self.run_main(["-p", "p", cmd, f], lambda m, p, b: sent.append((m, p, b)) or {"stored": True, "den": "2026-12-21"})
+            self.assertEqual(rc, 0)
+            self.assertEqual(sent, [("PUT", "/rozbor", {"den": "2026-12-21", "nadpis": "N", "body": ["a"]})])
+            self.assertIn("2026-12-21", out)
 
     def test_every_text_has_english(self):
         import ast

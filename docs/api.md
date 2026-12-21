@@ -45,7 +45,7 @@ nesmí. Hlídá to i databáze (`docs/bezpecnost.md`).
 | `POST /items/{key}/set` | podmnožina `status, result, priority, due, title, sort, owner, area, grp` | `{item}` |
 | `POST /log` | `{title, result?, area?}` | 201 `{id}` |
 | `POST /heartbeat` | nepovinně `{agent}` — jméno agenta (`"Claude"`, `"Codex"`, …, `""` = neví) | `{heartbeat_at, setup}` — první heartbeat nového projektu spustí 30 minut prvního nastavení. `agent` se uloží očištěný (písmena, číslice, mezera a `.-_+`, nejvýš 24 znaků; jiná hodnota = `""`); bez klíče, bez těla nebo s neplatným JSON zůstane uložené jméno beze změny (starý klient) |
-| `POST /usage` | `{five_hour?, week?, limits?, account?, email?, measured_at, source?}` — limit `{used_pct, resets_at}`, `limits` `[{group, label, used_pct, resets_at, active}]` | `{stored, measured_at}` — spotřeba Claude (společná pro celý Kokpit, níž) |
+| `POST /usage` | `{five_hour?, week?, limits?, others?, account?, email?, measured_at, source?}` — limit `{used_pct, resets_at}`, `limits` `[{group, label, used_pct, resets_at, active}]` | `{stored, measured_at}` — spotřeba Claude (společná pro celý Kokpit, níž) |
 | `GET /usage` | — | `{usage: {five_hour, week, limits?, account, source, measured_at, received_at} \| null}` (bez `email` — ten jen na stránku majiteli) |
 | `PUT /metrics` | `{metrics?: [...], points?: [...], delete_missing?: bool}`; číslo `{key, area?, label, value, unit?, good?, grp?, sort?, cumulative?}` | `{metrics, points, removed}` |
 
@@ -178,6 +178,14 @@ nic. `label` je nedůvěryhodný text — stránka ho vypisuje jen jako text. St
 bez něj funguje dál (žádná migrace: celý údaj je JSON v `settings.claude_usage`). Jiná pole = 400 `invalid_usage`. Starší měření novější
 nepřepíše (`stored: false`) — posílat může víc hlídačů najednou. Nejde do auditu (chodí každých 5 minut).
 
+Volitelné `others` (21. 12. 2026) — spotřeba jiných nástrojů AI na témž počítači: nejvýš 3 položky, každý nástroj
+jednou, `{tool: codex | antigravity | gemini, plan: ^[A-Za-z0-9][A-Za-z0-9 _.+-]{0,23}$ | null, windows: 1–4 ×
+{minutes: 1–44640 | null, used_pct: 0–1000, resets_at: ISO | null (nejvýš 35 dní dopředu), group?: skupina modelů
+^[A-Za-z0-9][A-Za-z0-9 _.+/-]{0,23}$}, resets_free?: 0–99, measured_at}` (každý se
+svým časem měření). Jiné klíče nebo tvar = 400 `invalid_usage`. Údaj bez `others` poslední údaj nástroje nesmaže;
+ten zmizí, když nepřišel 24 h. `GET /usage` ho vrací taky (nic soukromého v něm není). Tělo smí mít jen `others` bez
+`five_hour` i `week` (počítač bez Claude Code): přidá se k uloženému údaji a část Claude zůstane, jak byla.
+
 ## Kdo to udělá — `model` (4. 12. 2026)
 
 Martin může u zprávy (Zprávy i vlákno u položky), u odpovědi na rozhodnutí, u **Udělat** návrhu a u úkolu pro Clauda
@@ -262,6 +270,14 @@ navstevnost?, pokryti?, domluvy?, rust?, stranky?}` — tvar a meze v `client/NA
 každému názvu. Co z toho panel kreslí, počítá `dailyView` (`src/lib/board.ts`): posledních 30 dní první řady s týmž
 dnem o týden dřív a u každé řady součet 7 dní proti 7 dnům předtím. Bez migrace — `body` je jsonb.
 
+
+## Rozbor dne — `PUT /rozbor` (21. 12. 2026)
+
+Krátký psaný rozbor nahoře v kartě Čísla, jeden za den (token projektu): `{den: YYYY-MM-DD (nejvýš zítřek), nadpis (1–160),
+body?: [0–6 textů ≤ 400], doporuceni? (≤ 400), cisla?: [≤ 6 {label ≤ 40, value ≤ 24, note? ≤ 60}]}` — `validateAnalysis`
+v `src/lib/board.ts`, neznámé pole = 400 `invalid_board`. Týž den znovu ho nahradí. Odpověď `{stored: true, den, updated_at}`.
+Ukládá se do `number_analyses` (migrace 037), drží se 60 dní, stránka ukazuje posledních 14 (nejnovější celý, starší
+sbalené). Nikdy jména lidí ani kontakty. Klient `kokpit.py rozbor SOUBOR.json` (anglicky `analysis`).
 
 ## Připojení projektu ze složky — `POST /api/connect` (7. 12. 2026)
 
