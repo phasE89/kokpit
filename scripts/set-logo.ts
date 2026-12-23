@@ -6,7 +6,8 @@
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
 import { loadEnv } from "./env.ts";
-import { processLogo } from "../src/lib/images.ts";
+import { logoColor, processLogo } from "../src/lib/images.ts";
+import { PROJECT_COLORS } from "../src/lib/projcolor.ts";
 
 loadEnv();
 const [slug, file] = process.argv.slice(2);
@@ -25,6 +26,8 @@ try {
   const logo = await processLogo(readFileSync(file));
   const r = await sql`update projects set logo = ${logo.data}, logo_type = ${logo.type}, logo_hash = ${logo.hash}, logo_by = 'owner' where slug = ${slug} returning id`;
   if (!r.length) throw new Error(`Projekt ${slug} neexistuje.`);
+  const c = await logoColor(logo.data); // a colour nobody chose follows the logo (src/lib/projcolor.ts)
+  if (c) await sql`update projects set color = ${c} where id = ${r[0].id} and upper(color) = any(${[...PROJECT_COLORS]}::text[])`;
   await sql`insert into audit_log (actor, project_id, action, detail) values ('martin', ${r[0].id}, 'project.logo', ${sql.json({ bytes: logo.data.length, type: logo.type, via: "script" } as never)})`;
   console.log(`logo ${slug}: ${logo.type}, ${(logo.data.length / 1024).toFixed(1)} kB, ${logo.hash}`);
 } catch (e) {

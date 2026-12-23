@@ -203,6 +203,7 @@ znovu = nic se nezmění. Pole: `kind`, `title` (1–300), `body` (podle druhu),
 | `ticket` | ticket z Jiry v kartě Jira | `jira` (klíč, např. `ABC-123`, povinný), `stav` (`rozdelane` \| `review` \| `moje` \| `volne`, povinný), `priorita` (text z Jiry ≤ 30: `Highest`/`High`/`Medium`/`Low`…), `odkaz` (jen `https://…`, ≤ 500), `poznamka` (≤ 4 000), `pr` (odkaz na PR, jen `https://…`), `zmeneno` (`YYYY-MM-DD`, smí být i s časem) — viz „Tickety z Jiry“ níž |
 | `log` | řádek Záznamu | — (jen `title`, případně `result`) |
 | `post` | příspěvek na sociální síť v kartě Příspěvky | viz „Příspěvky“ níž |
+| `thread`, `group`, `comment`, `lead` | zprávy stránce, skupiny, komentáře a poptávky sociálních sítí | viz „Sociální sítě“ níž |
 | `idea` | návrh do zásobníku projektu (karta Návrhy) | viz „3b. Návrhy“ |
 
 Majitel klepne na kteroukoli věc a otevře se její **detail** — tam patří všechno, co má vědět. V seznamu je jen
@@ -321,6 +322,43 @@ a upozornění neposílá: to dělá rozhodnutí. Sledující a dosah **v čase*
 
 Bez majitelovy volby karet se Příspěvky ukážou samy, jakmile projekt má příspěvek. Má-li projekt karty zvolené, přidej
 ji na majitelovo slovo: `$K tabs` (vypíše je) a znovu s přidaným `prispevky`.
+
+### Sociální sítě: zprávy, skupiny, komentáře, poptávky, růst
+
+Vedle Příspěvků má projekt sociálních sítí pět dalších karet. Čtyři plní relace položkami (`$K push`, stejně jako
+příspěvky), pátá se počítá sama. Každá karta je seznam a vedle něj otevřená věc (na telefonu seznam, klepnutím detail);
+pod otevřenou věcí může majitel napsat relaci zprávu (`souvisi` = klíč položky). Na záložce je číslo, kolik položek
+se změnilo od jeho poslední návštěvy karty.
+
+| karta | `kind` | `title` | `body` |
+|---|---|---|---|
+| Zprávy ze sítí (`fb`) | `thread` | kdo píše — **jen role** („Zákazník z firmy X“, „Soukromá osoba“), nikdy jméno ani kontakt | `stav`: `ceka` \| `odpovezeno` \| `uzavreno`; `sit`; `zpravy`: `[{kdo: "oni" \| "my", kdy, text}]` (≤ 80, nejstarší první); `odkaz`, `poznamka` |
+| Skupiny (`skupiny`) | `group` | název skupiny | `odkaz`, `zeme` (`cz`, `sk`, `at`…), `clenu`; `prispevky`: `[{kdy, text, stav: "plan" \| "vyslo" \| "smazano", odkaz?, reakce?, komentare?, poznamka?}]` (≤ 80); `poznamka` |
+| Komentáře (`komentare`) | `comment` | u čího příspěvku (stránka, svaz) | `kdy`, `text` (náš komentář), `odkaz`, `reakce`, `odpovedi` (počet), `odpoved` (text odpovědi), `poznamka` |
+| Poptávky (`poptavky`) | `lead` | co hledá, krátce: „Fotograf · svatba · červen · Brno“ | `stav`: `nove` \| `predano` \| `vyrizeno`; `u_nas` (true/false: už je u nás?), `kdy`, `skupina`, `text`, `odkaz`, `poznamka` |
+
+`kdy` je `YYYY-MM-DD` nebo s časem a zónou (`2026-12-22T14:02:00+01:00`). Jedna položka = jedna konverzace, jedna
+skupina, jeden komentář, jedna poptávka; změnu pošli celou položkou se stejným `key` (nová zpráva v konverzaci =
+celé `zpravy` znovu). V textech zpráv nesmí být jména, e-maily, telefony ani jiné kontakty: nahraď je rolí.
+
+```json
+{"key": "fb-msg-lesna", "kind": "thread", "title": "Zákazník z firmy X",
+ "body": {"stav": "ceka", "sit": "Facebook", "zpravy": [
+   {"kdo": "oni", "kdy": "2026-12-22T14:02:00+01:00", "text": "Máte otevřeno i v sobotu?"}]}}
+```
+
+Síť říká pole `sit` (`"Facebook"`, `"Instagram"`; bez něj se položka počítá jako Facebook) u příspěvků, konverzací a
+komentářů. Má-li projekt věci z obou sítí, karty dostanou přepínač Vše · Facebook · Instagram — další karty se
+nepřidávají.
+
+**Růst** (`rust`) nemá vlastní položky: sledující po dnech bere z čísla, jehož klíč nebo název obsahuje „sleduj“ nebo
+„follow“ (`$K metrics`, např. `fb.sledujici` s body po dnech; pro Instagram druhé číslo, např. `ig.sledujici` ve skupině
+`Instagram`), a výkon příspěvků z `cisla` zveřejněných příspěvků
+(dosah, reakce, komentáře, sdílení).
+
+Vyřízené věci uzavírej (`$K done KLÍČ`): uzavřená položka zůstane v kartě ještě 14 dní a pak zmizí; projekt smí mít
+nejvýš 300 neuzavřených položek. Karty se ukážou samy, jakmile pro ně projekt něco má (Růst s prvním příspěvkem);
+má-li projekt karty zvolené, přidej je na majitelovo slovo přes `$K tabs`.
 
 **Karty projektu** si majitel volí v Nastavení (Upravit projekt → Karty projektu); skrytá karta zmizí z lišty a její
 adresa vede na Teď. Bez jeho volby se Jira ukáže sama, jakmile projekt má otevřené tickety.

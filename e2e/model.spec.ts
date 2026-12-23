@@ -27,16 +27,20 @@ async function projectToken() {
   return token;
 }
 const menu = (page: Page) => page.locator(".ms-menu:popover-open");
-const chips = (scope: Locator) => ({ model: scope.getByRole("button", { name: /^Model:/ }), effort: scope.getByRole("button", { name: /^Effort:/ }) });
-/** Opens a chip's menu and picks (the menu closes on a pick). */
+/** One chip "Model" holds both (22. 12. 2026); `model` and `effort` are the same button, named "Model: X, effort: y". */
+const chips = (scope: Locator) => { const b = scope.getByRole("button", { name: /^Model:/ }); return { model: b, effort: b }; };
+/** Opens the chip's menu and picks a model ("Opus") or an effort ("high"); a pick applies and the menu stays, Esc closes it. */
 async function pick(page: Page, chip: Locator, name: string) {
   await chip.click();
   await expect(menu(page)).toBeVisible();
-  await menu(page).getByRole("menuitemradio", { name: new RegExp(`^${name}`) }).click();
+  const item = menu(page).getByRole("menuitemradio", { name: new RegExp(`^${name}`) });
+  await item.click();
+  await expect(item).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
 }
 
-test("zprávy: dva štítky vedle Odeslat ukazují, co platí; volba trvá (i Fable a max), jde s každou zprávou; žádná hláška", async ({ page, request }) => {
+test("zprávy: štítek Model vedle Odeslat ukazuje, co platí; volba trvá (i Fable a max), jde s každou zprávou; žádná hláška", async ({ page, request }) => {
   test.setTimeout(90_000);
   const token = await projectToken();
   const auth = { authorization: `Bearer ${token}` };
@@ -54,11 +58,11 @@ test("zprávy: dva štítky vedle Odeslat ukazují, co platí; volba trvá (i Fa
     await expect(page.locator("li.msg.me", { hasText: text })).toBeVisible();
   };
   // both always say what applies, Auto included
-  await expect(model).toHaveAccessibleName("Model: Auto");
+  await expect(model).toHaveAccessibleName(/^Model: Auto,/);
   await expect(model).toHaveText(/^Model$/); // at Auto the chip says its own name
-  await expect(effort).toHaveAccessibleName("Effort: auto");
-  await expect(effort).toHaveText(/^Effort$/);
-  for (const c of [model, effort]) {
+  await expect(effort).toHaveAccessibleName(/effort: auto$/);
+  await expect(compose.locator(".ms-btn")).toHaveCount(1); // one chip for both
+  for (const c of [model]) {
     await expect(c).toHaveAttribute("aria-haspopup", "menu");
     const b = (await c.boundingBox())!;
     expect(b.height).toBeGreaterThanOrEqual(44);
@@ -67,7 +71,7 @@ test("zprávy: dva štítky vedle Odeslat ukazují, co platí; volba trvá (i Fa
 
   // model menu: four items with short hints, the "i" sentence, no one-off wording; sheet on a phone, popover above on a computer
   await model.click();
-  const items = menu(page).getByRole("menuitemradio");
+  const items = menu(page).locator(".ms-item");
   await expect(items).toHaveCount(4);
   await expect(items.first()).toHaveAttribute("aria-checked", "true");
   await expect(menu(page)).toContainText("Nejtěžší věci");
@@ -80,19 +84,24 @@ test("zprávy: dva štítky vedle Odeslat ukazují, co platí; volba trvá (i Fa
   const mb = (await menu(page).boundingBox())!;
   if (vp.width <= 640) expect(Math.round(mb.y + mb.height)).toBeGreaterThanOrEqual(vp.height - 1);
   else expect(mb.y + mb.height).toBeLessThanOrEqual((await model.boundingBox())!.y);
-  await page.keyboard.press("Escape");
+  // effort in the same menu: Claude Code's six words, English, nothing else
+  await expect(menu(page).locator(".ms-efforts [role=menuitemradio] b")).toHaveText(["auto", "low", "medium", "high", "xhigh", "max"]);
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/model-menu-${process.env.E2E_LOOK ?? "klasicky"}-${vp.width <= 640 ? "telefon" : "pocitac"}.png` });
+  // both set in one visit: a pick applies and the menu stays; "Hotovo" on the phone's sheet (Esc elsewhere) closes it
+  await menu(page).getByRole("menuitemradio", { name: /^Sonnet/ }).click();
+  await menu(page).getByRole("menuitemradio", { name: /^low/ }).click();
+  await expect(menu(page)).toBeVisible();
+  await expect(model).toHaveAccessibleName("Model: Sonnet, effort: low");
+  await expect(model).toContainText("Sonnet");
+  await expect(model).toContainText("low");
+  if (vp.width <= 640) await menu(page).getByRole("button", { name: "Hotovo" }).click(); else await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
-  // effort menu: Claude Code's six words, English, nothing else
-  await effort.click();
-  await expect(menu(page)).toHaveAccessibleName("Effort");
-  await expect(menu(page).locator("[role=menuitemradio] .ms-txt b")).toHaveText(["auto", "low", "medium", "high", "xhigh", "max"]);
-  await page.keyboard.press("Escape");
 
   // Fable + max: lasting — stored on the server, sent with every message, still there after sending and reloading
   await pick(page, model, "Fable");
   await pick(page, effort, "max");
-  await expect(model).toHaveAccessibleName("Model: Fable");
-  await expect(effort).toHaveAccessibleName("Effort: max");
+  await expect(model).toHaveAccessibleName(/^Model: Fable,/);
+  await expect(effort).toHaveAccessibleName(/effort: max$/);
   await expect.poll(async () => { const s = await settings(); return `${s.model},${s.effort}`; }).toBe("fable,max");
   // 390 px: both chips and Odeslat on one row, nothing pushed out
   const odeslat = compose.getByRole("button", { name: "Odeslat" });
@@ -102,13 +111,13 @@ test("zprávy: dva štítky vedle Odeslat ukazují, co platí; volba trvá (i Fa
   expect(Math.abs(ebx.y - sbx.y)).toBeLessThan(4);
   await send("Tohle je těžké.");
   await send("A ještě tohle.");
-  await expect(model).toHaveAccessibleName("Model: Fable");
-  await expect(effort).toHaveAccessibleName("Effort: max");
+  await expect(model).toHaveAccessibleName(/^Model: Fable,/);
+  await expect(effort).toHaveAccessibleName(/effort: max$/);
   await expect(page.locator("li.msg.me", { hasText: "A ještě tohle." }).locator(".ms-tag")).toContainText(/Fable.*max/);
   await expect(page.getByText(/Odesláno · Claude|Claude ji uvidí/)).toHaveCount(0);
   await expect.poll(async () => (await pendingMsgs()).filter((p) => p.model === "fable" && p.effort === "max").length).toBe(2);
   await page.reload();
-  await expect(model).toHaveAccessibleName("Model: Fable");
+  await expect(model).toHaveAccessibleName(/^Model: Fable,/);
 
   // keyboard: Enter opens with focus on the checked item, arrows move, Enter picks, focus back on the chip
   await model.focus();
@@ -120,17 +129,18 @@ test("zprávy: dva štítky vedle Odeslat ukazují, co platí; volba trvá (i Fa
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
+  await expect(menu(page).getByRole("menuitemradio", { name: /^Opus/ })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
   await expect(menu(page)).toHaveCount(0);
   await expect(model).toBeFocused();
-  await expect(model).toHaveAccessibleName("Model: Opus");
+  await expect(model).toHaveAccessibleName(/^Model: Opus,/);
 
   // back to Auto · auto: messages carry nothing
   await pick(page, model, "Auto");
   await pick(page, effort, "auto");
   await expect(model).toHaveText(/^Model$/);
-  await expect(effort).toHaveText(/^Effort$/);
-  await expect(model).toHaveAccessibleName("Model: Auto");
-  await expect(effort).toHaveAccessibleName("Effort: auto");
+  await expect(model).toHaveAccessibleName(/^Model: Auto,/);
+  await expect(effort).toHaveAccessibleName(/effort: auto$/);
   await send("Jen tak.");
   await expect(page.locator("li.msg.me", { hasText: "Jen tak." }).locator(".ms-tag")).toHaveCount(0);
   await expect.poll(async () => (await pendingMsgs()).find((p) => p.text === "Jen tak.")).toBeTruthy();
@@ -144,7 +154,7 @@ test("jiné zařízení: změna se do pár vteřin ukáže i na druhém; v levé
   await login(page);
   await page.goto("/p/vyletnik/zpravy");
   const here = chips(page.locator("form.msg-compose"));
-  await expect(here.model).toHaveAccessibleName("Model: Auto");
+  await expect(here.model).toHaveAccessibleName(/^Model: Auto,/);
   // the other device
   const ctx2 = await browser.newContext({ viewport: page.viewportSize()!, locale: "cs-CZ", timezoneId: "Europe/Prague", storageState: await page.context().storageState() });
   const other = await ctx2.newPage();
@@ -153,18 +163,18 @@ test("jiné zařízení: změna se do pár vteřin ukáže i na druhém; v levé
   await pick(other, there.model, "Opus");
   await pick(other, there.effort, "high");
   // the first device catches up without a reload (a light question every 15 s while visible)
-  await expect(here.model).toHaveAccessibleName("Model: Opus", { timeout: 25_000 });
-  await expect(here.effort).toHaveAccessibleName("Effort: high");
+  await expect(here.model).toHaveAccessibleName(/^Model: Opus,/, { timeout: 25_000 });
+  await expect(here.effort).toHaveAccessibleName(/effort: high$/);
   // only next to the fields — not in the left panel or "Kam" (zakladatel 4. 12. 2026: "zbytečné")
   await expect(page.locator("aside.rail .ms-btn, dialog.sheet .ms-btn")).toHaveCount(0);
   await pick(page, here.effort, "xhigh");
-  await expect(there.effort).toHaveAccessibleName("Effort: xhigh", { timeout: 25_000 });
+  await expect(there.effort).toHaveAccessibleName(/effort: xhigh$/, { timeout: 25_000 });
   await pick(other, there.model, "Auto");
   await pick(other, there.effort, "auto");
   await ctx2.close();
 });
 
-test("telefon s klávesnicí: oba štítky zůstanou vidět vedle Odeslat", async ({ page }) => {
+test("telefon s klávesnicí: štítek Model zůstane vidět vedle Odeslat", async ({ page }) => {
   test.skip(!isPhone(page), "jen telefon");
   await login(page);
   await page.goto("/p/vyletnik/zpravy");
@@ -198,7 +208,7 @@ test("rozhodnutí, vlákno u položky a úkol pro Clauda nesou nastavení platn�
   await pick(page, chips(row).model, "Sonnet");
   await pick(page, chips(row).effort, "low");
   await expect(dlg).toBeVisible(); // the menu closed, the detail did not
-  await expect(chips(dlg.locator(".dp-thread form.msg-compose")).model).toHaveAccessibleName("Model: Sonnet");
+  await expect(chips(dlg.locator(".dp-thread form.msg-compose")).model).toHaveAccessibleName(/^Model: Sonnet,/);
   await dlg.getByRole("button", { name: "Jeden společný záznam" }).click();
   await expect(dlg.locator(".dp-answer .ms-tag")).toContainText(/Sonnet.*low/);
   await expect.poll(async () => { const p = (await pending()).find((x) => x.key === "dva-oddily"); return p && `${p.model},${p.effort}`; }).toBe("sonnet,low");
@@ -213,7 +223,7 @@ test("rozhodnutí, vlákno u položky a úkol pro Clauda nesou nastavení platn�
   await page.getByRole("tab", { name: /Claude/ }).click();
   const add = page.locator("form.add-todo");
   const t = chips(add);
-  await expect(t.model).toHaveAccessibleName("Model: Sonnet");
+  await expect(t.model).toHaveAccessibleName(/^Model: Sonnet,/);
   await pick(page, t.model, "Opus");
   await pick(page, t.effort, "high");
   expect((await add.locator("input").boundingBox())!.width).toBeGreaterThanOrEqual(150);

@@ -18,6 +18,9 @@ V Nastavení si vybereš ze čtyř vzhledů — nahoře výchozí Klubovna, ní�
 - **Rozhodnutí** — agent se zeptá, ty klepneš na volbu (nebo napíšeš vlastní); udělá jen to, co jsi vybral.
 - **Zprávy** — tichý kanál s agentem projektu, u každé věci vidíš, jak práce jde.
 - **Úkoly, plán, návrhy, termíny, dlaždice stavu, čísla s grafy, záznam** — u každého projektu karty, které si vybereš.
+- **Sociální sítě** — pro projekt, který se stará o stránku: příspěvky, zprávy od lidí, skupiny, komentáře, poptávky
+  a růst jako karty, na záložce počet nových, přepínač Facebook / Instagram.
+- **Diktování zprávy** — mikrofon u pole zprávy (rozpoznávání řeči přímo v prohlížeči, bez klíče).
 - **Kokpit je sám projektem.** Řekni Claudovi ve složce Kokpitu „udělej mi tmavě zelený vzhled“ nebo „schovej kartu
   Čísla“ — změní kód a nasadí. Kokpit roste tak, jak chceš ty.
 - Upozornění (web push), instalace jako aplikace (iPhone, Android, počítač), česky i anglicky.

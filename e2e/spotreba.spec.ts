@@ -44,6 +44,9 @@ const limits = () => [
   { group: "weekly", label: "Fable", used_pct: 9, resets_at: new Date(Date.now() + 3 * 86_400_000).toISOString(), active: true },
 ];
 
+/** The Night desk look draws the meter as dials (src/app/looks/stul.css); a few checks of bars and the note do not apply there. */
+const DIALS = process.env.E2E_LOOK === "stul";
+
 test("spotřeba Claude: v panelu dole (počítač) / v „Kam“ (telefon), barvy, obnovení, zastaralý údaj", async ({ page, request }) => {
   // the page first: a figure an earlier scenario left in the server's cache (quiet polls, src/lib/quiet.ts) is
   // written down by a page load — only then is the database's figure cleared
@@ -59,7 +62,7 @@ test("spotřeba Claude: v panelu dole (počítač) / v „Kam“ (telefon), barv
   await page.reload();
 
   if (!isPhone(page)) {
-    const rail = page.locator("aside.rail");
+    const rail = page.locator("aside.rail[aria-label=Navigace]");
     // the bottom of the panel: usage, Nastavení, Odhlásit — no Obnovit, no light/dark
     await expect(rail.getByRole("button", { name: /Obnovit/ })).toHaveCount(0);
     await expect(rail.getByRole("button", { name: /Vzhled/ })).toHaveCount(0);
@@ -100,7 +103,7 @@ test("spotřeba Claude: v panelu dole (počítač) / v „Kam“ (telefon), barv
     await expect(page.locator("html")).toHaveAttribute("data-rail", "sbaleny");
     const bar = u.locator(".usage-line[data-k=week] .usage-bar");
     const b = (await bar.boundingBox())!;
-    expect(b.height).toBeGreaterThan(b.width);
+    if (!DIALS) expect(b.height).toBeGreaterThan(b.width); // Night desk draws a round dial, not a bar
     await expect(u.locator(".usage-btn")).toHaveAttribute("title", /5hodinový limit: 42\s%/);
     // the detail opens beside the strip (the top layer: the strip does not clip it)
     await u.locator(".usage-btn").click();
@@ -137,7 +140,7 @@ test("spotřeba Claude: v panelu dole (počítač) / v „Kam“ (telefon), barv
     await page.locator(".topbar .switcher").click();
     await expect(page.locator("html[data-drawer]")).toHaveCount(1, { timeout: 1500 });
   }).toPass({ timeout: 15000 });
-  const u = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace] .usage") : page.locator("aside.rail .usage");
+  const u = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace] .usage") : page.locator("aside.rail[aria-label=Navigace] .usage");
   await expect(u).toHaveClass(/stale/);
   await expect(u.locator(".usage-note")).toHaveText(/před\s35\smin/);
   await db((sql) => sql`update settings set claude_usage = null where id = 1`);
@@ -154,7 +157,7 @@ test("spotřeba Claude: po přepnutí účtu e-mail místo „účet 2“, podro
   expect((await request.post("/api/v1/usage", { headers: auth, data: usage(minAgo(1), { account: "bbbb2222", email: EMAIL, limits: limits() }) })).status()).toBe(200);
   await page.goto("/?vyber=1");
   if (isPhone(page)) await page.locator(".topbar .switcher").click();
-  const rail = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace]") : page.locator("aside.rail");
+  const rail = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace]") : page.locator("aside.rail[aria-label=Navigace]");
   const u = rail.locator(".usage");
   // Fable's limit is only in the detail; a small arrow says the meter opens
   await expect(u.locator(".usage-btn")).not.toContainText("Fable");
@@ -162,11 +165,16 @@ test("spotřeba Claude: po přepnutí účtu e-mail místo „účet 2“, podro
   // the meter names the account by its e-mail, cut with … inside the panel; not twice, no "účet 2"
   await expect(u.locator(".usage-note")).toHaveText(EMAIL);
   await expect(page.getByText("účet 2")).toHaveCount(0);
-  await expect(page.getByText(EMAIL).filter({ visible: true })).toHaveCount(1);
-  const note = (await u.locator(".usage-note").boundingBox())!;
-  const rb = (await rail.boundingBox())!;
-  expect(note.x + note.width).toBeLessThanOrEqual(rb.x + rb.width);
-  expect(await u.locator(".usage-acct").evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  if (DIALS && !isPhone(page)) {
+    // Night desk on a computer: two dials and no note under them — the account is in the detail only
+    await expect(page.getByText(EMAIL).filter({ visible: true })).toHaveCount(0);
+  } else {
+    await expect(page.getByText(EMAIL).filter({ visible: true })).toHaveCount(1);
+    const note = (await u.locator(".usage-note").boundingBox())!;
+    const rb = (await rail.boundingBox())!;
+    expect(note.x + note.width).toBeLessThanOrEqual(rb.x + rb.width);
+    expect(await u.locator(".usage-acct").evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  }
   // still two lines in the collapsed meter
   await expect(u.locator(".usage-line")).toHaveCount(2);
 
@@ -213,7 +221,7 @@ test("spotřeba Codex a Antigravity: tři lišty Claude / Codex / Gemini za týd
   expect((await request.post("/api/v1/usage", { headers: { authorization: `Bearer ${token}` }, data: usage(minAgo(1), { email: EMAIL, others: [codex, agy] }) })).status()).toBe(200);
   await page.goto("/?vyber=1");
   if (isPhone(page)) await page.locator(".topbar .switcher").click();
-  const rail = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace]") : page.locator("aside.rail");
+  const rail = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace]") : page.locator("aside.rail[aria-label=Navigace]");
   const u = rail.locator(".usage");
   await expect(u).toHaveClass(/named/);
   // a bar per tool for its week; Antigravity is "Gemini", 5 h and its other group only in the detail
@@ -221,7 +229,7 @@ test("spotřeba Codex a Antigravity: tři lišty Claude / Codex / Gemini za týd
   await expect(u.locator(".usage-pct")).toHaveText([/83\s%/, /12\s%/, /61\s%/]);
   await expect(u.locator(".usage-line").first()).toHaveClass(/t-warn/);
   await expect(u.locator(".usage-btn .usage-bar")).toHaveCount(3);
-  await expect(u.locator(".usage-note")).toHaveText("Využito za týden");
+  await expect(u.locator(".usage-note, .usage-more")).toHaveCount(0); // no caption under the bars
   await expect(u.locator(".usage-btn")).not.toContainText(EMAIL);
   await expect(u.locator(".usage-btn")).not.toContainText("Antigravity");
   if (process.env.E2E_SHOTS) await u.screenshot({ path: `${process.env.E2E_SHOTS}/spotreba-codex-${isPhone(page) ? "telefon" : "pocitac"}-${process.env.E2E_LOOK ?? "vychozi"}.png` });
@@ -265,7 +273,7 @@ test("spotřeba bez Claude: počítač jen s Codexem ukáže tabulku jen s Codex
   expect((await request.post("/api/v1/usage", { headers: { authorization: `Bearer ${token}` }, data: { measured_at: minAgo(1), others: [codex] } })).status()).toBe(200);
   await page.goto("/?vyber=1");
   if (isPhone(page)) await page.locator(".topbar .switcher").click();
-  const rail = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace]") : page.locator("aside.rail");
+  const rail = isPhone(page) ? page.locator("html[data-drawer] aside.rail[aria-label=Navigace]") : page.locator("aside.rail[aria-label=Navigace]");
   const u = rail.locator(".usage");
   await expect(u.locator(".usage-txt")).toHaveText(["Codex"]);
   await expect(u.locator(".usage-pct")).toHaveText([/30\s%/]);

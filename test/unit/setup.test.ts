@@ -35,7 +35,7 @@ test("setup: only Teď and Zprávy meanwhile; afterwards the chosen or the defau
   assert.deepEqual(projectTabs(p({ setupDoneAt: null, tabs: ["ted", "ukoly", "stav"] }), [], NOW), ["ted", "zpravy"]);
   assert.deepEqual(projectTabs(p({ setupDoneAt: "2026-12-09T11:00:00.000Z", tabs: ["ted", "ukoly", "stav"] }), [], NOW), ["ted", "ukoly", "stav"]);
   assert.deepEqual(projectTabs(p(), [], NOW), visibleTabs(p(), []));
-  assert.deepEqual(projectTabs(p(), [], NOW), TABS.filter((t) => t !== "jira" && t !== "prispevky"));
+  assert.deepEqual(projectTabs(p(), [], NOW), TABS.filter((t) => !["jira", "prispevky", "fb", "skupiny", "komentare", "poptavky", "rust"].includes(t)));
   // Příspěvky by default only while the project has a post that is not taken down (like Jira with open tickets)
   const post = (status: "open" | "done" | "dropped") => ({ kind: "post" as const, status });
   assert.ok(visibleTabs(p(), [post("open")]).includes("prispevky"));

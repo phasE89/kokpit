@@ -23,7 +23,7 @@ import type { Analysis, Board } from "@/lib/board";
 import type { MailDay } from "@/lib/calendar";
 import { recentLimits, setLimitWarn, setPushMessages, type LimitEvent } from "@/lib/data/limits";
 import { wakeAll } from "@/lib/quiet";
-import { createProject, finishSetup, listWorkSettings, setNowTickets, setWorkSettings, setProjectTabs, moveProject, regenerateToken, setArchived, setIcon, setLogo, setPrimaryMetric, updateProject } from "@/lib/data/projects";
+import { createProject, freeColor, finishSetup, listWorkSettings, setNowTickets, setWorkSettings, setProjectTabs, moveProject, regenerateToken, setArchived, setIcon, setLogo, setPrimaryMetric, updateProject } from "@/lib/data/projects";
 import { auditList, type AuditEntry } from "@/lib/data/audit";
 import { connectSelf } from "@/lib/data/self";
 import type { Sql } from "@/lib/db";
@@ -192,7 +192,7 @@ export async function createFolderProjectAction(folderName: string) {
     const sql = getSql();
     const name = cleanLine(folderName).slice(0, 80);
     if (!name) throw new KokpitError(400, "invalid_project", t("Název: 1–80 znaků."));
-    const { project, token } = await createProject(sql, { slug: await freeSlug(sql, name), name, color: "#4B55C8", color2: null, description: "", areas: [], links: [] }, ip);
+    const { project, token } = await createProject(sql, { slug: await freeSlug(sql, name), name, color: await freeColor(sql), color2: null, description: "", areas: [], links: [] }, ip);
     return { id: project.id, slug: project.slug, token };
   });
 }

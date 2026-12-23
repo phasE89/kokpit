@@ -9,6 +9,8 @@
  * Kokpit's own part sits above the card, small: the state, the session's title and note, "Schválit…" / the link out.
  * What waits on him first, then what is coming, then what is out. "•••" opens the whole post with its history.
  */
+import { NetSwitch, useNet } from "./Site";
+import { byNet } from "@/lib/social";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { detailKey, useBoard } from "./state";
@@ -45,15 +47,17 @@ export function Prispevky({ p }: { p: ProjectData }) {
   const { go, today } = useBoard();
   const show = useSyncExternalStore(subscribeShow, readShow, () => "vse" as Show);
   const pick = (v: Show) => { try { window.localStorage.setItem(SHOW_KEY, v); } catch { /* private mode */ } window.dispatchEvent(new Event(SHOW_KEY)); };
-  const { coming, out } = postDays(p.items, today);
+  const net = useNet(p);
+  const { coming, out } = postDays(byNet(p.items, net), today);
   const all = [...coming, ...out];
-  if (!all.length) return <Empty title={t("Žádné příspěvky.")} />;
+  if (!all.length && net === "vse") return <Empty title={t("Žádné příspěvky.")} />;
   const count = (v: Show) => all.filter((g) => inShow(v, g.when)).reduce((n, g) => n + g.items.length, 0);
   const groups = all.filter((g) => inShow(show, g.when));
   const numbers = p.metrics.length > 0 && visibleTabs(p.project, p.items).includes("cisla");
   const numbersHref = `/p/${p.project.slug}/cisla`;
   return (
     <div className="posts feed">
+      <NetSwitch p={p} />
       <div className="seg fb-filter" role="group" aria-label={t("Které příspěvky")}>
         {SHOWS.map((v) => (
           <button key={v} type="button" aria-pressed={show === v} onClick={() => pick(v)}>

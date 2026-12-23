@@ -40,7 +40,7 @@ export function workNow(progress: Progress[] | null, projects: ProjectData[]): R
 }
 
 /** Where a piece of work leads: a message → Zprávy, anything else → its detail on its tab. */
-const TAB_OF: Record<string, Tab> = { decision: "ted", todo: "ukoly", event: "terminy", tile: "stav", plan: "plan", idea: "navrhy", ticket: "jira", post: "prispevky" };
+const TAB_OF: Record<string, Tab> = { decision: "ted", todo: "ukoly", event: "terminy", tile: "stav", plan: "plan", idea: "navrhy", ticket: "jira", post: "prispevky", thread: "fb", group: "skupiny", comment: "komentare", lead: "poptavky" };
 export function workHref(p: ProjectData, w: Pick<Progress, "itemKind" | "itemId">): string {
   return w.itemKind === "msg" ? projectHref(p, "zpravy") : projectHref(p, TAB_OF[w.itemKind] ?? "ted", w.itemId);
 }

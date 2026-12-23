@@ -186,4 +186,13 @@ export const MESSAGES: Record<string, string> = {
   "Jak připojit": "How to connect",
   "Kokpit projekt právě nastavuje — pár minut to potrvá. Psát {agent3} můžeš už teď.": "Kokpit is setting the project up — it takes a few minutes. You can write to {agent3} already.",
   "Projekt je připojený, ale ještě se nenastavil. Spusť ve složce projektu {program4}. Řekni mu „{say}“ Pak to pár minut potrvá. Zprávu mu můžeš napsat už teď, přečte si ji po spuštění.": "The project is connected but not set up yet. In the project's folder, start {program4}. Tell it “{say}” Then it takes a few minutes. You can write a message already; it reads it once started.",
+  // dictation (22. 12. 2026)
+  "Diktovat": "Dictate",
+  "Zastavit diktování": "Stop dictating",
+  "Diktování se nepovedlo. Zkus to znovu.": "Dictation failed. Try again.",
+  "Prohlížeč nemá povolený mikrofon. Povol ho pro Kokpit a zkus to znovu.": "The browser may not use the microphone. Allow it for Kokpit and try again.",
+  "Mikrofon se nenašel.": "No microphone found.",
+  "Diktování se nespojilo se službou prohlížeče. Zkus to znovu, nebo jiný prohlížeč.": "Dictation could not reach the browser's service. Try again, or another browser.",
+  "Prohlížeč tenhle jazyk nediktuje.": "The browser does not dictate this language.",
+  "Tenhle prohlížeč diktovat neumí. Klikni do pole a použij diktování systému (Windows: Win + H), nebo otevři Kokpit v Chrome či Edge.": "This browser cannot dictate. Click into the field and use the system's dictation (Windows: Win + H), or open Kokpit in Chrome or Edge.",
 };

@@ -49,6 +49,7 @@ import { asPreview, replySnippet, type ReplyPreview } from "@/lib/msgreply";
 import { newsGate } from "@/lib/newsGate";
 import { FAST_MS, openMine, readLabel, readMark, waitsFresh, withSeen } from "@/lib/msgread";
 import { t, tk, tn } from "@/lib/i18n";
+import { DictateButton, useDictate } from "./Dictate";
 
 const POLL_MS = 20_000;
 const PAGE_T0 = Date.now();
@@ -164,6 +165,12 @@ export function Composer({ pid, field, souvisi, onSent, label, placeholder, repl
   };
   // a restored draft (or a sent one) sets the height too
   useEffect(() => { grow(area.current); }, [draft]);
+  // dictating writes into the same draft (src/lib/dictate.ts)
+  const draftNow = useRef(draft);
+  useEffect(() => { draftNow.current = draft; });
+  const dictate = useDictate(() => draftNow.current, setDraft, MSG_MAX.martin);
+  // dictated text makes the field grow like typed text does
+  useEffect(() => { if (dictate.on) grow(area.current); }, [dictate.on, draft]);
   const [sentSr, setSentSr] = useState(0);
 
   const addFiles = (files: File[]) => {
@@ -201,6 +208,7 @@ export function Composer({ pid, field, souvisi, onSent, label, placeholder, repl
     const body = draft.trim();
     const withPics = ready.map((x) => x.asset as string);
     if ((!body && !withPics.length) || sending || uploading) return;
+    dictate.stop();
     setSending(true); setErr(null);
     // the draft answers the picked message, and only that one: with none picked it answers nothing — a question
     // right above the field keeps waiting (see the note on questions at the top)
@@ -247,7 +255,7 @@ export function Composer({ pid, field, souvisi, onSent, label, placeholder, repl
               if (files.length) { e.preventDefault(); addFiles(files); }
             }}>
         <label htmlFor={fieldId} className="sr-only">{label}</label>
-        <textarea id={fieldId} ref={area} className="field" rows={2} maxLength={MSG_MAX.martin} value={draft} placeholder={placeholder}
+        <textarea id={fieldId} ref={area} className="field" rows={2} autoComplete="on" autoCorrect="on" autoCapitalize="sentences" spellCheck maxLength={MSG_MAX.martin} value={draft} placeholder={placeholder}
                   aria-describedby={target ? quoteId : undefined}
                   onChange={(e) => { setDraft(e.target.value); grow(e.currentTarget); }}
                   onPaste={(e) => {
@@ -267,6 +275,7 @@ export function Composer({ pid, field, souvisi, onSent, label, placeholder, repl
         {tools}
         <span className="msg-compose-end">
           <ProjectMsgSettings pid={pid} field={area} />
+          <DictateButton d={dictate} />
           <button type="submit" className="btn btn-p" disabled={sending || uploading || (!draft.trim() && !ready.length)}>{sending ? t("Posílám…") : t("Odeslat")}</button>
         </span>
       </form>
@@ -286,6 +295,8 @@ export function Composer({ pid, field, souvisi, onSent, label, placeholder, repl
       {/* for a screen reader only: the sent message is announced (seeing it in the thread is enough for the eye) */}
       <p className="sr-only" role="status">{sentSr ? t("Odesláno.") : ""}</p>
       {err && <p className="err" role="alert">{err}</p>}
+      {dictate.error && <p className="err" role="alert">{dictate.error}</p>}
+      {dictate.note && <p className="msg-mic-note" role="status">{dictate.note}</p>}
     </>
   );
 }

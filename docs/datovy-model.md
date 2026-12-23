@@ -4,13 +4,13 @@ Schéma: `db/migrations/001_init.sql`.
 
 ## `projects`
 
-`slug` (adresa `/p/<slug>`), `name`, `color` (akcent projektu, jen jako značka — nikdy plocha), `color2`
+`slug` (adresa `/p/<slug>`), `name`, `color` (akcent projektu, jen jako značka — nikdy plocha; nový projekt dostane tu z deseti barev `PROJECT_COLORS`, kterou má nejméně projektů, a s logem si vezme jeho hlavní barvu, dokud majitel nevybral vlastní — `src/lib/projcolor.ts`, 22. 12. 2026), `color2`
 (nepovinná druhá barva), `description`, `sort`, `areas` jsonb `[{code, label, flag}]` (oblasti — např. země;
 dvoupísmenný `flag` dostane kreslenou vlajku; prázdné = projekt bez oblastí, jeden plán), `links` jsonb
 `[{label, href}]` (jen `https://` nebo vlastní cesta), `primary_metric` (číslo v Přehledu), `token_hash`
 (sha256 tokenu, token sám se neukládá), `token_hint` (poslední 4 znaky), `heartbeat_at` (známka života relace),
 `archived_at`, `work_model` / `work_effort` / `work_settings_at` (nastavení práce projektu — čím relace zadává práci pomocníkům; trvalý stav, `null` = auto; migrace `013`), `push` (upozornění, `docs/upozorneni.md`), `now_tickets` (panel Jira na Teď, výchozí vypnuto; migrace `009`), `tabs` text[] — karty, které projekt ukazuje (Martinova
-volba v Nastavení nebo volba relace při prvním nastavení, `PATCH /api/v1/project`; `null` = výchozí: všechny kromě Jiry a Příspěvků, Jira jen s otevřenými tickety, Příspěvky jen s příspěvkem, který není stažený; Teď vždy; migrace `008`, `034`).
+volba v Nastavení nebo volba relace při prvním nastavení, `PATCH /api/v1/project`; `null` = výchozí: všechny kromě Jiry a Příspěvků, Jira jen s otevřenými tickety, Příspěvky jen s příspěvkem, který není stažený, karty sociálních sítí (`fb`, `skupiny`, `komentare`, `poptavky`) jen s položkou svého druhu a `rust` s příspěvkem; Teď vždy; migrace `008`, `034`, `039`).
 
 `setup_done_at` timestamptz (migrace `026`) — **první nastavení** projektu jeho relací (ikona, karty, první stav),
 čte se proti současnému času, žádný plánovač (`setupOf` v `src/lib/model.ts`):
@@ -38,7 +38,7 @@ Heartbeat bez klíče hodnotu nemění.
 
 | sloupec | význam |
 |---|---|
-| `kind` | `decision` · `idea` · `todo` · `plan` · `event` · `tile` · `log` · `msg` · `ticket` · `post` |
+| `kind` | `decision` · `idea` · `todo` · `plan` · `event` · `tile` · `log` · `msg` · `ticket` · `post` · `thread` · `group` · `comment` · `lead` |
 | `key` | stálý klíč v rámci projektu (unikátní `(project_id, key)`), relace podle něj dělá upsert; Martinovy úkoly dostanou `m-…` |
 | `owner` | `martin` / `claude`; u `todo` povinné |
 | `area` | kód oblasti projektu nebo null (celý projekt) |
@@ -76,6 +76,16 @@ je nezmění; když rozhodnutí nebo návrh ztratí odpověď, ztratí i `model`
   zmereno?: YYYY-MM-DD[Thh:mm…], poznamka?: ≤ 1 000}` + `due` = den — stavy `open`/`done`/`dropped`; do Teď ani do
   upozornění nejde (schválení je rozhodnutí `schvaleni`); v prvním načtení text zkrácený na 600 znaků (`_textCut`), obrázky s rozměry (`_w`, `_h`);
   migrace `034_posts.sql` (18. 12. 2026).
+- **thread · group · comment · lead** (sociální sítě vedle Příspěvků, `src/lib/social.ts`, migrace `039_social.sql`, 22. 12. 2026) — stavy
+  `open`/`done`/`dropped`; do Teď ani do upozornění nejdou. `kdy` = `YYYY-MM-DD` nebo s časem a zónou.
+  - **thread** (karta Zprávy ze sítí; `title` = kdo píše, jen role, nikdy jméno) `{stav: ceka|odpovezeno|uzavreno, sit?: ≤ 30, odkaz?: https,
+    zpravy: [{kdo: oni|my, kdy, text ≤ 4 000}] ≤ 80, poznamka?: ≤ 1 000}`. Texty zpráv tu majitel 22. 12. 2026 povolil („Ano, i s texty
+    zpráv“) — bez jmen a kontaktů.
+  - **group** (Skupiny; `title` = název) `{odkaz?: https, zeme?: 2 písmena, clenu?, prispevky?: [{kdy, text ≤ 3 000, stav: plan|vyslo|smazano,
+    odkaz?, reakce?, komentare?, poznamka? ≤ 300}] ≤ 80, poznamka?}`.
+  - **comment** (Komentáře; `title` = u čího příspěvku) `{kdy, text ≤ 4 000, odkaz?, reakce?, odpovedi?, odpoved? ≤ 2 000, sit?, poznamka?}`.
+  - **lead** (Poptávky; `title` = co hledá) `{stav: nove|predano|vyrizeno, u_nas?: boolean, kdy, skupina? ≤ 120, text? ≤ 3 000, odkaz?, poznamka?}`.
+  - Karta **Růst** (`rust`) nemá položky: sledující po dnech z čísla, jehož klíč nebo název obsahuje „sleduj“ / „follow“, výkon z `cisla` příspěvků.
 - **idea** `{skore?: 1–10, pracnost?: "S"|"S–M"|"M"|"L"… (≤ 12 znaků), prinos?: věta ≤ 300, oddily?: [{nadpis ≤ 80, text ≤ 6 000}] ≤ 12,
   cisla?: [{label, value, note?}] ≤ 8, metrika?: {label, ted, cil}, obrazky?: [{popis, asset}] ≤ 6, stav_poznamka?, souvisi?, volby?: {udelat?, pozdeji?, nedelat?} (popisky tlačítek, 1–24 znaků), stitek?: 1–24 znaků}` —
   `text` oddílu: odstavce oddělené prázdným řádkem, odrážky `- `, číslování `1. `, `**tučně**`; žádné HTML (stránka nic

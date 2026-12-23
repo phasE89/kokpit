@@ -19,6 +19,9 @@ a spreadsheet) below, plus the plain Classic:
 - **Decisions** — the agent asks, you tap an option (or write your own); it acts only on what you chose.
 - **Messages** — a quiet channel to each project's agent, with progress of the work you asked for.
 - **Tasks, plan, ideas, dates, status tiles, numbers with charts, log** — per project, cards you pick.
+- **Social networks desk** — for a project that runs a page: posts, messages from people, groups, comments, leads
+  and growth as cards, a count of what is new on each tab, a Facebook / Instagram switch.
+- **Dictate a message** — a microphone beside the message field (the browser's own speech recognition, no key).
 - **Kokpit itself is a project.** Tell the Claude in Kokpit's folder "make me a dark green look" or "hide the
   Numbers card" — it changes the code and deploys. Your Kokpit grows the way you want.
 - Web push notifications, installable as an app (iPhone, Android, desktop), Czech and English.

@@ -2,6 +2,7 @@
  * Projects: create, edit, archive, API token. A token is `kk_<43 chars>`; only sha256(token) is stored; it is
  * returned exactly once (creation or regeneration).
  */
+import { PROJECT_COLORS, nextColor } from "../projcolor.ts";
 import { createHash, randomBytes } from "node:crypto";
 import type { Q, Sql } from "../db.ts";
 import { bad, conflict, notFound } from "../errors.ts";
@@ -10,7 +11,7 @@ import { PROJECT_COLS, toProject } from "./rows.ts";
 import { audit, type Actor } from "./audit.ts";
 import { SETUP_MAX_MIN, TABS, isTab, setupOf, type Project, type Tab } from "../model.ts";
 import type { ProjectInput } from "../validate.ts";
-import { processLogo } from "../images.ts";
+import { logoColor, processLogo } from "../images.ts";
 import { parseIcon } from "../icon.ts";
 import { isEffort, isModel, parseSettings, type WorkSettings } from "../msgsettings.ts";
 import { agentOf, agentVars, type AgentVars } from "../agent.ts";
@@ -117,6 +118,17 @@ export async function setPrimaryMetric(sql: Sql, id: string, key: string | null)
  * The owner's logo (Nastavení; `by: "folder"` = the logo the page found in the folder it just added). `null` removes it.
  * A logo set here by the owner is never replaced by a session (`setSessionLogo`).
  */
+/** A logo on a colour nobody chose: the project takes the logo's main colour (src/lib/projcolor.ts). */
+export async function colorFromLogo(sql: Sql, id: string, logo: Uint8Array) {
+  const c = await logoColor(logo);
+  if (c) await sql`update projects set color = ${c} where id = ${id} and upper(color) = any(${[...PROJECT_COLORS]}::text[])`;
+}
+/** The colour for a project being created: the one of the list the fewest active projects have. */
+export async function freeColor(sql: Sql): Promise<string> {
+  const rows = await sql`select color from projects where archived_at is null`;
+  return nextColor(rows.map((r) => String(r.color)));
+}
+
 export async function setLogo(sql: Sql, id: string, file: Uint8Array | null, ip: string | null, by: "owner" | "folder" = "owner") {
   await projectById(sql, id);
   if (!file) {
@@ -126,6 +138,7 @@ export async function setLogo(sql: Sql, id: string, file: Uint8Array | null, ip:
   }
   const logo = await processLogo(file);
   await sql`update projects set logo = ${logo.data}, logo_type = ${logo.type}, logo_hash = ${logo.hash}, logo_by = ${by} where id = ${id}`;
+  await colorFromLogo(sql, id, logo.data);
   await audit(sql, { actor: "martin", action: "project.logo", projectId: id, detail: { bytes: logo.data.length, type: logo.type, by }, ip });
   return logo.hash;
 }
@@ -143,6 +156,7 @@ export async function setSessionLogo(sql: Sql, project: Project, file: Uint8Arra
   const r = await sql`update projects set logo = ${logo.data}, logo_type = ${logo.type}, logo_hash = ${logo.hash}, logo_by = 'session'
     where id = ${project.id} and (logo is null or logo_by in ('folder', 'session')) returning id`;
   if (!r.length) throw ownerLogo(); // the owner uploaded one meanwhile
+  await colorFromLogo(sql, project.id, logo.data);
   await audit(sql, { actor: `project:${project.slug}`, action: "project.logo", projectId: project.id, detail: { bytes: logo.data.length, type: logo.type, by: "session" }, ip: null });
   return logo.hash;
 }

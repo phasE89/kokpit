@@ -316,4 +316,12 @@ export const SERVER: Record<string, string> = {
   "setup_done jen jako true.": "setup_done only as true.",
   // approveConnect into an existing project (a folder pick whose file never reached a session)
   "K tomuhle projektu se už relace připojila — přidej nový projekt.": "A session has already connected to this project — add a new one.",
+  // the social desk (22. 12. 2026)
+  "celé číslo ≥ 0": "a whole number ≥ 0",
+  "chybí (datum YYYY-MM-DD, může být i s časem)": "missing (a date YYYY-MM-DD, a time may follow)",
+  "kód země, dvě písmena (cz, sk, at)": "a country code, two letters (cz, sk, at)",
+  "nejvýš {max} příspěvků {kdy, text, stav, odkaz?, reakce?, komentare?}": "at most {max} posts {kdy, text, stav, odkaz?, reakce?, komentare?}",
+  "nejvýš {max} zpráv {kdo: oni | my, kdy, text}": "at most {max} messages {kdo: oni | my, kdy, text}",
+  "{kdo: oni | my, kdy, text}": "{kdo: oni | my, kdy, text}",
+  "{kdy, text, stav: plan | vyslo | smazano, odkaz?, reakce?, komentare?, poznamka?}": "{kdy, text, stav: plan | vyslo | smazano, odkaz?, reakce?, komentare?, poznamka?}",
 };

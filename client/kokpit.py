@@ -192,7 +192,7 @@ Jazyk výpisů: KOKPIT_LANG=cs|en, jinak `lang` z nastavení, jinak jazyk Kokpit
   kokpit.py [-p P] metrics SOUBOR.json         čísla a historie ({"metrics": [...], "points": [...]})
   kokpit.py [-p P] heartbeat                   známka života („Claude je u toho“) se jménem agenta (Claude, Codex, Gemini, KOKPIT_AGENT)
   kokpit.py [-p P] setup                       první nastavení projektu: stav, karty, logo (nový projekt = projdi ho, CONNECT.md §1b)
-  kokpit.py [-p P] tabs [KARTA …]              karty projektu: bez argumentů vypíše, s nimi nastaví (ted zpravy ukoly jira prispevky
+  kokpit.py [-p P] tabs [KARTA …]              karty projektu: bez argumentů vypíše, s nimi nastaví (ted zpravy ukoly jira prispevky fb skupiny komentare poptavky rust
                                                plan navrhy cisla terminy stav zaznam; Teď vždycky) — při prvním nastavení nebo na pokyn majitele
   kokpit.py [-p P] setup-done                  první nastavení je hotové: Kokpit ukáže projekt celý (místo přesýpacích hodin)
   kokpit.py [-p P] icon [EMOJI | -]            ikona projektu: jeden emoji, který říká, o čem projekt je (🏺 ⚽ 📈 🧾), na barvě
@@ -297,7 +297,7 @@ Language of the output: KOKPIT_LANG=cs|en, else `lang` of the config, else the K
   kokpit.py [-p P] heartbeat                   a sign of life ("Claude is on it") with the agent's name (Claude, Codex, Gemini, KOKPIT_AGENT)
   kokpit.py [-p P] setup                       the project's first setup: its state, tabs, logo (a new project = look through it, CONNECT.md §1b)
   kokpit.py [-p P] tabs [TAB …]                the project's tabs: without arguments prints them, with them sets them (now messages tasks
-                                               jira posts plan ideas numbers dates status log, or the Czech names; Now always) — in the first
+                                               jira posts fb groups comments leads growth plan ideas numbers dates status log, or the Czech names; Now always) — in the first
                                                setup or on the owner's word
   kokpit.py [-p P] setup-done                  the first setup is done: Kokpit shows the whole project (instead of the hourglass)
   kokpit.py [-p P] icon [EMOJI | -]            the project's icon: one emoji that says what the project is about (🏺 ⚽ 📈 🧾), on
@@ -3235,11 +3235,11 @@ def permits_switch(argv, on):
 
 
 # The project's tabs ("karty") by their API names; English names work too.
-TAB_ALIASES = {"now": "ted", "messages": "zpravy", "tasks": "ukoly", "todos": "ukoly", "posts": "prispevky", "ideas": "navrhy", "numbers": "cisla",
+TAB_ALIASES = {"now": "ted", "messages": "zpravy", "tasks": "ukoly", "todos": "ukoly", "posts": "prispevky", "groups": "skupiny", "comments": "komentare", "leads": "poptavky", "growth": "rust", "ideas": "navrhy", "numbers": "cisla",
                "dates": "terminy", "status": "stav", "log": "zaznam"}
 
 
-TAB_ENGLISH = {"ted": "now", "zpravy": "messages", "ukoly": "tasks", "prispevky": "posts", "navrhy": "ideas", "cisla": "numbers",
+TAB_ENGLISH = {"ted": "now", "zpravy": "messages", "ukoly": "tasks", "prispevky": "posts", "skupiny": "groups", "komentare": "comments", "poptavky": "leads", "rust": "growth", "navrhy": "ideas", "cisla": "numbers",
                "terminy": "dates", "stav": "status", "zaznam": "log"}
 
 

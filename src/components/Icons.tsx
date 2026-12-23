@@ -70,7 +70,8 @@ export const IconPulse = (p: P) => <Svg {...p}><path d="M3 12h4l2.5-6 5 12L17 12
 export const IconLog = (p: P) => <Svg {...p}><path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r="0.6" fill="currentColor" /><circle cx="4" cy="12" r="0.6" fill="currentColor" /><circle cx="4" cy="18" r="0.6" fill="currentColor" /></Svg>;
 export const IconMore = (p: P) => <Svg {...p}><circle cx="5.5" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="18.5" cy="12" r="1" fill="currentColor" /></Svg>;
 export const IconPlus = (p: P) => <Svg {...p}><path d="M12 5v14M5 12h14" /></Svg>;
-export const IconSettings = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="3" /><path d="M12 2.8v2.4M12 18.8v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" /></Svg>;
+/** A cog with eight teeth: without its name beside it the old ring of rays read as "brightness" (the owner 22. 12. 2026). */
+export const IconSettings = (p: P) => <Svg {...p}><path d="M9.90 5.22L10.41 2.74L13.59 2.74L14.10 5.22L15.31 5.72L17.43 4.32L19.68 6.57L18.28 8.69L18.78 9.90L21.26 10.41L21.26 13.59L18.78 14.10L18.28 15.31L19.68 17.43L17.43 19.68L15.31 18.28L14.10 18.78L13.59 21.26L10.41 21.26L9.90 18.78L8.69 18.28L6.57 19.68L4.32 17.43L5.72 15.31L5.22 14.10L2.74 13.59L2.74 10.41L5.22 9.90L5.72 8.69L4.32 6.57L6.57 4.32L8.69 5.72Z" strokeLinejoin="round" /><circle cx="12" cy="12" r="3" /></Svg>;
 export const IconSun = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></Svg>;
 export const IconMoon = (p: P) => <Svg {...p}><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" /></Svg>;
 export const IconAuto = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5v17" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none" /></Svg>;
@@ -107,6 +108,7 @@ export const IconTicket = (p: P) => <Svg {...p}><path d="M3.5 8A1.5 1.5 0 0 1 5 
 /** A post for a social network (the Příspěvky tab): a megaphone. */
 export const IconMegaphone = (p: P) => <Svg {...p}><path d="M3.5 10v4a1 1 0 0 0 1 1h2.5l8.5 4.5v-15L7 9H4.5a1 1 0 0 0-1 1Z" /><path d="M7.5 15l1.2 4.5h2.6" /><path d="M19 9.5a3.5 3.5 0 0 1 0 5" /></Svg>;
 /** The sound of a new message on / off (the loudspeaker button). */
+export const IconMic = (p: P) => <Svg {...p}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" /><path d="M12 18v3" /></Svg>;
 export const IconSound = (p: P) => <Svg {...p}><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5Z" /><path d="M15.2 9a4.2 4.2 0 0 1 0 6" /><path d="M17.8 6.4a8 8 0 0 1 0 11.2" /></Svg>;
 export const IconSoundOff = (p: P) => <Svg {...p}><path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5Z" /><path d="m15.5 9.5 5 5M20.5 9.5l-5 5" /></Svg>;
 export const IconSidebar = (p: P) => <Svg {...p}><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M9.5 4.5v15" /></Svg>;

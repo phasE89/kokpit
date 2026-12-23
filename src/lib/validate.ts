@@ -48,7 +48,21 @@ const BODY_FIELDS: Record<ItemKind, string[]> = {
   msg: [],
   ticket: ["jira", "stav", "priorita", "odkaz", "poznamka", "pr", "zmeneno"],
   post: ["stav", "sit", "autor", "text", "video", "obrazky", "cas", "odkaz", "schvaleni", "cisla", "zmereno", "poznamka"],
+  thread: ["stav", "sit", "zpravy", "odkaz", "poznamka"],
+  group: ["odkaz", "zeme", "clenu", "prispevky", "poznamka"],
+  comment: ["kdy", "odkaz", "text", "reakce", "odpovedi", "odpoved", "sit", "poznamka"],
+  lead: ["stav", "u_nas", "kdy", "skupina", "text", "odkaz", "poznamka"],
 };
+
+/** The social desk (migration 039): states of a conversation, of a post in a group and of a lead. */
+export const THREAD_STAV = ["ceka", "odpovezeno", "uzavreno"] as const;
+export type ThreadStav = (typeof THREAD_STAV)[number];
+export const GROUP_POST_STAV = ["plan", "vyslo", "smazano"] as const;
+export type GroupPostStav = (typeof GROUP_POST_STAV)[number];
+export const LEAD_STAV = ["nove", "predano", "vyrizeno"] as const;
+export type LeadStav = (typeof LEAD_STAV)[number];
+export const THREAD_MSGS_MAX = 80;
+export const GROUP_POSTS_MAX = 80;
 
 /** A post for a social network (the Příspěvky tab): its state — a draft, waiting for the owner's approval, scheduled,
  *  published. */
@@ -170,6 +184,30 @@ export function validateBody(kind: ItemKind, body: unknown, errs: FieldError[], 
     if (!BODY_FIELDS[kind].includes(k)) errs.push({ path: `${p}.${k}`, message: t("u druhu {kind} není (povolené: {allowed})", { kind, allowed: BODY_FIELDS[kind].join(", ") || t("pole::nic") }) });
   }
   const put = (k: string, v: unknown) => { if (v !== undefined) out[k] = v; };
+  // the social desk's fields (039)
+  const oneOf = (k: string, values: readonly string[]) => {
+    if (!values.includes(body[k] as string)) errs.push({ path: `${p}.${k}`, message: t("jeden z: {values}", { values: values.join(", ") }) });
+    else out[k] = body[k];
+  };
+  const link = (k: string) => {
+    if (body[k] === undefined || body[k] === null) return;
+    const h = safeHttps(body[k]);
+    if (!h) errs.push({ path: `${p}.${k}`, message: t("jen https://… (nejvýš 500 znaků)") });
+    else out[k] = h;
+  };
+  const count = (k: string, max: number) => {
+    if (body[k] === undefined || body[k] === null) return;
+    if (typeof body[k] !== "number" || !Number.isInteger(body[k]) || (body[k] as number) < 0 || (body[k] as number) > max) errs.push({ path: `${p}.${k}`, message: t("celé číslo ≥ 0") });
+    else out[k] = body[k];
+  };
+  /** A moment: "YYYY-MM-DD" or with a time and zone; stored as sent. */
+  const moment = (v: unknown, path: string, required: boolean): string | undefined => {
+    if (v === undefined || v === null) { if (required) errs.push({ path, message: t("chybí (datum YYYY-MM-DD, může být i s časem)") }); return undefined; }
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/.test(v) || !Number.isFinite(Date.parse(v.slice(0, 10)))) {
+      errs.push({ path, message: t("datum YYYY-MM-DD (může být i s časem)") }); return undefined;
+    }
+    return v;
+  };
   if (body.detail !== undefined && BODY_FIELDS[kind].includes("detail")) put("detail", validateDetail(body.detail, errs, `${p}.detail`));
   switch (kind) {
     case "decision": {
@@ -325,6 +363,75 @@ export function validateBody(kind: ItemKind, body: unknown, errs: FieldError[], 
       put("poznamka", text(errs, `${p}.poznamka`, body.poznamka, 1000, true));
       break;
     }
+    case "thread": {
+      oneOf("stav", THREAD_STAV);
+      put("sit", text(errs, `${p}.sit`, body.sit, 30));
+      link("odkaz");
+      if (!Array.isArray(body.zpravy) || body.zpravy.length > THREAD_MSGS_MAX) errs.push({ path: `${p}.zpravy`, message: t("nejvýš {max} zpráv {kdo: oni | my, kdy, text}", { max: THREAD_MSGS_MAX }) });
+      else out.zpravy = body.zpravy.map((m, i) => {
+        const q = `${p}.zpravy[${i}]`;
+        if (!isObj(m) || (m.kdo !== "oni" && m.kdo !== "my")) { errs.push({ path: q, message: t("{kdo: oni | my, kdy, text}") }); return null; }
+        const txt = text(errs, `${q}.text`, m.text, 4000, true);
+        if (!txt) errs.push({ path: `${q}.text`, message: t("chybí") });
+        return { kdo: m.kdo, kdy: moment(m.kdy, `${q}.kdy`, true), text: txt };
+      }).filter(Boolean);
+      put("poznamka", text(errs, `${p}.poznamka`, body.poznamka, 1000, true));
+      break;
+    }
+    case "group": {
+      link("odkaz");
+      if (body.zeme !== undefined && body.zeme !== null) {
+        if (typeof body.zeme !== "string" || !/^[A-Za-z]{2}$/.test(body.zeme)) errs.push({ path: `${p}.zeme`, message: t("kód země, dvě písmena (cz, sk, at)") });
+        else out.zeme = body.zeme.toLowerCase();
+      }
+      count("clenu", 100_000_000);
+      if (body.prispevky !== undefined) {
+        if (!Array.isArray(body.prispevky) || body.prispevky.length > GROUP_POSTS_MAX) errs.push({ path: `${p}.prispevky`, message: t("nejvýš {max} příspěvků {kdy, text, stav, odkaz?, reakce?, komentare?}", { max: GROUP_POSTS_MAX }) });
+        else out.prispevky = body.prispevky.map((m, i) => {
+          const q = `${p}.prispevky[${i}]`;
+          if (!isObj(m) || !GROUP_POST_STAV.includes(m.stav as GroupPostStav)) { errs.push({ path: q, message: t("{kdy, text, stav: plan | vyslo | smazano, odkaz?, reakce?, komentare?, poznamka?}") }); return null; }
+          const txt = text(errs, `${q}.text`, m.text, 3000, true);
+          if (!txt) errs.push({ path: `${q}.text`, message: t("chybí") });
+          const o: Record<string, unknown> = { kdy: moment(m.kdy, `${q}.kdy`, true), text: txt, stav: m.stav };
+          if (m.odkaz !== undefined && m.odkaz !== null) { const h = safeHttps(m.odkaz); if (!h) errs.push({ path: `${q}.odkaz`, message: t("jen https://… (nejvýš 500 znaků)") }); else o.odkaz = h; }
+          for (const k of ["reakce", "komentare"] as const) if (m[k] !== undefined && m[k] !== null) {
+            if (typeof m[k] !== "number" || !Number.isInteger(m[k]) || (m[k] as number) < 0 || (m[k] as number) > 100_000_000) errs.push({ path: `${q}.${k}`, message: t("celé číslo ≥ 0") });
+            else o[k] = m[k];
+          }
+          const note = text(errs, `${q}.poznamka`, m.poznamka, 300);
+          if (note) o.poznamka = note;
+          return o;
+        }).filter(Boolean);
+      }
+      put("poznamka", text(errs, `${p}.poznamka`, body.poznamka, 1000, true));
+      break;
+    }
+    case "comment": {
+      out.kdy = moment(body.kdy, `${p}.kdy`, true);
+      link("odkaz");
+      const txt = text(errs, `${p}.text`, body.text, 4000, true);
+      if (!txt) errs.push({ path: `${p}.text`, message: t("chybí") });
+      else out.text = txt;
+      count("reakce", 100_000_000);
+      count("odpovedi", 100_000);
+      put("odpoved", text(errs, `${p}.odpoved`, body.odpoved, 2000, true));
+      put("sit", text(errs, `${p}.sit`, body.sit, 30));
+      put("poznamka", text(errs, `${p}.poznamka`, body.poznamka, 1000, true));
+      break;
+    }
+    case "lead": {
+      oneOf("stav", LEAD_STAV);
+      if (body.u_nas !== undefined && body.u_nas !== null) {
+        if (typeof body.u_nas !== "boolean") errs.push({ path: `${p}.u_nas`, message: "true | false" });
+        else out.u_nas = body.u_nas;
+      }
+      out.kdy = moment(body.kdy, `${p}.kdy`, true);
+      put("skupina", text(errs, `${p}.skupina`, body.skupina, 120));
+      put("text", text(errs, `${p}.text`, body.text, 3000, true));
+      link("odkaz");
+      put("poznamka", text(errs, `${p}.poznamka`, body.poznamka, 1000, true));
+      break;
+    }
     case "idea": {
       if (body.skore !== undefined && body.skore !== null) {
         if (typeof body.skore !== "number" || !Number.isInteger(body.skore) || body.skore < 1 || body.skore > 10) errs.push({ path: `${p}.skore`, message: t("celé číslo 1–10") });
@@ -428,6 +535,10 @@ const STATUS_BY_KIND: Record<ItemKind, ItemStatus[]> = {
   msg: [],
   ticket: ["open", "done", "dropped"],
   post: ["open", "done", "dropped"],
+  thread: ["open", "done", "dropped"],
+  group: ["open", "done", "dropped"],
+  comment: ["open", "done", "dropped"],
+  lead: ["open", "done", "dropped"],
 };
 
 /**
@@ -524,6 +635,10 @@ export const SET_STATUS: Record<ItemKind, ItemStatus[]> = {
   msg: [],
   ticket: ["open", "done", "dropped"],
   post: ["open", "done", "dropped"],
+  thread: ["open", "done", "dropped"],
+  group: ["open", "done", "dropped"],
+  comment: ["open", "done", "dropped"],
+  lead: ["open", "done", "dropped"],
 };
 
 // ---------------------------------------------------------------------------------------------------------------

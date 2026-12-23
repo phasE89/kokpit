@@ -12,8 +12,9 @@ import { useBoard } from "./state";
 import { useLook } from "./look";
 import { ProjectMark, asksLabel, sessionText, useAgent } from "./common";
 import { UsageMeter } from "./Usage";
+import { useSocialNews } from "./Site";
 import { tabPath } from "./ProjectView";
-import { IconCalendar, IconChart, IconClose, IconLog, IconLogout, IconMore, IconNow, IconOverview, IconPlan, IconChat, IconIdea, IconPlus, IconPulse, IconRefresh, IconSettings, IconSidebar, IconTicket, IconTodo, Logo, IconMenu, IconMegaphone, IconSound, IconSoundOff } from "../Icons";
+import { IconCalendar, IconChart, IconClose, IconLog, IconLogout, IconMore, IconNow, IconOverview, IconPlan, IconChat, IconIdea, IconPlus, IconPulse, IconRefresh, IconSettings, IconSidebar, IconTicket, IconTodo, Logo, IconMenu, IconMegaphone, IconSound, IconSoundOff, IconMail, IconReply, IconAsk } from "../Icons";
 import { useSound } from "./sound";
 import { logoutAction } from "@/app/actions";
 import { TAB_LABEL, barTabs, menuTab, nowList, projectTabs, setupOf, tabCounts, urgencyOf, type ProjectData, type Tab } from "@/lib/model";
@@ -160,21 +161,28 @@ export function Rail({ folded0 = false }: { folded0?: boolean }) {
           <IconOverview size={18} /><span className="grow">{t("Přehled")}</span>
           {total.length > 0 && <span className={`rail-count${hot ? " hot" : ""}`}>{total.length}</span>}
         </NavLink>
-        <div className="rail-label">{t("Projekty")}</div>
+        {/* "Přidat projekt" is a small + beside the heading, not a row of its own (the owner 22. 12. 2026: "zabírá místo celý řádek") */}
+        <div className="rail-head">
+          <div className="rail-label">{t("Projekty")}</div>
+          <NavLink href="/novy-projekt" className="rail-add" current={route.view === "new"} aria-label={t("Přidat projekt")} title={t("Přidat projekt")}>
+            <IconPlus size={17} />
+          </NavLink>
+        </div>
         {active.map((p) => <RailProject key={p.project.id} p={p} current={route.view === "project" && route.slug === p.project.slug} folded={folded} />)}
-        <NavLink href="/novy-projekt" className="rail-item quiet" current={route.view === "new"} title={folded ? t("Přidat projekt") : undefined}>
-          <IconPlus size={18} /><span className="grow">{t("Přidat projekt")}</span>
-        </NavLink>
       </nav>
       <div style={{ marginTop: "auto", paddingTop: 16 }}>
         <UsageMeter where="rail" folded={folded} />
-        <SoundButton row folded={folded} />
-        <NavLink href="/nastaveni" className="rail-item quiet" current={route.view === "settings"} title={folded ? t("Nastavení") : undefined}>
-          <IconSettings size={18} /><span className="grow">{t("Nastavení")}</span>
-        </NavLink>
-        <form action={logoutAction}>
-          <button type="submit" className="rail-item quiet" title={folded ? t("Odhlásit") : undefined}><IconLogout size={18} /><span className="grow">{t("Odhlásit")}</span></button>
-        </form>
+        {/* Zvuk · Nastavení · Odhlásit: three signs side by side, the name only as a tooltip (the owner 22. 12. 2026:
+            "není třeba mít žádný text u těch piktogramů dole, dát to vedle sebe a text jen při hoveru") */}
+        <div className="rail-actions">
+          <SoundButton className="rail-act" size={18} />
+          <NavLink href="/nastaveni" className="rail-act" current={route.view === "settings"} aria-label={t("Nastavení")} title={t("Nastavení")}>
+            <IconSettings size={18} />
+          </NavLink>
+          <form action={logoutAction}>
+            <button type="submit" className="rail-act" aria-label={t("Odhlásit")} title={t("Odhlásit")}><IconLogout size={18} /></button>
+          </form>
+        </div>
       </div>
     </aside>
     <div className="drawer-scrim" aria-hidden="true" onClick={drawer.close} />
@@ -210,17 +218,12 @@ export function TopBar() {
   );
 }
 
-/** The loudspeaker: the sound of a new message on / off at this device (sound.ts). In the menu (`row`) or a header. */
-export function SoundButton({ className = "icon-btn", size = 20, row = false, folded = false }: { className?: string; size?: number; row?: boolean; folded?: boolean }) {
+/** The loudspeaker: the sound of a new message on / off at this device (sound.ts). In the left panel's row of signs or a header; on or off shows in the sign and the tooltip. */
+export function SoundButton({ className = "icon-btn", size = 20 }: { className?: string; size?: number }) {
   const { soundHash } = useBoard();
   const { on, toggle } = useSound(soundHash);
   const I = on ? IconSound : IconSoundOff;
   const state = on ? t("zapnutý") : t("vypnutý");
-  if (row) return (
-    <button type="button" className="rail-item quiet rail-sound" onClick={toggle} aria-pressed={on} aria-label={t("Zvuk zpráv")} title={folded ? `${t("Zvuk zpráv")}: ${state}` : undefined}>
-      <I size={18} /><span className="grow">{t("Zvuk zpráv")}</span><span className="rail-sound-state">{state}</span>
-    </button>
-  );
   return (
     <button type="button" className={className} onClick={toggle} aria-pressed={on} aria-label={t("Zvuk zpráv")} title={`${t("Zvuk zpráv")}: ${state}`}>
       <I size={size} style={on ? undefined : { opacity: 0.6 }} />
@@ -243,7 +246,7 @@ function SheetLink({ href, current, onNavigate, children }: { href: string; curr
 // Zprávy right after Teď: away from the computer it is the channel to the session; the bar takes Teď and the next three
 // tabs the project shows (barTabs), the rest are under Víc.
 const TAB_ICON: Record<Tab, (p: { size?: number }) => ReactNode> = {
-  ted: IconNow, zpravy: IconChat, ukoly: IconTodo, jira: IconTicket, prispevky: IconMegaphone, plan: IconPlan, navrhy: IconIdea, cisla: IconChart, terminy: IconCalendar, stav: IconPulse, zaznam: IconLog,
+  ted: IconNow, zpravy: IconChat, ukoly: IconTodo, jira: IconTicket, prispevky: IconMegaphone, fb: IconMail, skupiny: IconOverview, komentare: IconReply, poptavky: IconAsk, rust: IconChart, plan: IconPlan, navrhy: IconIdea, cisla: IconChart, terminy: IconCalendar, stav: IconPulse, zaznam: IconLog,
 };
 
 /** Phone bottom bar inside a project. */
@@ -255,9 +258,12 @@ export function BottomBar({ p, tab }: { p: ProjectData; tab: Tab }) {
   const lateEvents = p.items.some((i) => i.kind === "event" && i.due && i.status === "open" && dayDiff(today, i.due) < 0);
   const asks = permitsWaiting(p.project.id);
   // Zprávy: unread messages + permission prompts waiting there (red while Claude waits for a permission)
-  const badge = (t: Tab) => (t === "zpravy" ? { n: unreadMsgs(p.project.id) + asks, hot: asks > 0 } : t === "ted" ? { n: counts.ted, hot: c.hot } : t === "ukoly" ? { n: counts.ukoly, hot: false } : t === "terminy" ? { n: counts.terminy, hot: lateEvents } : { n: 0, hot: false });
+  const badge = (t: Tab) => (news[t] ?? (t === "zpravy" ? { n: unreadMsgs(p.project.id) + asks, hot: asks > 0 } : t === "ted" ? { n: counts.ted, hot: c.hot } : t === "ukoly" ? { n: counts.ukoly, hot: false } : t === "terminy" ? { n: counts.terminy, hot: lateEvents } : { n: 0, hot: false }));
   const { bar: BAR, more: MORE } = barTabs(projectTabs(p.project, p.items, now));
-  const moreN = MORE.includes("terminy") ? counts.terminy : 0;
+  const news = useSocialNews(p, tab);
+  const moreNews = MORE.map((tb) => news[tb]).filter((x) => !!x);
+  const moreN = (MORE.includes("terminy") ? counts.terminy : 0) + moreNews.reduce((n, x) => n + x.n, 0);
+  const moreHot = (MORE.includes("terminy") && lateEvents) || moreNews.some((x) => x.hot);
   const inMore = MORE.includes(tab);
   return (
     <>
@@ -277,7 +283,7 @@ export function BottomBar({ p, tab }: { p: ProjectData; tab: Tab }) {
           <button type="button" className="bb-item" aria-current={inMore ? "page" : undefined} aria-haspopup="dialog" onClick={() => dlg.current?.showModal()}>
             <IconMore size={22} />
             <span>{inMore ? t(TAB_LABEL[tab]) : t("Víc")}</span>
-            {moreN > 0 && <span className={`bb-badge${lateEvents ? " hot" : ""}`}>{moreN}</span>}
+            {moreN > 0 && <span className={`bb-badge${moreHot ? " hot" : ""}`}>{moreN}</span>}
           </button>
         )}
       </nav>

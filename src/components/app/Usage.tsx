@@ -159,10 +159,7 @@ export function UsageMeter({ where, folded = false }: { where: "rail" | "sheet" 
                 </span>
               );
             })}
-            <span className="usage-more">
-              <span className="usage-note">{t("Využito za týden")}</span>
-              <span className="usage-open" aria-hidden><IconChevron size={14} /></span>
-            </span>
+            {/* no caption and no arrow under the bars (the owner 22. 12. 2026: "zbytečná informace"); the bars are the button */}
           </>
         ) : (
           <>

@@ -214,6 +214,7 @@ of a tile), `status`, `result`.
 | `ticket` | a Jira ticket in the Jira card | `jira` (the key, e.g. `ABC-123`, required), `stav` (state: `rozdelane` in progress \| `review` \| `moje` mine to do \| `volne` free, required), `priorita` (Jira's text ≤ 30: `Highest`/`High`/`Medium`/`Low`…), `odkaz` (only `https://…`, ≤ 500), `poznamka` (≤ 4,000), `pr` (link to the PR, only `https://…`), `zmeneno` (changed: `YYYY-MM-DD`, a time may follow) — see "Jira tickets" below |
 | `log` | a line of the Log | — (only `title`, maybe `result`) |
 | `post` | a post for a social network in the Posts card | see "Posts" below |
+| `thread`, `group`, `comment`, `lead` | messages to the page, groups, comments and leads of social networks | see "Social networks" below |
 | `idea` | an idea in the project's backlog (Ideas card) | see "3b. Ideas" |
 
 The owner taps any item and its **detail** opens — everything they should know belongs there. The list shows only
@@ -334,6 +335,43 @@ whose day has passed without `zverejneno` is marked "time has passed" in red —
 
 Without the owner's choice of cards, Posts shows up by itself once the project has a post. When the project has its
 cards chosen, add it on the owner's word: `$K tabs` (prints them) and again with `posts` added.
+
+### Social networks: messages, groups, comments, leads, growth
+
+Beside Posts, a social-network project has five more cards. The session fills four with items (`$K push`, like posts);
+the fifth is computed. Each card is a list with the opened thing beside it (on a phone the list, a tap opens it); under
+the opened thing the owner can write the session a message (`souvisi` = the item's key). The tab carries a number: how
+many items changed since he last opened the card.
+
+| card | `kind` | `title` | `body` |
+|---|---|---|---|
+| Network messages (`fb`) | `thread` | who writes — **a role only** ("Customer from company X", "Private person"), never a name or a contact | `stav`: `ceka` \| `odpovezeno` \| `uzavreno`; `sit`; `zpravy`: `[{kdo: "oni" \| "my", kdy, text}]` (≤ 80, oldest first); `odkaz`, `poznamka` |
+| Groups (`skupiny`) | `group` | the group's name | `odkaz`, `zeme` (`cz`, `sk`, `at`…), `clenu`; `prispevky`: `[{kdy, text, stav: "plan" \| "vyslo" \| "smazano", odkaz?, reakce?, komentare?, poznamka?}]` (≤ 80); `poznamka` |
+| Comments (`komentare`) | `comment` | whose post (a page, an association) | `kdy`, `text` (our comment), `odkaz`, `reakce`, `odpovedi` (a count), `odpoved` (the reply's text), `poznamka` |
+| Leads (`poptavky`) | `lead` | what they look for, briefly: "Photographer · wedding · June · Brno" | `stav`: `nove` \| `predano` \| `vyrizeno`; `u_nas` (true/false: already with us?), `kdy`, `skupina`, `text`, `odkaz`, `poznamka` |
+
+`kdy` is `YYYY-MM-DD` or with a time and zone (`2026-12-22T14:02:00+01:00`). One item = one conversation, one group, one
+comment, one lead; send a change as the whole item under the same `key` (a new message in a conversation = the whole
+`zpravy` again). Message texts must hold no names, e-mails, phone numbers or other contacts: put the role instead.
+
+```json
+{"key": "fb-msg-lesna", "kind": "thread", "title": "Customer from company X",
+ "body": {"stav": "ceka", "sit": "Facebook", "zpravy": [
+   {"kdo": "oni", "kdy": "2026-12-22T14:02:00+01:00", "text": "Are you open on Saturday too?"}]}}
+```
+
+The network is the field `sit` (`"Facebook"`, `"Instagram"`; without it an item counts as Facebook) of posts,
+conversations and comments. When a project has things of both networks, the cards get a switch All · Facebook ·
+Instagram — no further cards are added.
+
+**Growth** (`rust`) has no items of its own: followers by day come from the number whose key or label contains
+"sleduj" or "follow" (`$K metrics`, e.g. `fb.sledujici` with points by day; for Instagram a second number, e.g.
+`ig.sledujici` in group `Instagram`), and how posts did from the `cisla` of
+published posts (reach, reactions, comments, shares).
+
+Close what is dealt with (`$K done KEY`): a closed item stays in the card for 14 more days, then leaves; a project may
+have at most 300 open items. The cards show up by themselves once the project has something for them (Growth with the
+first post); when the project has its cards chosen, add them on the owner's word with `$K tabs`.
 
 **The project's cards** are the owner's choice in Settings (Edit project → Cards); a hidden card leaves the bar and its
 address leads to Now. Without the owner's choice, Jira shows up by itself once the project has open tickets.

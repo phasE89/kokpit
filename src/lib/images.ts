@@ -4,6 +4,7 @@
  * are accepted (no SVG, no HTML, no GIF animation tricks). Everything is re-encoded, so nothing of the original file
  * (metadata, trailing data) survives.
  */
+import { tameColor } from "./projcolor.ts";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { KokpitError } from "./errors.ts";
@@ -30,6 +31,14 @@ export const LOGO_MAX_OUTPUT = 64 * 1024;
 export type Logo = { data: Buffer; type: "image/webp" | "image/png"; hash: string };
 
 /** Upload → square logo (centre crop), at most 256 px, WebP (PNG when WebP would not be smaller), ≤ 64 kB. */
+/** The main colour of a processed logo as a project colour (`tameColor`); null when it cannot be read. */
+export async function logoColor(data: Uint8Array): Promise<string | null> {
+  try {
+    const { dominant } = await sharp(data).flatten({ background: "#ffffff" }).stats();
+    return tameColor(dominant.r, dominant.g, dominant.b);
+  } catch { return null; }
+}
+
 export async function processLogo(input: Uint8Array): Promise<Logo> {
   if (input.length === 0) throw new KokpitError(400, "logo_empty", t("Soubor je prázdný."));
   if (input.length > LOGO_MAX_INPUT) throw new KokpitError(413, "logo_too_large", t("Logo může mít nejvýš 3,9 MB."));

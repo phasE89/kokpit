@@ -4,7 +4,7 @@ import { IconCalendar, IconDecision, IconDone, IconFlagPlan, IconIdea, IconLog, 
 import type { Item } from "@/lib/model";
 import { t } from "@/lib/i18n";
 
-export type KindKey = "decision" | "step" | "reply" | "todo" | "event" | "tile" | "log" | "plan" | "done" | "idea" | "ticket" | "post";
+export type KindKey = "decision" | "step" | "reply" | "todo" | "event" | "tile" | "log" | "plan" | "done" | "idea" | "ticket" | "post" | "social";
 
 export function kindOf(it: Pick<Item, "kind" | "body" | "status">): { k: KindKey; label: string } {
   if (it.kind === "decision") {
@@ -20,10 +20,14 @@ export function kindOf(it: Pick<Item, "kind" | "body" | "status">): { k: KindKey
   if (it.kind === "idea") return { k: "idea", label: t("Návrh") };
   if (it.kind === "ticket") return { k: "ticket", label: t("Ticket") };
   if (it.kind === "post") return { k: "post", label: t("Příspěvek") };
+  if (it.kind === "thread") return { k: "social", label: t("Konverzace") };
+  if (it.kind === "group") return { k: "social", label: t("Skupina") };
+  if (it.kind === "comment") return { k: "social", label: t("Komentář") };
+  if (it.kind === "lead") return { k: "social", label: t("Poptávka") };
   return { k: "log", label: t("Záznam") };
 }
 
-const ICON = { post: IconMegaphone, ticket: IconTicket, idea: IconIdea, decision: IconDecision, step: IconStep, reply: IconReply, todo: IconTodo, event: IconCalendar, tile: IconTile, log: IconLog, plan: IconFlagPlan, done: IconDone };
+const ICON = { social: IconMegaphone, post: IconMegaphone, ticket: IconTicket, idea: IconIdea, decision: IconDecision, step: IconStep, reply: IconReply, todo: IconTodo, event: IconCalendar, tile: IconTile, log: IconLog, plan: IconFlagPlan, done: IconDone };
 
 export function KindIcon({ kind, size = 18 }: { kind: KindKey; size?: number }) {
   const I = ICON[kind];

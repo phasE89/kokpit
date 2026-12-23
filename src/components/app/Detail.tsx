@@ -77,7 +77,7 @@ function Shell({ kicker, title, children, footer }: { kicker: ReactNode; title: 
   );
 }
 
-const TAB_OF: Record<string, Tab> = { decision: "ted", todo: "ukoly", event: "terminy", tile: "stav", log: "zaznam", plan: "plan", idea: "navrhy", ticket: "jira", post: "prispevky" };
+const TAB_OF: Record<string, Tab> = { decision: "ted", todo: "ukoly", event: "terminy", tile: "stav", log: "zaznam", plan: "plan", idea: "navrhy", ticket: "jira", post: "prispevky", thread: "fb", group: "skupiny", comment: "komentare", lead: "poptavky" };
 
 /** "Otevřít v projektu Výletník · Termíny →" — the only way in a detail that goes somewhere, and it says where. */
 function OpenInProject({ p, tab }: { p: ProjectData; tab: Tab }) {

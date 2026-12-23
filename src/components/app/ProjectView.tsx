@@ -17,6 +17,7 @@ import { Messages } from "./Messages";
 import { cameFrom } from "./Settings";
 import { Jira, NowJira } from "./Jira";
 import { Prispevky } from "./Prispevky";
+import { FbZpravy, Komentare, Poptavky, Rust, Skupiny, useSocialNews } from "./Site";
 import { postsWaiting } from "@/lib/posts";
 import { MiniBars } from "./Detail";
 import { useLook } from "./look";
@@ -52,6 +53,7 @@ export function ProjectView({ p, tab: asked }: { p: ProjectData; tab: Tab }) {
   const { look } = useLook();
   const sw = useSwitcher();
   const counts = tabCounts(p.items, today);
+  const news = useSocialNews(p, tab);
   const hotNow = nowList(p.items, today).some((i) => urgencyOf(i, today).stripe === "red");
   const badge: Partial<Record<Tab, { n: number; hot: boolean }>> = {
     ted: { n: counts.ted, hot: hotNow },
@@ -62,6 +64,7 @@ export function ProjectView({ p, tab: asked }: { p: ProjectData; tab: Tab }) {
     prispevky: { n: postsWaiting(p.items), hot: false },
     terminy: { n: counts.terminy, hot: p.items.some((i) => i.kind === "event" && i.due && i.status === "open" && dayDiff(today, i.due) < 0) },
   };
+  Object.assign(badge, news); // the social desk: what came to a card since he last opened it
   return (
     <>
       <div className="wrap phead-wrap" style={{ "--proj": p.project.color, "--proj-2": p.project.color2 ?? "var(--amber)", "--proj-ink": inkOn(p.project.color) } as CSSProperties}>
@@ -110,6 +113,11 @@ export function ProjectView({ p, tab: asked }: { p: ProjectData; tab: Tab }) {
         {tab === "ukoly" && <Todos p={p} />}
         {tab === "jira" && <Jira p={p} />}
         {tab === "prispevky" && <Prispevky p={p} />}
+        {tab === "fb" && <FbZpravy key={p.project.id} p={p} />}
+        {tab === "skupiny" && <Skupiny key={p.project.id} p={p} />}
+        {tab === "komentare" && <Komentare key={p.project.id} p={p} />}
+        {tab === "poptavky" && <Poptavky key={p.project.id} p={p} />}
+        {tab === "rust" && <Rust p={p} />}
         {tab === "plan" && <Plan p={p} />}
         {tab === "navrhy" && <Ideas p={p} />}
         {tab === "cisla" && <Numbers p={p} />}

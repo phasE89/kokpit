@@ -42,13 +42,15 @@ test("přehled: panely z dat projektů, prázdný se nekreslí, skrytá karta pl
     const [l] = await sql`insert into items (project_id, kind, title, result, status) values (${vy.id}, 'log', 'Záznam pro přehled', 'Vše v pořádku.', 'done') returning id::text`;
     const [i] = await sql`insert into items (project_id, kind, key, grp, title, body, status) values (${vy.id}, 'idea', 'e2e-prehled', 'Hotovo k posouzení',
       'Nápad pro přehled', ${sql.json({ skore: 8, prinos: "Ověří panel nápadů.", volby: { udelat: "Nasadit", nedelat: "Zahodit" } })}, 'open') returning id::text`;
+    // all of it is "seen": the block "Od tvé poslední návštěvy" (navsteva.spec.ts) would otherwise stand first
+    await sql`update settings set visit_mark = now() where id = 1`;
     return { m: m.id as string, mine: mine.id as string, l: l.id as string, i: i.id as string };
   });
   try {
     await login(page);
     await page.goto("/?vyber=1");
     // what waits on Martin stays first (Klubovna: the first panel; Klasický: the new sections come after the rest)
-    if (await page.locator(".desk").count()) await expect(page.locator(".desk-cell").first()).toContainText("Všechny projekty");
+    if (await page.locator(".desk").count()) await expect(page.locator(".desk-cell:not(.desk-lead)").first()).toContainText("Všechny projekty");
     const pozor = await panel(page, "pozor");
     await expect(pozor).toContainText("Zálohy databáze");
     await expect(pozor.locator(".tag.red")).toHaveText("hoří");

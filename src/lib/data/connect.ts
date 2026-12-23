@@ -11,6 +11,7 @@ import { cleanLine } from "../text.ts";
 import { audit, hit } from "./audit.ts";
 import { connectSelf } from "./self.ts";
 import { isUnconnected } from "../model.ts";
+import { freeColor } from "./projects.ts";
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const ID = /^[A-Za-z0-9_-]{22}$/;
@@ -121,7 +122,7 @@ export async function approveConnect(sql: Sql, id: string, ip: string | null, pe
     const slug = await freeSlug(tx as unknown as Sql, String(r.name));
     // a project just added waits for its session's first setup (migration 026)
     const [p] = await tx`insert into projects (slug, name, color, color2, description, areas, links, sort, token_hash, token_hint, token_created_at, setup_done_at)
-      values (${slug}, ${String(r.name)}, '#4B55C8', null, '', '[]'::jsonb, '[]'::jsonb,
+      values (${slug}, ${String(r.name)}, ${await freeColor(tx as unknown as Sql)}, null, '', '[]'::jsonb, '[]'::jsonb,
               (select coalesce(max(sort), 0) + 10 from projects), ${String(r.token_hash)}, ${String(r.token_hint)}, now(), null)
       returning id`;
     await tx`update connect_requests set status = 'approved', slug = ${slug}, permits = ${permits === true} where id = ${id}`;

@@ -409,6 +409,30 @@ E2E `e2e/verze.spec.ts` podvrhne `/verze` v prohlížeči (`page.route`) a vidit
   obrys, prošlý čas bez zveřejnění červený a štítek „čas už prošel“.
 - Počet na záložce = kolik čeká na schválení. Sledující a dosah v čase jsou v Číslech; karta na ně odkazuje dole.
 
+## Karty sociálních sítí (22. 12. 2026): Zprávy ze sítí, Skupiny, Komentáře, Poptávky, Růst
+
+- Majitel: „hlavně ať to není jeden dlouhý feed … první sloupec seznam kontaktů a když na ně kliknu, vpravo se otevře
+  zpráva“ a „respektuj motiv Kokpitu, ať mi to nevypálí zorničky“. Proto na rozdíl od Příspěvků **žádná bílá karta**:
+  jen tokeny vzhledu (`--surface`, `--surface-2/3`, `--accent`), test hlídá tmavý panel v Klubovně (Noční stůl má plochy z papíru, tam je panel papírový).
+- Čtyři karty jsou jedno rozložení (`Site.tsx` `Split`, třídy `.sd-*`): na počítači jeden panel vysoký jako okno, vlevo
+  seznam (260–360 px, vlastní posun), vpravo otevřená věc; první řádek je otevřený. Na telefonu (< 1024 px) seznam,
+  klepnutí otevře věc místo něj a „‹ zpět“ vrátí. Nad seznamem přepínač (Vše · Čeká · Odpovězeno; země u skupin;
+  Nové · Předáno · Vyřízeno), jen když má smysl.
+- Řádek: kolečko s písmenem (skupina čtverec), název, jedna řádka pod ním, vpravo čas a tečka stavu (červená = čeká
+  na nás, zelená = vyřízeno, modrá = plán, šedá = uzavřeno/smazáno). Zprávy jako bubliny: jejich vlevo
+  (`--surface-3`), naše vpravo (`--accent`). Pod otevřenou věcí pole „Napiš relaci…“ — zpráva relaci se `souvisi` =
+  klíč položky.
+- **Číslo na záložce** („když je v kartě nový příspěvek, vizuálně indikovat na tabu, s číslem v kolečku“): kolik
+  položek karty se změnilo od jeho poslední návštěvy karty na tomhle zařízení (`localStorage`
+  `kokpit-seen-<projekt>-<karta>`, `useSocialNews`); červené, je-li mezi nimi konverzace bez odpovědi nebo nová
+  poptávka. Otevřením karty zmizí. Na telefonu je i na „Víc“ (součet karet pod ním).
+- **Přepínač sítě** Vše · Facebook · Instagram (majitel 22. 12. 2026: „nepřidávej další taby, ale do tabu přidej
+  možnost zobrazit FB věci a IG věci a defaultně asi oboje“): nad kartami Příspěvky, Zprávy ze sítí, Komentáře a Růst,
+  jen když má projekt věci z obou sítí (`bothNets`); síť podle pole `sit` (bez něj Facebook). Jedna volba pro všechny
+  karty projektu, drží se v zařízení (`localStorage` `kokpit-sit-<projekt>`). Skupiny a Poptávky přepínač nemají.
+- Růst: jedna obrazovka — sledující každé sítě velkým číslem, změna za týden, čára po dnech; pod tím tabulka zveřejněných
+  příspěvků podle dosahu s tenkým proužkem.
+
 ## Zprávy k položce a sbalitelný levý panel (2. 12. 2026, zakladatel přes relaci jiného projektu)
 
 - **Detail kterékoli položky** (kromě záznamu) má dole „Napsat Claudovi k tomuhle“: nad polem vlákno — všechny zprávy
@@ -688,7 +712,7 @@ ptal: „chceme mít na ty dlouhodobý úkoly věčně v Kokpitu to mínus?“. 
 ## Vysouvací levý panel na telefonu (4. 12. 2026, zakladatel: „swipnutelnou lištu vlevo, ať je to podobné jako na desktopu“)
 
 Na telefonu je levý panel z počítače vysouvací (`drawer.ts`, CSS „Phone: the left panel as a drawer“) a nahradil
-nabídku „Kam“ — jedno místo, ne dvě. Obsah je týž: Přehled, projekty s odznaky a tečkou, Přidat projekt, spotřeba,
+nabídku „Kam“ — jedno místo, ne dvě. Obsah je týž: Přehled, projekty s odznaky a tečkou, Přidat projekt (malé „+“ vpravo od nadpisu „Projekty“, ne vlastní řádek — 22. 12. 2026), spotřeba,
 Nastavení, Odhlásit (účet Claude je v řádku spotřeby). Otevře ho tlačítko v hlavičce (název projektu / „Přehled“) a tažení od levého okraje
 (24 px; ne v Safari na iPhonu mimo nainstalovanou aplikaci — tam je okraj gesto „zpět“ prohlížeče); zavře ho ×, tažení
 zpět, klepnutí vedle, Esc a přechod kamkoli. Otevřený je `role="dialog"`, zbytek stránky `inert`, fokus jde dovnitř
@@ -981,3 +1005,30 @@ takže sedí při každé šířce. Hustota: řádek 25 px, text 13–14 px na p
 neutrální kartou, rám je vidět a nezakrývá obsah, řádek jde otevřít a odpověď stisknout, projekty a karty se
 přepínají, zpráva jde napsat a pole není pod spodním rámem, nic nepřetéká na šířku, „Soubor“ / vysouvací panel vedou
 do Nastavení a odtud jde přepnout zpět na Klasický.
+
+## Diktování zprávy (22. 12. 2026, majitel: „v Kokpitu budeme mít tlačítko na voice to text“)
+
+- Mikrofon u pole zprávy (`Dictate.tsx`, `src/lib/dictate.ts`): rozpoznávání řeči prohlížeče (`SpeechRecognition`),
+  bez klíče a bez serveru. Klepnutí začne poslouchat (červené, pulzuje), řečené se píše do pole za to, co tam bylo,
+  druhé klepnutí nebo odeslání skončí. Jazyk podle jazyka Kokpitu (`cs-CZ` / `en-US`).
+- Ukazuje se jen tam, kde prohlížeč opravdu diktuje (Chrome, Edge, Safari na iPhonu); v Opeře a bez rozhraní není.
+- iPhone (22. 12. 2026, aplikace po pár slovech zamrzla): text se při každé události skládá znovu z celého seznamu
+  výsledků (`spokenOf` — iPhone posílá výsledky opakovaně a souhrnně), do pole se píše nejvýš jednou za 150 ms, na
+  telefonu se před poslechem schová klávesnice a vypnutí nečeká na rozpoznávač (po 800 ms ho utne).
+- Kde prohlížeč diktovat neumí (Opera, chybí rozhraní), tlačítko zůstává (tlumenější) a klepnutí ukáže pod polem
+  větu, co použít místo toho (zmizí sama po 6 s, klávesou nebo klepnutím jinam) — schované tlačítko majitele mátlo („kde je ten mikrofon“).
+- Čtvercové tlačítko hned před „Odeslat“, na počítači i na telefonu (rada Astry: mikrofon u odeslání, vždy vidět).
+  Místo na telefonu uvolnilo sloučení Model + Effort do jednoho štítku.
+
+## Spodek levého panelu (22. 12. 2026, majitel: „není třeba mít žádný text u těch piktogramů dole“)
+
+- Pod lištami spotřeby není popisek „Využito za týden“ ani šipka; podrobnosti otevře klepnutí na lišty.
+- Zvuk zpráv · Nastavení · Odhlásit jsou tři ikony vedle sebe (`.rail-actions`, `.rail-act`), název jen jako tooltip
+  a `aria-label`; ve sbaleném panelu pod sebou. Zapnutý / vypnutý zvuk ukazuje ikona a tooltip.
+
+## Jeden štítek Model (22. 12. 2026, majitel: „Model a Effort můžou být jen jedno tlačítko Model, kde vše nastavíme“)
+
+- `SettingsPair` je jeden štítek: ve výchozím stavu „Model“, jinak co platí („●● Opus · ▮▮▯ high“, „Auto · ▮▮▯ high“;
+  úzká verze jen značky). Jedno menu: „Kdo to udělá“ (seznam s jednou větou pod „i“) a pod čarou Effort jako šest
+  malých tlačítek 3 × 2. Volba platí hned a menu zůstane, aby šlo nastavit obojí najednou; zavře ho klepnutí vedle,
+  Esc nebo „Hotovo“ (jen v listu na telefonu).

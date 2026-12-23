@@ -11,12 +11,13 @@ import type { Sound } from "./sound.ts";
 
 /** `msg` = a message between Martin and the session (written only through /api/v1/messages and the Zprávy tab). */
 /** `post` = a post for a social network (the Příspěvky tab, migration 034; src/lib/posts.ts). */
-export type ItemKind = "decision" | "todo" | "plan" | "event" | "tile" | "log" | "idea" | "msg" | "ticket" | "post";
+/** `thread`, `group`, `comment`, `lead` = the social-network desk (migration 039; src/lib/social.ts). */
+export type ItemKind = "decision" | "todo" | "plan" | "event" | "tile" | "log" | "idea" | "msg" | "ticket" | "post" | "thread" | "group" | "comment" | "lead";
 export type ItemStatus = "open" | "answered" | "working" | "done" | "dropped";
 export type Owner = "martin" | "claude";
 export type Tone = "ok" | "warn" | "bad" | "info";
 
-export const KINDS: readonly ItemKind[] = ["decision", "todo", "plan", "event", "tile", "log", "idea", "ticket", "post"];
+export const KINDS: readonly ItemKind[] = ["decision", "todo", "plan", "event", "tile", "log", "idea", "ticket", "post", "thread", "group", "comment", "lead"];
 export const STATUSES: readonly ItemStatus[] = ["open", "answered", "working", "done", "dropped"];
 
 export type Item = {
@@ -529,10 +530,10 @@ export function logByDay(items: Item[], max = 60): { day: string; entries: LogEn
 // Tabs of a project page
 // ---------------------------------------------------------------------------------------------------------------
 
-export const TABS = ["ted", "zpravy", "ukoly", "jira", "prispevky", "plan", "navrhy", "cisla", "terminy", "stav", "zaznam"] as const;
+export const TABS = ["ted", "zpravy", "ukoly", "jira", "prispevky", "fb", "skupiny", "komentare", "poptavky", "rust", "plan", "navrhy", "cisla", "terminy", "stav", "zaznam"] as const;
 export type Tab = (typeof TABS)[number];
 export const TAB_LABEL: Record<Tab, string> = {
-  ted: tk("Teď"), zpravy: tk("Zprávy"), ukoly: tk("Úkoly"), jira: "Jira", prispevky: tk("Příspěvky"), plan: tk("Plán"), navrhy: tk("Návrhy"), cisla: tk("Čísla"), terminy: tk("Termíny"), stav: tk("Stav"), zaznam: tk("Záznam"),
+  ted: tk("Teď"), zpravy: tk("Zprávy"), ukoly: tk("Úkoly"), jira: "Jira", prispevky: tk("Příspěvky"), fb: tk("Zprávy ze sítí"), skupiny: tk("Skupiny"), komentare: tk("Komentáře"), poptavky: tk("Poptávky"), rust: tk("Růst"), plan: tk("Plán"), navrhy: tk("Návrhy"), cisla: tk("Čísla"), terminy: tk("Termíny"), stav: tk("Stav"), zaznam: tk("Záznam"),
 };
 /**
  * Tabs a project shows, in TABS order. Martin's choice (`project.tabs`) wins; without it all but Jira and Příspěvky —
@@ -542,12 +543,15 @@ export const TAB_LABEL: Record<Tab, string> = {
 export function visibleTabs(project: Pick<Project, "tabs">, items: Pick<Item, "kind" | "status">[]): Tab[] {
   if (project.tabs) return TABS.filter((t) => t === "ted" || project.tabs!.includes(t));
   const tickets = items.some((i) => i.kind === "ticket" && i.status !== "done" && i.status !== "dropped");
-  const posts = items.some((i) => i.kind === "post" && i.status !== "dropped");
-  return TABS.filter((t) => (t !== "jira" || tickets) && (t !== "prispevky" || posts));
+  const has = (kind: ItemKind) => items.some((i) => i.kind === kind && i.status !== "dropped");
+  const posts = has("post");
+  // the social desk (039): each card while the project has something for it; Růst with the posts it measures
+  const when: Partial<Record<Tab, boolean>> = { jira: tickets, prispevky: posts, fb: has("thread"), skupiny: has("group"), komentare: has("comment"), poptavky: has("lead"), rust: posts };
+  return TABS.filter((t) => when[t] ?? true);
 }
 
 /** The phone's bottom bar: Teď and the next three visible tabs by this preference; the rest go under „Víc“. */
-const BAR_PREF: Tab[] = ["ted", "zpravy", "ukoly", "jira", "prispevky", "cisla", "terminy", "plan", "navrhy", "stav", "zaznam"];
+const BAR_PREF: Tab[] = ["ted", "zpravy", "ukoly", "jira", "prispevky", "fb", "poptavky", "skupiny", "komentare", "rust", "cisla", "terminy", "plan", "navrhy", "stav", "zaznam"];
 export function barTabs(visible: Tab[]): { bar: Tab[]; more: Tab[] } {
   const bar = BAR_PREF.filter((t) => visible.includes(t)).slice(0, 4);
   return { bar, more: visible.filter((t) => !bar.includes(t)) };

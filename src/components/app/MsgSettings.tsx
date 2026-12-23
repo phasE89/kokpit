@@ -1,12 +1,12 @@
 "use client";
 /**
  * The project's work settings next to every place Martin writes to a session (Zprávy, an item's thread, a decision's
- * answer, an idea's Udělat, Projít, a task for Claude): two small chips side by
- * side — **model** ("Kdo to udělá": Auto, Sonnet, Opus, Fable) and **effort** (Claude Code's own words: auto, low,
- * medium, high, xhigh, max). Both show what applies; at Auto the chip says its own name ("Model", "Effort"). A lasting state of the project kept on the
+ * answer, an idea's Udělat, Projít, a task for Claude): one small chip "Model"
+ * for both — **model** ("Kdo to udělá": Auto, Sonnet, Opus, Fable) and **effort** (Claude Code's own words: auto, low,
+ * medium, high, xhigh, max). It shows what applies; at the defaults it says "Model". A lasting state of the project kept on the
  * server (src/lib/msgsettings.ts, migration 013): a switch applies on every device and to all further work until
- * switched back; the board asks for it every 15 s while visible. Each chip opens its own menu (WAI-ARIA menu button,
- * radio items, closes on a pick): a sheet from the bottom on a phone, a popover above the chip on a computer — both in
+ * switched back; the board asks for it every 15 s while visible. The chip opens one menu (WAI-ARIA menu button,
+ * radio items; a pick applies and the menu stays): a sheet from the bottom on a phone, a popover above the chip on a computer — both in
  * the top layer (Popover API), so they work inside the detail dialog too. docs/vzhled.md "Nastavení práce".
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -164,26 +164,37 @@ function usePopover() {
 
 type ChipProps = { value: MsgSettings; onChange: (s: MsgSettings) => void; field?: React.RefObject<HTMLElement | null>; compact?: boolean; className?: string; disabled?: boolean };
 
-/** The model chip: "Auto ▾", "●● Opus ▾" (compact: only the mark); its menu "Kdo to udělá" with one "i" sentence. */
-export function ModelButton({ value, onChange, field, compact, className, disabled }: ChipProps) {
+/**
+ * One chip for both (the owner 22. 12. 2026: "tlačítka Model a Effort můžou být jen jedno tlačítko Model, kde vše
+ * nastavíme"): at the defaults it says "Model"; otherwise what applies — "●● Opus", "●● Opus · ▮▮▯ high",
+ * "Auto · ▮▮▯ high" (compact: only the marks). Its menu holds both: "Kdo to udělá" as a list with one "i" sentence and
+ * Effort as six small buttons. A pick applies at once and the menu stays, so both can be set in one visit; a tap
+ * outside, Esc or "Hotovo" (the phone's sheet) closes it.
+ */
+export function SettingsPair({ value, onChange, field, compact, className, disabled }: ChipProps) {
   const p = usePopover();
   const id = useId();
   const [note, setNote] = useState(false);
-  const m = value.model;
+  const m = value.model, e = value.effort;
   const { place } = p;
   // the sentence under "i" makes the menu taller: place it again, so it never covers its chip
   useEffect(() => { place(); }, [note, place]);
-  const label = `Model: ${m ? MODEL_INFO[m].label : "Auto"}`;
+  const label = `Model: ${m ? MODEL_INFO[m].label : "Auto"}, effort: ${e ?? "auto"}`;
   return (
-    <>
-      <button type="button" className={`ms-btn ms-model${m ? " on" : ""}${compact ? " compact" : ""}${className ? ` ${className}` : ""}`}
-              disabled={disabled} aria-label={label} title={label} data-model={m ?? "auto"} {...p.triggerProps(id, field)}>
-        {/* Auto: the control's own name, quiet (zakladatel: "místo auto auto pojďme psát model a effort") */}
-        {m ? <><Mark m={m} />{!compact && <span className="ms-name">{MODEL_INFO[m].label}</span>}</>
-          : compact ? <Mark m="auto" /> : <span className="ms-name ms-ph">Model</span>}
+    <span className={`ms-pair${className ? ` ${className}` : ""}`}>
+      <button type="button" className={`ms-btn ms-model${m || e ? " on" : ""}${compact ? " compact" : ""}`}
+              disabled={disabled} aria-label={label} title={label} data-model={m ?? "auto"} data-effort={e ?? "auto"} {...p.triggerProps(id, field)}>
+        {/* the defaults: the control's own name, quiet (zakladatel: "místo auto auto pojďme psát model a effort") */}
+        {!m && !e ? (compact ? <Mark m="auto" /> : <span className="ms-name ms-ph">Model</span>) : (
+          <>
+            {m ? <Mark m={m} /> : compact ? <Mark m="auto" /> : null}
+            {!compact && <span className="ms-name">{m ? MODEL_INFO[m].label : "Auto"}</span>}
+            {e && <span className="ms-eff" lang="en">{!compact && <span aria-hidden="true">·</span>}<Bars e={e} />{!compact && e}</span>}
+          </>
+        )}
         <IconChevron size={13} />
       </button>
-      <div className="ms-menu" {...p.menuProps(id, t("Kdo to udělá"))}>
+      <div className="ms-menu" {...p.menuProps(id, t("Model a effort"))}>
         <span className="ms-grip" aria-hidden="true" />
         <div className="ms-head">
           <p className="ms-group">{t("Kdo to udělá")}</p>
@@ -191,62 +202,34 @@ export function ModelButton({ value, onChange, field, compact, className, disabl
                   onClick={() => setNote((v) => !v)}>i</button>
         </div>
         <p className="ms-note" id={`${id}-i`} hidden={!note}>{t(MODEL_NOTE)}</p>
-        {M_CHOICES.map((c) => {
-          const info = MODEL_INFO[c];
-          const on = (m ?? "auto") === c;
-          return (
-            <button key={c} type="button" role="menuitemradio" aria-checked={on} tabIndex={-1} className={`ms-item${on ? " on" : ""}`}
-                    data-choice={c} onClick={() => { onChange({ ...value, model: c === "auto" ? null : c }); p.close("field"); }}>
-              <span className="ms-ic" aria-hidden="true"><Mark m={c} size={14} /></span>
-              <span className="ms-txt"><b>{info.label}</b><span>{t(info.hint)}</span></span>
-              <span className="ms-check" aria-hidden="true">{on ? "✓" : ""}</span>
-            </button>
-          );
-        })}
+        <div role="group" aria-label={t("Kdo to udělá")}>
+          {M_CHOICES.map((c) => {
+            const info = MODEL_INFO[c];
+            const on = (m ?? "auto") === c;
+            return (
+              <button key={c} type="button" role="menuitemradio" aria-checked={on} tabIndex={-1} className={`ms-item${on ? " on" : ""}`}
+                      data-choice={c} onClick={() => onChange({ ...value, model: c === "auto" ? null : c })}>
+                <span className="ms-ic" aria-hidden="true"><Mark m={c} size={14} /></span>
+                <span className="ms-txt"><b>{info.label}</b><span>{t(info.hint)}</span></span>
+                <span className="ms-check" aria-hidden="true">{on ? "✓" : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="ms-group ms-group-e" lang="en">Effort</p>
+        <div className="ms-efforts" role="group" aria-label="Effort">
+          {E_CHOICES.map((c) => {
+            const on = (e ?? "auto") === c;
+            return (
+              <button key={c} type="button" role="menuitemradio" aria-checked={on} tabIndex={-1} className={`ms-chip${on ? " on" : ""}`}
+                      data-effort-choice={c} lang="en" onClick={() => onChange({ ...value, effort: c === "auto" ? null : c })}>
+                <Bars e={c} size={12} /><b>{EFFORT_INFO[c].label}</b>
+              </button>
+            );
+          })}
+        </div>
+        <button type="button" className="btn btn-p ms-done" onClick={() => p.close("field")}>{t("Hotovo")}</button>
       </div>
-    </>
-  );
-}
-
-/** The effort chip: "▮▮▯ high ▾" (compact: only the bars); its menu "Effort" with Claude Code's six words. */
-export function EffortButton({ value, onChange, field, compact, className, disabled }: ChipProps) {
-  const p = usePopover();
-  const id = useId();
-  const e = value.effort;
-  const label = `Effort: ${e ?? "auto"}`;
-  return (
-    <>
-      <button type="button" className={`ms-btn ms-effort${e ? " on" : ""}${compact ? " compact" : ""}${className ? ` ${className}` : ""}`}
-              disabled={disabled} aria-label={label} title={label} data-effort={e ?? "auto"} {...p.triggerProps(id, field)}>
-        {e ? <><Bars e={e} />{!compact && <span className="ms-name">{e}</span>}</>
-          : compact ? <Bars e="auto" /> : <span className="ms-name ms-ph" lang="en">Effort</span>}
-        <IconChevron size={13} />
-      </button>
-      <div className="ms-menu ms-menu-effort" {...p.menuProps(id, "Effort")}>
-        <span className="ms-grip" aria-hidden="true" />
-        <div className="ms-head"><p className="ms-group" lang="en">Effort</p></div>
-        {E_CHOICES.map((c) => {
-          const on = (e ?? "auto") === c;
-          return (
-            <button key={c} type="button" role="menuitemradio" aria-checked={on} tabIndex={-1} className={`ms-item ms-item-e${on ? " on" : ""}`}
-                    data-choice={c} lang="en" onClick={() => { onChange({ ...value, effort: c === "auto" ? null : c }); p.close("field"); }}>
-              <span className="ms-ic" aria-hidden="true"><Bars e={c} size={14} /></span>
-              <span className="ms-txt"><b>{EFFORT_INFO[c].label}</b></span>
-              <span className="ms-check" aria-hidden="true">{on ? "✓" : ""}</span>
-            </button>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
-/** Both chips side by side, controlled (a task's own settings in its editor, or the project's). */
-export function SettingsPair({ value, onChange, field, compact, className, disabled }: ChipProps) {
-  return (
-    <span className={`ms-pair${className ? ` ${className}` : ""}`} role="group" aria-label={t("Model a effort")}>
-      <ModelButton value={value} onChange={onChange} field={field} compact={compact} disabled={disabled} />
-      <EffortButton value={value} onChange={onChange} field={field} compact={compact} disabled={disabled} />
     </span>
   );
 }
